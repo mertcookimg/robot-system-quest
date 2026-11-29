@@ -149,7 +149,10 @@ export function makeMappingMission(): Stage {
             params.scan_range = v;
           },
         },
-        { kind: "note", text: "WASD で走行 / R でリセット" },
+        {
+          kind: "note",
+          text: tx("WASD / 矢印キーで走行 / Rでリセット", "WASD / arrows to drive / R to reset"),
+        },
       ],
       { placement: "dock" },
     );
@@ -366,7 +369,7 @@ export function makeMappingMission(): Stage {
     const seenExp = countSeenExplorable();
     const cov = explorableCount > 0 ? seenExp / explorableCount : 0;
     return [
-      `mode:    teleop SLAM`,
+      `mode:    teleop mapping`,
       `pose:    x=${(robot.x / PX_PER_M).toFixed(2)} m  y=${(robot.y / PX_PER_M).toFixed(2)} m  θ=${robot.theta.toFixed(2)}`,
       `cmd_vel: lin=${(cmd.v / PX_PER_M).toFixed(2)} m/s  ang=${rosAngularFromCanvas(cmd.w).toFixed(2)} rad/s`,
       `map:     ${(cov * 100).toFixed(0)}% covered  (${seenExp} / ${explorableCount} cells, target 100%)`,
@@ -536,7 +539,7 @@ export function makeMappingMission(): Stage {
       ? "✓ MAP COMPLETE"
       : timedOut
         ? "TIME UP — press R"
-        : "WASD で teleop 中";
+        : tx("WASD / 矢印キーで操作", "Drive with WASD / arrows");
     ctx.fillText(status, px + 8, py + 144);
     ctx.restore();
   }
@@ -544,15 +547,15 @@ export function makeMappingMission(): Stage {
   return {
     id: "mapping_mission",
     name: "Mapping Mission",
-    lesson: "SLAM Teleop",
+    lesson: "Mapping from a known pose",
     lessonCmd: "ros2 topic echo /map",
     ros2: {
       title: tx(
-        "Teleop SLAM — 自分で走行して/mapを完成させる",
-        "Teleop SLAM — drive and fill /map yourself",
+        "Mapping — 既知の姿勢とLiDAR観測から/mapを作る",
+        "Mapping — build /map from known poses and LiDAR ranges",
       ),
       summary:
-        "LiDARの/scanからOccupancy Gridを組み立てる処理が、SLAMの地図作成に当たります。このステージではロボットのPoseが既知であると仮定し、自己位置推定を省略して地図だけを作ります。scan_rangeをスライダーで調整しながらWASDでロボットを走らせ、未知のタイルを埋めていきましょう。本来のSLAMでは、地図作成と自己位置推定（Localization）を同時に行います。",
+        "LiDARの/scanからOccupancy Gridを組み立てる処理が、SLAMの地図作成に当たります。このステージではロボットのPoseが既知であると仮定し、自己位置推定を省略して地図だけを作ります。scan_rangeをスライダーで調整しながらWASD / 矢印キーでロボットを走らせ、未知のタイルを埋めていきましょう。本来のSLAMでは、地図作成と自己位置推定（Localization）を同時に行います。",
       msgTypes: [
         "sensor_msgs/msg/LaserScan",
         "nav_msgs/msg/OccupancyGrid",
@@ -573,8 +576,8 @@ class MapBuilder(Node):
                 self.grid[row, col] = 100 if hit else 0
         self.pub.publish(occupancy_grid_msg(self.grid))`,
       realWorld: tx(
-        "実機のSLAM Node（slam_toolbox / Cartographer）でも、LiDARの/scanをsubscribeし、ロボットのPoseを使って世界座標へ変換し、Occupancy Gridを更新して/mapへpublishします。ただし、実際のSLAMではPose自体もセンサー情報や移動情報から推定します。このステージでは、そのPoseが既知であるとして処理を省略しています。scan_rangeの調整では、実機のLaunch FileでParameterを調整する感覚を体験できます。",
-        "The map-building part of real SLAM nodes (slam_toolbox / cartographer) follows nearly the same flow: subscribe to LiDAR /scan, transform rays to world coordinates using the robot pose, update an occupancy grid, and publish to /map. The catch: on a real robot that pose is itself estimated from scan matching (Localization) — the heart of SLAM — which this stage skips by treating the pose as known. scan_range here behaves like a real launch-file parameter.",
+        "slam_toolboxなどの実機のSLAMでは、スキャンと移動情報から地図と姿勢を関連付けて推定します。このLessonは姿勢を既知として、スキャンを地図へ投影する部分を扱います。scan_rangeはセンサー設定を考えるための例で、実機の観測距離は機器の性能や環境にも制約されます。",
+        "Real SLAM systems such as slam_toolbox use scans and motion information to jointly estimate pose and map. This lesson illustrates projecting scans into a grid while assuming pose is known. Adjusting scan_range is a conceptual example of sensor configuration; a physical sensor's range is also constrained by its hardware and environment.",
       ),
       state: {
         nodes: ["/teleop", "/robot", "/lidar_node", "/map_builder"],
@@ -681,34 +684,34 @@ export default defineStage({
 `,
   lessonModal: {
     title: {
-      ja: "Teleop SLAM — 自分で走行して地図を完成させる",
-      en: "Teleop SLAM — drive yourself, fill the map",
+      ja: "Mapping — 既知の姿勢から地図を作る",
+      en: "Mapping — build a map from a known pose",
     },
     learn: {
-      ja: "SLAMは、自己位置推定（Localization）と地図作成（Mapping）を同時に行う技術です。このステージでは地図作成に焦点を当て、ロボットの位置は既知であるとして、LiDARの/scanからOccupancy Grid（/map）を組み立てます。画面下のスライダーでscan_range（LiDARの到達距離）を調整し、WASDでロボットを走らせながら未知のタイルを埋めていきましょう。",
-      en: "SLAM = Simultaneous Localization And Mapping. This stage focuses on the Mapping half: with the robot's position treated as known, it builds an occupancy grid (/map) from LiDAR /scan readings. Use the slider to tune scan_range (how far the LiDAR sees), then drive with WASD — every cell the LiDAR sweeps across becomes known.",
+      ja: "SLAM（Simultaneous Localization and Mapping）は、地図と自己位置を関連付けて同時に推定します。このLessonは地図作成に絞り、位置と向きを既知としてLiDARの/scanから/mapを更新します。scan_rangeで観測距離を調整し、WASD / 矢印キーで走行して、未知のセルを空き・障害物へ変えていきましょう。",
+      en: "SLAM (Simultaneous Localization and Mapping) jointly estimates map and pose. This lesson focuses on mapping: position and orientation are known, and LiDAR /scan readings update /map. Tune scan_range and drive with WASD / arrows to change unknown cells into free or occupied cells.",
     },
     goal: {
-      ja: "scan_rangeをスライダーで調整し、WASDで探索可能なすべてのセル（到達可能な床と隣接する壁）を観測して、地図を100%完成させましょう。70秒未満で★★★、70秒以上100秒未満で★★、制限時間は120秒です。",
-      en: "Adjust scan_range with the slider, then teleop with WASD to map 100% of the explorable cells (every reachable free tile + adjacent walls). ★★★ under 70 s; ★★ from 70 s to under 100 s; time limit 120 s.",
+      ja: "scan_rangeをスライダーで調整し、WASD / 矢印キーで探索可能なすべてのセル（到達可能な床と隣接する壁）を観測して、地図を100%完成させましょう。70秒未満で★★★、70秒以上100秒未満で★★、制限時間は120秒です。",
+      en: "Adjust scan_range with the slider, then teleop with WASD / arrows to map 100% of the explorable cells (every reachable free tile + adjacent walls). ★★★ under 70 s; ★★ from 70 s to under 100 s; time limit 120 s.",
     },
     first: {
-      ja: "ステージを開始すると、すぐにタイマーが動きます。WASDでロボットを動かすとLiDARが壁を捉え、右側のOCCUPANCY GRIDへ地図が書き込まれていきます。",
-      en: "The timer starts immediately when the stage opens. Drive with WASD; the LiDAR rays catch walls and the OCCUPANCY GRID on the right fills in.",
+      ja: "ステージを開始すると、すぐにタイマーが動きます。WASD / 矢印キーでロボットを動かすとLiDARが壁を捉え、右側のOCCUPANCY GRIDへ地図が書き込まれていきます。",
+      en: "The timer starts immediately when the stage opens. Drive with WASD / arrows; the LiDAR rays catch walls and the OCCUPANCY GRID on the right fills in.",
     },
   },
   strings: {
     ja: {
-      hint: "WASD で teleop / 下のスライダーで scan_range 調整 / 全マップ 100% でクリア",
+      hint: "WASD / 矢印キー で teleop / 下のスライダーで scan_range 調整 / 全マップ 100% でクリア",
       "status.complete": "MAP COMPLETE — 100% カバレッジ達成",
       "status.timeout": "時間切れ — coverage {cov}% (target 100%) — R でリトライ",
-      tip: "WASD で走り回って LiDAR で全マップを 100% 埋めよう — 画面下のスライダーで scan_range を調整可",
+      tip: "WASD / 矢印キー で走り回って LiDAR で全マップを 100% 埋めよう — 画面下のスライダーで scan_range を調整可",
     },
     en: {
-      hint: "WASD to teleop / scan_range slider below / 100% coverage to clear",
+      hint: "WASD / arrows to teleop / scan_range slider below / 100% coverage to clear",
       "status.complete": "MAP COMPLETE — 100% coverage",
       "status.timeout": "Time up — coverage {cov}% (target 100%) — press R to retry",
-      tip: "Drive with WASD and let the LiDAR fill 100% of the map — tweak scan_range from the slider below",
+      tip: "Drive with WASD / arrows and let the LiDAR fill 100% of the map — tweak scan_range from the slider below",
     },
   },
   build: makeMappingMission,

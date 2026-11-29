@@ -375,6 +375,13 @@
   margin-top: 18px;
   width: 100%;
 }
+.lesson-card .lesson-start {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  min-height: 44px;
+  box-shadow: 0 0 0 10px var(--panel);
+}
 
 /* === Live demo canvas (the actual in-game robot animated) === */
 .lesson-demo {

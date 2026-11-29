@@ -149,6 +149,8 @@ export interface ActionInfo {
 }
 
 export interface Stage extends StageMeta {
+  /** Optional factual guidance about the current activity; never a mastery judgment. */
+  learningHint?(): { ja: string; en: string };
   init(ctx: GameContext): void;
   update(dt: number): void;
   draw(): void;

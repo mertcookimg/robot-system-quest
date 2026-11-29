@@ -6,6 +6,21 @@
 @import "../styles/language-switcher.css";
 @import "./lesson_videos.css";
 
+.lesson-term-names {
+  color: var(--fg-mid);
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.guide-terms dt {
+  margin-top: 12px;
+  font-weight: 700;
+}
+.guide-terms dd {
+  margin: 4px 0 0;
+  line-height: 1.7;
+}
+
 :root {
   --content-max: 1320px;
   --guide-gutter: clamp(20px, 4vw, 64px);
@@ -2008,7 +2023,8 @@ main {
 }
 
 .stage-dialog {
-  width: min(1080px, calc(100vw - 28px));
+  width: min(1080px, calc(100% - 28px));
+  max-width: none;
   max-height: calc(100dvh - 28px);
   min-width: 0;
   overflow-wrap: anywhere;
@@ -2035,8 +2051,8 @@ main {
   z-index: 5;
   right: max(30px, calc((100vw - 1080px) / 2 + 16px));
   top: 28px;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   color: var(--fg-mid);
   border: 1px solid var(--line);
   border-radius: 50%;
@@ -2178,6 +2194,27 @@ main {
 .stage-dialog--lesson .dialog-play {
   background: var(--purple);
 }
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+}
+.dialog-actions .dialog-play {
+  gap: 20px;
+}
+.dialog-actions .dialog-video-link {
+  margin: 0;
+  min-height: 44px;
+}
+.lesson-page-header > div {
+  min-width: 0;
+  width: 100%;
+}
+.lesson-page-header .lesson-term-names {
+  margin: 16px 0 0;
+}
 
 .lesson-page {
   min-width: 0;
@@ -2213,15 +2250,6 @@ main {
   margin-bottom: 0;
   font-size: 14px;
   line-height: 1.65;
-}
-.lesson-page-id {
-  flex: 0 0 auto;
-  padding: 7px 10px;
-  color: var(--muted);
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  font: 700 14px/1 var(--mono);
-  letter-spacing: 1px;
 }
 
 .lesson-visual {
@@ -2935,8 +2963,9 @@ main {
   .lesson-page-header .dialog-lead {
     font-size: 14px;
   }
-  .lesson-page-id {
-    display: none;
+  .dialog-actions {
+    align-items: stretch;
+    flex-direction: column;
   }
   .lesson-visual {
     margin: 22px 14px 0;
@@ -3530,7 +3559,7 @@ main {
     grid-row: span 8;
     row-gap: 0;
   }
-  .stage-at-glance {
+  .stage-card--lesson .stage-at-glance {
     grid-template-rows: repeat(2, 1fr);
   }
 }

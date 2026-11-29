@@ -573,7 +573,7 @@ export default defineStage({
       "status.low": "バッテリー残量低下! ⚡ドックで充電せよ",
       "status.timeup": "TIME UP! おつかれさま",
       "crash.empty": "バッテリー切れ — 25%を切ったら充電ドックへ",
-      hint: "WASD 移動 / Shift・LB/RB ブースト(電池消費大) / ⚡ドックで充電 / R リスタート",
+      hint: "WASD / 矢印キー 移動 / Shift・LB/RB ブースト(電池消費大) / ⚡ドックで充電 / R リスタート",
     },
     en: {
       "status.pickup": "Pick up a package at the green ring",
@@ -581,7 +581,7 @@ export default defineStage({
       "status.low": "Battery low! Recharge at the ⚡ dock",
       "status.timeup": "TIME UP! Nice run",
       "crash.empty": "Battery dead — dock and recharge below 25%",
-      hint: "WASD move / Shift・LB/RB boost (drains fast) / recharge at ⚡ dock / R restart",
+      hint: "WASD / 矢印キー move / Shift・LB/RB boost (drains fast) / recharge at ⚡ dock / R restart",
     },
   },
   build: makeBatteryRush,

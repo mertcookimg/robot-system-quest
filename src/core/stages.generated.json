@@ -183,50 +183,56 @@
     "id": "mapping_mission",
     "mode": "lesson",
     "order": 25,
-    "ja": { "name": "Mapping Mission", "lesson": "SLAM Teleop" },
-    "en": { "name": "Mapping Mission", "lesson": "SLAM Teleop" }
+    "ja": { "name": "Mapping Mission", "lesson": "Mapping from a known pose" },
+    "en": { "name": "Mapping Mission", "lesson": "Mapping from a known pose" }
   },
   {
     "id": "localization_mission",
     "mode": "lesson",
     "order": 26,
-    "ja": { "name": "Localization", "lesson": "AMCL / Particle Filter" },
-    "en": { "name": "Localization", "lesson": "AMCL / Particle Filter" }
+    "ja": { "name": "Localization", "lesson": "Monte Carlo Localization / Particle Filter" },
+    "en": { "name": "Localization", "lesson": "Monte Carlo Localization / Particle Filter" }
   },
   {
     "id": "navigation",
     "mode": "lesson",
     "order": 27,
-    "ja": { "name": "Navigation", "lesson": "Nav2" },
-    "en": { "name": "Navigation", "lesson": "Nav2" }
+    "ja": { "name": "Navigation", "lesson": "Path planning and following" },
+    "en": { "name": "Navigation", "lesson": "Path planning and following" }
+  },
+  {
+    "id": "behavior_tree",
+    "mode": "lesson",
+    "order": 28,
+    "ja": {
+      "name": "Behavior Tree",
+      "lesson": "Build a tree that chooses direct movement or a detour"
+    },
+    "en": {
+      "name": "Behavior Tree",
+      "lesson": "Build a tree that chooses direct movement or a detour"
+    }
   },
   {
     "id": "image_processing",
     "mode": "lesson",
-    "order": 28,
+    "order": 29,
     "ja": { "name": "Image Processing", "lesson": "Image Processing" },
     "en": { "name": "Image Processing", "lesson": "Image Processing" }
   },
   {
     "id": "edge_detection",
     "mode": "lesson",
-    "order": 29,
+    "order": 30,
     "ja": { "name": "Edge Detection", "lesson": "Image Processing Mission" },
     "en": { "name": "Edge Detection", "lesson": "Image Processing Mission" }
   },
   {
     "id": "object_detection",
     "mode": "lesson",
-    "order": 30,
+    "order": 31,
     "ja": { "name": "Object Detection", "lesson": "Object Detection" },
     "en": { "name": "Object Detection", "lesson": "Object Detection" }
-  },
-  {
-    "id": "behavior_tree",
-    "mode": "lesson",
-    "order": 31,
-    "ja": { "name": "Behavior Tree", "lesson": "Behavior Tree" },
-    "en": { "name": "Behavior Tree", "lesson": "Behavior Tree" }
   },
   {
     "id": "joint_teleop",

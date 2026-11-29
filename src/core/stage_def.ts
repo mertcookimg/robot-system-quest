@@ -132,6 +132,9 @@ export function registerStageLoader(listing: StageListing, load: () => Promise<u
     get ros2() {
       return implementation?.ros2;
     },
+    get learningHint() {
+      return implementation?.learningHint?.bind(implementation);
+    },
     init(context) {
       if (!implementation) throw new Error(`Stage ${listing.id} has not loaded`);
       implementation.init(context);

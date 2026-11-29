@@ -644,6 +644,27 @@ export function makePubsub(): Stage {
   return {
     id: "pubsub_builder",
     name: "Pub/Sub Builder",
+    learningHint() {
+      if (cleared)
+        return {
+          ja: "メッセージを受けてロボットがゴールへ到達しました。配信側と受信側の役割を図で確かめられます。",
+          en: "The robot reached the goal while receiving messages. Use the diagram to check the sender's and receiver's roles.",
+        };
+      if (allValid)
+        return {
+          ja: "接続できました。この教材では速度のメッセージを繰り返し送り、ロボットが動きます。Topic Monitorの/cmd_velを観察してください。",
+          en: "Connected. This lesson repeatedly sends velocity messages to move the robot. Watch /cmd_vel in Topic Monitor.",
+        };
+      if (dragFrom)
+        return {
+          ja: "片側の端子を選択しています。反対側の対応する端子を選ぶと接続できます。",
+          en: "One endpoint is selected. Choose the matching endpoint on the other node to connect it.",
+        };
+      return {
+        ja: "まだ接続していません。送信側の端子を選び、受信側の対応する端子を選びます。",
+        en: "Not connected yet. Select the sender's endpoint, then the matching receiver endpoint.",
+      };
+    },
     lesson: "Pub/Sub Basics",
     lessonCmd: "ros2 topic echo /cmd_vel",
     ros2: {
@@ -723,8 +744,8 @@ export default defineStage({
       en: "Pub/Sub — publish messages over a topic",
     },
     learn: {
-      ja: "ROS 2では、プログラムの単位であるNode同士が、Topicという名前付きの通信路でMessageをやり取りします。送信側をPublisher、受信側をSubscriberと呼びます。同じTopic名とMessage型を使い、互換性のあるQoSを持つSubscriptionがMessageを受信します。このレッスンでは、Topic名と型の一致を確認します。",
-      en: "In ROS 2, nodes exchange messages over named channels called topics. A sending node is a Publisher and a receiving node is a Subscriber. A Subscription receives messages when it uses the same topic name and message type with compatible QoS. This lesson checks the topic name and type.",
+      ja: "ROS 2のNodeは処理をまとめる単位です。Node内のPublisherがTopicへMessageを送り、Subscriptionが受信します。同じNodeに送信と受信の両方を持たせることもできます。通信にはTopic名とMessage型の一致、QoS（Quality of Service：通信品質の設定）の互換性が必要です。このLessonでは名前と型を一致させます。",
+      en: "A ROS 2 Node groups related processing. Its Publisher sends Messages to a Topic, and its Subscription receives them; one Node can have both. Communication requires matching Topic names and Message types, with compatible QoS (Quality of Service) settings. This lesson checks the name and type.",
     },
     goal: {
       ja: "command_node（Publisher）とrobot_node（Subscriber）をTopic /cmd_velでつなぎましょう。正しく接続するとTwistメッセージが自動で配信され、ロボットがGOALまで進みます。",

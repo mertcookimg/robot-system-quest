@@ -1125,7 +1125,7 @@ export function makeImageProcessing(): Stage {
     ros2: {
       title: "Image Processing — Edge Detection",
       summary:
-        "OpenCVのcv2.cvtColor・cv2.GaussianBlur・cv2.Cannyを疑似カメラ画像で再現します。このステージのCannyはSobelと二重閾値を使った簡易版で、線を細くする非最大値抑制（NMS）は省略しているため、実際より線が太く表示されます。" +
+        "OpenCVのcv2.cvtColor・cv2.GaussianBlur・cv2.Cannyに対応する処理を疑似カメラ画像で学びます。このステージのCannyはSobelと二重閾値を使った簡易版で、線を細くする非最大値抑制（NMS：Non-Maximum Suppression）を省略しています。" +
         "ノイズを含む画像から正解のエッジをどれだけ正確に抽出できるかを、F1スコアで評価します。F1スコアは再現率と適合率の調和平均で、1.0が満点です。" +
         "low / high閾値の比率とblurのσを調整し、結果のバランスを確かめましょう。",
       msgTypes: ["sensor_msgs/msg/Image", "std_msgs/msg/String"],
@@ -1164,7 +1164,7 @@ def callback(self, msg):
     cv2.waitKey(1)`,
       realWorld: tx(
         "実機では/robot/front_camera/image_rawを購読し、エッジ画像を別のTopicへpublishできます。閾値が低すぎると床の模様まで検出し、高すぎると対象物の輪郭を見逃します。",
-        "On a real robot: subscribe to /robot/front_camera/image_raw and publish the edge map on a separate topic. Thresholds too low → floor texture is misdetected; too high → the target itself disappears. Exactly what you are experiencing now.",
+        "On a real robot, subscribe to /robot/front_camera/image_raw and publish the edge map on a separate topic. Low thresholds may retain floor texture, while high thresholds may miss the target's contour.",
       ),
     },
     init,
@@ -1299,8 +1299,8 @@ export default defineStage({
       en: "Find object edges in a camera image",
     },
     learn: {
-      ja: "カメラ画像には、照明やセンサーによる細かなノイズが混ざります。そのまま輪郭を探すと、ノイズまで線として検出してしまいます。そこで最初にgaussian_blur（ぼかし）で細かなノイズを減らし、その後にcannyで明るさが大きく変わる場所を輪郭として探します。つまり「画像を整える → 輪郭を探す」という順番です。ゲーム画面の「輪郭の一致度」は、見つけた輪郭がお手本にどれだけ近いかを表します。内部ではF1スコアという採点方法を使いますが、まずは100%に近いほど良いと考えれば大丈夫です。",
-      en: "Camera images contain small amounts of noise from lighting and the sensor. If we search for edges immediately, that noise can also become unwanted lines. We therefore use gaussian_blur first to reduce fine noise, then canny to find places where brightness changes sharply. The order is simply “clean the image → find its edges.” Edge Match shows how closely your result resembles the target. It uses an F1 score internally, but for now you only need to know that closer to 100% is better.",
+      ja: "gaussian_blurで細かなノイズを減らし、cannyで明るさが急に変わる場所を輪郭として抽出します。このcannyは、線を細くする非最大値抑制（NMS：Non-Maximum Suppression）を省いた簡略版です。「輪郭の一致度」は、1画素以内の位置ずれを許容したF1スコアで、お手本との近さを示します。",
+      en: "Use gaussian_blur to reduce fine noise, then canny to extract sharp brightness changes as edges. This canny block omits Non-Maximum Suppression (NMS), the thinning step in standard Canny. Edge Match measures similarity to the target using an F1 score with a one-pixel matching tolerance.",
     },
     goal: {
       ja: "「見つけた輪郭」を「お手本」に近づけ、輪郭の一致度を55%以上（F1が0.55以上）にすればクリアです。",

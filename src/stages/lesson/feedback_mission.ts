@@ -26,6 +26,7 @@ import { Particles } from "../../lib/particles";
 import { setupBlockProgram, type BlockProgramHandle } from "../../lib/block_program";
 import { formatPose, formatTwist } from "../../lib/hud";
 import { t, tx } from "../../i18n";
+import { MotionComparison, feedbackMotionCommand } from "../../lib/motion_comparison";
 import {
   canvasAngularFromRos,
   createHeadingTracker,
@@ -131,6 +132,7 @@ export function makeFeedbackMission(): Stage {
   let editorEl: HTMLElement | null = null;
   let statusBadgeEl: HTMLElement | null = null;
   let bp: BlockProgramHandle | null = null;
+  const comparison = new MotionComparison(PX_PER_M);
 
   function setStatusBadge(text: string, kind: "" | "running" | "success" | "error") {
     if (!statusBadgeEl) return;
@@ -140,6 +142,7 @@ export function makeFeedbackMission(): Stage {
   }
 
   function reset() {
+    comparison.cancel();
     robot.x = START.x;
     robot.y = START.y;
     robot.theta = START.theta;
@@ -175,6 +178,7 @@ export function makeFeedbackMission(): Stage {
       );
     }
 
+    comparison.mount();
     bp = setupBlockProgram<Block>({
       program,
       paletteHint: t("fb_mission.palette_hint"),
@@ -225,7 +229,11 @@ export function makeFeedbackMission(): Stage {
       onStop: () => onStop(),
       onClear: () => {
         onStop();
+        comparison.clear();
         program.length = 0;
+      },
+      onChange: () => {
+        if (isRunning) comparison.cancel("edited");
       },
     });
 
@@ -233,6 +241,7 @@ export function makeFeedbackMission(): Stage {
   }
 
   function dispose() {
+    comparison.dispose();
     if (editorEl) editorEl.style.display = "none";
     bp?.dispose();
     bp = null;
@@ -272,6 +281,15 @@ export function makeFeedbackMission(): Stage {
     cleared = false;
     runtime = program.map(makeRuntime);
     runIdx = 0;
+    const first = program[0];
+    // The mission takes the yaw-rate magnitude and derives its sign from
+    // the turn block; record the command actually sent by this controller.
+    comparison.begin(
+      feedbackMotionCommand(
+        first.kind === "go_straight" ? first : { ...first, yawrate: Math.abs(first.yawrate) },
+      ),
+      robot,
+    );
     blockT = 0;
     isRunning = true;
     runtime[0].start(robot.x, robot.y, robot.theta);
@@ -282,6 +300,7 @@ export function makeFeedbackMission(): Stage {
   }
 
   function onStop() {
+    comparison.cancel();
     if (!isRunning) return;
     isRunning = false;
     lastV = 0;
@@ -292,6 +311,7 @@ export function makeFeedbackMission(): Stage {
   }
 
   function programFinished(success: boolean, err?: string) {
+    comparison.cancel();
     isRunning = false;
     lastV = 0;
     lastW = 0;
@@ -344,6 +364,7 @@ export function makeFeedbackMission(): Stage {
     lastW = r.wRos;
 
     if (r.done) {
+      if (runIdx === 0) comparison.finish();
       g.publish(TOPIC_CMD, fmtTwist(0, 0));
       runIdx++;
       if (runIdx >= runtime.length) {
@@ -380,6 +401,7 @@ export function makeFeedbackMission(): Stage {
       robot.x = nx;
       robot.y = ny;
 
+      if (runIdx === 0) comparison.observe(robot, dt);
       trail.update(dt, robot.x, robot.y);
       pubAcc += dt;
       if (pubAcc > 1 / 10) {
@@ -463,6 +485,13 @@ export function makeFeedbackMission(): Stage {
   return {
     id: "feedback_mission",
     name: "Feedback Mission",
+    learningHint: () =>
+      program.length === 0
+        ? {
+            ja: "プログラムが空です。BLOCKSから1つ追加し、値を決めてRUNを押してください。",
+            en: "The program is empty. Add a block from BLOCKS, set its values, then press RUN.",
+          }
+        : comparison.hint(),
     lesson: "Feedback Mission",
     lessonCmd: "ros2 topic echo /robot/odometry/odometry",
     ros2: {
@@ -561,8 +590,8 @@ export default defineStage({
       en: "Feedback mission — same map, closed loop",
     },
     learn: {
-      ja: "時間ではなく、Odometryで測った距離と角度を終了条件にします。外乱のない同じマップで、Feedforward制御との情報の使い方の違いを比べましょう。",
-      en: "Use distance and angle measured from odometry as stopping conditions instead of elapsed time. Compare the information flow with feedforward on the same disturbance-free map.",
+      ja: "時間の代わりに、Odometryの距離と角度を終了条件にします。ここではシミュレーションの姿勢を誤差のないOdometryとして扱い、外乱も加えません。終了判定に使う情報をFeedforward制御と比べましょう。経路のずれを連続修正する制御は行いません。",
+      en: "Use odometry distance and angle as stopping conditions instead of elapsed time. Here the simulator's pose acts as error-free odometry, without added disturbances. Compare the stopping information with feedforward control; this controller does not continuously correct route errors.",
     },
     goal: {
       ja: "go_straight / turn_left / turn_rightだけを使って壁を避け、GOALに到達しましょう。",

@@ -33,16 +33,16 @@ const JAPANESE_STAGE_LABELS: Readonly<Record<string, JapaneseStageLabel>> = {
   tf_puzzle: { name: "TFパズル", lesson: "TF座標フレーム" },
   feedforward_controller: { name: "フィードフォワード制御", lesson: "予測による制御" },
   feedforward_mission: { name: "フィードフォワード実践", lesson: "目標位置への走行" },
-  feedback_controller: { name: "フィードバック制御", lesson: "オドメトリによる補正" },
+  feedback_controller: { name: "フィードバック制御", lesson: "移動量を推定して停止を判断" },
   feedback_mission: { name: "フィードバック実践", lesson: "計測しながら目標へ走行" },
   lidar_avoidance: { name: "LiDAR障害物回避", lesson: "距離センサーを使った反応走行" },
   param_tuner: { name: "パラメータ調整", lesson: "ROS 2パラメータ" },
-  mapping_mission: { name: "地図作成ミッション", lesson: "SLAMによる地図作成" },
+  mapping_mission: { name: "地図作成ミッション", lesson: "既知の姿勢から地図を作る" },
   localization_mission: {
     name: "自己位置推定",
-    lesson: "AMCL・パーティクルフィルタ",
+    lesson: "粒子による自己位置推定",
   },
-  navigation: { name: "ナビゲーション", lesson: "Nav2による自律走行" },
+  navigation: { name: "ナビゲーション", lesson: "経路計画と追従" },
   image_processing: { name: "画像処理", lesson: "画像フィルターの基礎" },
   edge_detection: { name: "エッジ検出", lesson: "画像から輪郭を検出" },
   object_detection: { name: "物体検出", lesson: "カメラ画像から物体を検出" },
@@ -50,7 +50,7 @@ const JAPANESE_STAGE_LABELS: Readonly<Record<string, JapaneseStageLabel>> = {
   ik_reach: { name: "逆運動学", lesson: "目標位置から関節角を計算" },
   pick_place: { name: "ピック＆プレース", lesson: "把持・マニピュレーション" },
   action_builder: { name: "Actionをつなぐ", lesson: "Goal・Feedback・Result" },
-  behavior_tree: { name: "ビヘイビアツリー", lesson: "条件と行動の組み立て" },
+  behavior_tree: { name: "ビヘイビアツリー", lesson: "条件による直進と迂回の選択" },
 };
 
 export function stageDisplayName(stage: StageMeta): string {

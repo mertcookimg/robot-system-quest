@@ -520,7 +520,7 @@ export function makeLocalizationMission(): Stage {
     overlayHandle = makeOverlayPanel(
       g.overlay,
       [
-        { kind: "note", text: tx("WASD で走行", "WASD to drive") },
+        { kind: "note", text: tx("WASD / 矢印キー で走行", "WASD / arrows to drive") },
         {
           kind: "choice",
           label: () => "",
@@ -986,15 +986,14 @@ export function makeLocalizationMission(): Stage {
   return {
     id: "localization_mission",
     name: "Localization",
-    lesson: "AMCL / Particle Filter",
+    lesson: "Monte Carlo Localization / Particle Filter",
     lessonCmd: "ros2 topic echo /amcl_pose",
     ros2: {
-      title: tx(
-        "AMCL — 既知の地図の中で自分の位置を推定する",
-        "AMCL — estimate your pose inside a known map",
+      title: tx("MCL — 既知の地図の中で姿勢を推定する", "MCL — estimate pose inside a known map"),
+      summary: tx(
+        "このLessonはMCL（Monte Carlo Localization）を600粒子で実行します。移動による予測、LiDAR観測との照合、再サンプリングを繰り返して姿勢の不確かさを更新します。Nav2のAMCL（Adaptive Monte Carlo Localization）のような粒子数の適応的調整は行いません。Gでは粒子だけを全域へ配置し直し、機体は動かしません。クリア判定には、このシミュレーションだけが知る真の姿勢との誤差も使います。",
+        "This lesson runs MCL (Monte Carlo Localization) with 600 fixed particles, updating pose uncertainty through motion prediction, LiDAR weighting and resampling. It does not adapt particle count like Nav2's AMCL (Adaptive Monte Carlo Localization). G redistributes only the particles, not the robot. The clear check also uses pose error against ground truth available to this simulation.",
       ),
-      summary:
-        "Localization は既知の地図から現在の姿勢を推定し、Mapping は姿勢を手掛かりに地図を作ります。SLAM は地図と姿勢を結び付けて同時に推定します。Nav2 の amcl ノードはパーティクルフィルタ (Monte Carlo Localization) を使い、多数の姿勢仮説を移動情報で更新し、LiDAR /scan と一致する仮説ほど大きな重みを与えて再サンプリングします。仮説が真の位置付近に集まると収束です。ロボットが突然運ばれた場合は、/reinitialize_global_localization で全域に仮説を配置し直せます。",
       msgTypes: [
         "geometry_msgs/msg/PoseWithCovarianceStamped",
         "nav2_msgs/msg/ParticleCloud",
@@ -1008,7 +1007,7 @@ export function makeLocalizationMission(): Stage {
         "ros2 service type /reinitialize_global_localization",
         "ros2 topic echo /localization/events",
       ],
-      python: `# Minimal AMCL loop: motion update -> measurement update -> resample
+      python: `# Fixed-count MCL sketch: motion update -> measurement update -> resample
 import numpy as np
 
 class ParticleFilter:
@@ -1130,25 +1129,25 @@ export default defineStage({
 `,
   lessonModal: {
     title: {
-      ja: "自己位置推定 — パーティクルフィルタ（AMCL）",
-      en: "Localization — Particle Filter (AMCL)",
+      ja: "自己位置推定 — パーティクルフィルタ（MCL）",
+      en: "Localization — Particle Filter (MCL)",
     },
     learn: {
-      ja: "Localization（自己位置推定）は、既知の地図上で現在の姿勢を推定する処理です。ここではパーティクルフィルタ（Monte Carlo Localization）を体験します。各パーティクルは1つの姿勢仮説を表します。多数の仮説をロボットの移動に合わせて更新し、LiDARの観測と一致する仮説ほど大きな重みを与えて再サンプリングします。似た場所が複数あると、仮説は複数の集まりに分かれて残ります。1つに絞るには、場所を見分けられる特徴を観測できる位置まで移動し、情報を増やす必要があります。",
-      en: "Localization estimates the robot's current pose in a known map. Here you explore a particle filter (Monte Carlo Localization), where each particle represents one pose hypothesis. The filter propagates many hypotheses with robot motion, assigns higher weights to those that better match the LiDAR observation, and resamples them. Similar-looking places can leave several clusters alive; moving to a distinctive area provides information that lets the filter converge to one location.",
+      ja: "MCL（Monte Carlo Localization）は、位置と向きの候補を粒子で表す自己位置推定です。移動に合わせて候補を予測し、地図から予測した壁までの距離とLiDAR観測が合う候補に大きな重みを与えて再サンプリングします。似た形の場所では複数の候補が残るため、形の違いを観測できる場所へ移動しましょう。ここでは600粒子で固定し、Nav2のAMCL（Adaptive Monte Carlo Localization）による粒子数の調整は再現しません。",
+      en: "MCL (Monte Carlo Localization) represents position and heading hypotheses as particles. Motion predicts each hypothesis; matching map-predicted wall distances to LiDAR observations sets its weight before resampling. Similar geometry can leave multiple candidates, so move where different wall shapes become observable. This model fixes the count at 600 particles, without the particle-count adaptation of Nav2's AMCL (Adaptive Monte Carlo Localization).",
     },
     goal: {
-      ja: "この地図には左右によく似た部屋が2つあり、LiDARだけでは自分がどちらにいるか区別できません。そのため、姿勢の仮説は2か所（2つの「?」リング）に分かれます。手掛かりは右下の部屋だけにある★の目印です。WASDで★へ近づくと観測情報が増え、誤った仮説が消えて正しい部屋へ収束します。画面上部のLOCALIZEメーターが満タンになればクリアです。Gキーを押すと、いつでも仮説を配置し直して「誘拐ロボット問題」からの復帰を体験できます。星の数は所要時間で決まります。",
-      en: "This map has two look-alike rooms (left and right), and from the LiDAR alone the robot cannot tell which room it is in — so the hypothesis cloud splits into two places (two '?' rings). The key is the ★ landmark, which exists in only the bottom-right room. Drive with WASD toward the ★: the wrong candidate gets ruled out (it expects a ★ where there is none, or vice-versa) and the cloud collapses onto the true room, filling the LOCALIZE meter at the top to clear. Press G anytime to re-scatter (recovering from the kidnapped-robot problem). Stars depend on your total time.",
+      ja: "よく似た2つの部屋に残る候補を、壁までの距離の違いから絞りましょう。★は右側にだけある特徴的な壁を示す目印です。WASD / 矢印キーで、その壁が観測できる場所へ移動します。フィルタが認識するのは★の記号ではなく距離の違いです。LOCALIZEメーターが満タンでクリア。Gは粒子の全域再配置で、機体はその場に残ります。星の数は所要時間で決まります。",
+      en: "Distinguish the candidates in two similar rooms using differences in wall distances. The ★ marks a distinctive wall present only on the right. Drive with WASD / arrows where that geometry can be observed; the filter compares ranges, not the star symbol. Fill LOCALIZE to clear. G redistributes particles globally while the robot stays in place. Stars depend on total time.",
     },
     first: {
-      ja: "開始時、青い点（仮説）は2つの部屋の同じ位置に分かれて集まります。ロボットが自分のいる部屋を特定できていない状態で、それぞれに黄色い「?」リングが付きます。紫の◆（EST）が推定位置、黄色い機体が実際の位置です。右下の★まで走ると仮説が1か所に集まり、メーターが満ちていきます。右パネルの「残り候補」が2から1になることを確認しましょう。",
-      en: "At first the blue dots (hypotheses) gather in two rooms at the same spot — the robot is torn between 'maybe I'm in the left room, maybe the right', each marked with a yellow '?' ring. The purple diamond (EST) is the estimate, the yellow robot is the truth. Drive to the ★ landmark in the bottom-right and the tie breaks: the dots collapse to one place and the meter fills. Watch 'candidates left' in the right panel go from 2 to 1.",
+      ja: "まず2つの「?」リングと青い粒子を確認します。紫の◆（EST）は推定位置、黄色い機体は実際の位置です。★で示す壁の付近へ移動し、距離観測が変わると「残り候補」と粒子の広がりがどう変わるか見ましょう。",
+      en: "First inspect the two '?' rings and blue particles. The purple diamond (EST) is the estimate; the yellow robot is the true pose. Drive near the wall marked ★ and watch how changing range observations affect the remaining candidates and particle spread.",
     },
   },
   strings: {
     ja: {
-      hint: "WASD で走行 — 地図には同じ形の部屋が2つ。★の目印まで走って自分の部屋を特定しよう",
+      hint: "WASD / 矢印キー で走行 — 地図には同じ形の部屋が2つ。★の目印まで走って自分の部屋を特定しよう",
       "status.start":
         "地図には同じ形の部屋が2つ。仮説が2か所に分かれる → ★の目印まで走って、自分がどっちにいるか見分けよう",
       "status.relocalize":
@@ -1171,7 +1170,7 @@ export default defineStage({
       "cta.disambiguate": "候補が2つ！ ★まで走って見分けよう",
     },
     en: {
-      hint: "WASD to drive — the map has TWO identical rooms. Drive to the ★ landmark to tell which one you're in",
+      hint: "WASD / arrows to drive — the map has TWO identical rooms. Drive to the ★ landmark to tell which one you're in",
       "status.start":
         "The map has TWO identical rooms, so the cloud splits in two → drive to the ★ landmark to find which room you're in",
       "status.relocalize":

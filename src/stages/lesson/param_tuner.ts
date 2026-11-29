@@ -80,6 +80,7 @@ export function makeParamTuner(): Stage {
   let bumpFlash = 0;
   let runCount = 0;
   let cleared = false;
+  let lastCollision = false;
   let wpIdx = 0;
   let v = 0; // current forward speed [px/s]
   let ctrlV = 0; // commanded speed from the last control tick
@@ -99,6 +100,7 @@ export function makeParamTuner(): Stage {
   }
 
   function reset() {
+    lastCollision = false;
     robot.x = START.x;
     robot.y = START.y;
     robot.theta = START.theta;
@@ -173,6 +175,7 @@ export function makeParamTuner(): Stage {
   }
 
   function onRun() {
+    lastCollision = false;
     if (program.length === 0) {
       g.setStatus(t("block.empty"), "var(--warn)");
       return;
@@ -306,6 +309,7 @@ export function makeParamTuner(): Stage {
     const nx = robot.x + v * Math.cos(robot.theta) * dt;
     const ny = robot.y + v * Math.sin(robot.theta) * dt;
     if (collide(nx, ny)) {
+      lastCollision = true;
       bumpFlash = 1;
       g.shake(0.4);
       particles.burst(robot.x, robot.y, "#be2949", 22, 220);
@@ -452,6 +456,32 @@ export function makeParamTuner(): Stage {
   return {
     id: "param_tuner",
     name: "Param Tuner",
+    learningHint() {
+      if (cleared)
+        return {
+          ja: "ゴールへ到達しました。同じ条件で設定値を1つ変えると、走り方の違いを観察できます。",
+          en: "The robot reached the goal. Change one setting under the same conditions to observe how the motion changes.",
+        };
+      if (program.length === 0)
+        return {
+          ja: "設定ブロックがありません。drive_paramsを追加して、速度などの値を指定します。",
+          en: "There is no settings block. Add drive_params to set speed and other values.",
+        };
+      if (lastCollision)
+        return {
+          ja: "障害物に接触して開始位置へ戻りました。まずmax_speed（速度の上限）だけを小さくして、曲がり方を観察できます。",
+          en: "The robot hit an obstacle and returned to start. Try reducing only max_speed, the speed limit, and observe the turns.",
+        };
+      if (isRunning)
+        return {
+          ja: "走行中です。max_speed（速度の上限）などを1つずつ変え、軌跡と/parameter_eventsを見比べましょう。",
+          en: "The robot is running. Change one setting such as max_speed, the speed limit, and compare the path with /parameter_events.",
+        };
+      return {
+        ja: "RUNで走行を始めます。まずmax_speed（速度の上限）を確認し、変更前後の曲がり方を比べてみましょう。",
+        en: "Press RUN to start. Check max_speed, the speed limit, and compare the turns before and after changing it.",
+      };
+    },
     lesson: "Parameters",
     lessonCmd: "ros2 param get /waypoint_driver max_speed",
     ros2: {

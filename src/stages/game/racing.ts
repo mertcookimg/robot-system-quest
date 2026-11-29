@@ -448,8 +448,8 @@ export function makeGrandPrix(): Stage {
 
     elapsed += dt;
 
-    // P1 always reads via the helper (in 1P, the helper still tracks WASD/pad-0).
-    humanStep(player, twoPlayer.pollP1(), dt);
+    // Arrows alias WASD in 1P and belong exclusively to P2 in local multiplayer.
+    humanStep(player, twoPlayer.pollP1({ arrowKeys: !mode2P }), dt);
     if (mode2P) {
       humanStep(opp1, twoPlayer.pollP2(), dt);
     } else {
@@ -1166,8 +1166,8 @@ export default defineStage({
       en: "Nav2's FollowPath is implemented as an Action: send a Goal, receive progress Feedback while it runs, then get a final Result. Racing means tracking a fixed path as fast as possible.",
     },
     goal: {
-      ja: "WASDで操縦し、左ShiftまたはXでブーストします。各周でCP1→CP2→CP3を順に通過し、3周を完走しましょう。\n1Pは完走でクリアし、1位で★3、2位で★2、3位で★1です。2Pは先に3周を終えたプレイヤーの勝ちです。",
-      en: "Drive with WASD and boost with left Shift or X. Pass CP1→CP2→CP3 in order on each lap and complete 3 laps.\nIn 1P, finishing clears the stage: 1st earns ★3, 2nd ★2, and 3rd ★1. In 2P, the first human player to finish 3 laps wins.",
+      ja: "1PではWASD / 矢印キーで操縦し、左ShiftまたはXでブーストします。各周でCP1→CP2→CP3を順に通過し、3周を完走しましょう。\n1Pは完走でクリアし、1位で★3、2位で★2、3位で★1です。2Pは先に3周を終えたプレイヤーの勝ちです。",
+      en: "In 1P, drive with WASD / arrows and boost with left Shift or X. Pass CP1→CP2→CP3 in order on each lap and complete 3 laps.\nIn 1P, finishing clears the stage: 1st earns ★3, 2nd ★2, and 3rd ★1. In 2P, the first human player to finish 3 laps wins.",
     },
     first: {
       ja: "2キー、P1のゲームパッドのY、または対戦モードボタンで1P/2Pを切り替えます。キーボードはP1がWASD＋左Shift/X、P2が矢印＋右Shiftです。ゲームパッドは各プレイヤーが左スティックで走行し、LB/RBでブーストします。",
@@ -1176,7 +1176,7 @@ export default defineStage({
   },
   strings: {
     ja: {
-      hint: "1P · WASD/左スティック 走行 · 左Shift/X/PAD LB・RB BOOST · 2/PAD Y → 2P",
+      hint: "1P · WASD/矢印/左スティック 走行 · 左Shift/X/PAD LB・RB BOOST · 2/PAD Y → 2P",
       hint2p:
         "2P · P1: WASD＋左Shift/X · P2: 矢印＋右Shift · PAD: 左スティック＋LB/RB · 2/PAD Y → 1P",
       "status.countdown": "3...2...1... GO!",
@@ -1191,7 +1191,7 @@ export default defineStage({
       "result.laps": "周回数",
     },
     en: {
-      hint: "1P · WASD/LEFT STICK drive · left Shift/X/PAD LB・RB boost · 2/PAD Y → 2P",
+      hint: "1P · WASD/arrows/LEFT STICK drive · left Shift/X/PAD LB・RB boost · 2/PAD Y → 2P",
       hint2p:
         "2P · P1: WASD + left Shift/X · P2: arrows + right Shift · PAD: stick + LB/RB · 2/PAD Y → 1P",
       "status.countdown": "3...2...1... GO!",

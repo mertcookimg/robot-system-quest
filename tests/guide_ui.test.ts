@@ -39,7 +39,9 @@ function resizeMobile(matches: boolean): void {
 }
 
 before(async () => {
-  browser = new Window({ url: "http://localhost/guide/" });
+  browser = new Window({
+    url: "http://localhost/guide/",
+  });
   class Query extends browser.EventTarget {
     matches: boolean;
     constructor(
@@ -173,6 +175,48 @@ test("Guide renders all 38 stages and preserves direct Lesson/Game links", () =>
   }
 });
 
+test("each lesson exposes full term names and optional meanings in both languages", () => {
+  for (const lang of ["ja", "en"] as const) {
+    setLang(lang);
+    openStage("ik_reach");
+    assert.match(content().querySelector(".lesson-term-names")!.textContent!, /Inverse Kinematics/);
+    assert.match(content().querySelector(".guide-terms")!.textContent!, /Inverse Kinematics/);
+    assert.equal(content().querySelector<HTMLDetailsElement>(".guide-terms")!.open, false);
+    openStage("lidar_avoidance");
+    assert.match(
+      content().querySelector(".lesson-term-names")!.textContent!,
+      /Light Detection and Ranging/,
+    );
+  }
+});
+
+test("Behavior Tree guide asks learners to edit both parents and evaluate both passage scenes", () => {
+  for (const lang of ["ja", "en"] as const) {
+    setLang(lang);
+    openStage("behavior_tree");
+    const exercise = content().querySelector(".exercise-card")!.textContent!;
+    assert.match(exercise, lang === "ja" ? /同じ木/ : /same tree/);
+    assert.match(
+      exercise,
+      lang === "ja" ? /直進を試さず迂回/ : /without trying the blocked straight route/,
+    );
+    assert.match(
+      content().textContent!,
+      lang === "ja" ? /2つの親ノード/ : /top parent and the straight-route parent/,
+    );
+    assert.match(content().textContent!, /Fallback/);
+    assert.match(content().textContent!, /Sequence/);
+    assert.match(content().textContent!, /RUNNING/);
+    assert.match(content().textContent!, /SUCCESS/);
+    assert.match(content().textContent!, /FAILURE/);
+    assert.match(
+      content().textContent!,
+      lang === "ja" ? /ロボットの故障ではありません/ : /not a robot fault/,
+    );
+    assert.doesNotMatch(exercise, /3秒|4秒|再試行|three-second|four seconds|retry/);
+  }
+});
+
 test("Guide reads bilingual metadata without registering executable stages", async () => {
   const runtime = await server.ssrLoadModule("/src/core/stage_def.ts");
   assert.equal(runtime.getStages().length, 0);
@@ -187,6 +231,45 @@ test("Guide reads bilingual metadata without registering executable stages", asy
   assert.equal(delivery.update, undefined);
   assert.equal(catalog.getStageModes().get("world_model"), "lesson");
   assert.equal(catalog.getLessonNumbers().get("world_model"), 24);
+});
+
+test("Guide distinguishes simulated mapping and localization from full SLAM and AMCL", () => {
+  for (const lang of ["ja", "en"] as const) {
+    setLang(lang);
+    openStage("mapping_mission");
+    const mapping = content().querySelector(".insight-box")!.textContent!;
+    assert.match(mapping, /Simultaneous Localization and Mapping/);
+    assert.match(mapping, lang === "ja" ? /自己位置を既知/ : /pose is known/);
+    openStage("localization_mission");
+    const localization = content().querySelector(".insight-box")!.textContent!;
+    assert.match(localization, /600/);
+    assert.match(localization, /Adaptive Monte Carlo Localization/);
+    assert.match(localization, lang === "ja" ? /壁までの距離/ : /distance measurements/);
+    assert.match(
+      content().querySelector(".exercise-card")!.textContent!,
+      lang === "ja" ? /機体は移動しません/ : /does not move the robot/,
+    );
+  }
+});
+
+test("Guide states the feedback and vision simplifications in both languages", () => {
+  for (const lang of ["ja", "en"] as const) {
+    setLang(lang);
+    for (const stage of ["feedback_controller", "feedback_mission"]) {
+      openStage(stage);
+      assert.match(
+        content().querySelector(".insight-box")!.textContent!,
+        lang === "ja" ? /誤差のないOdometry/ : /error-free odometry/,
+      );
+    }
+    openStage("image_processing");
+    assert.match(content().querySelector(".insight-box")!.textContent!, /Non-Maximum Suppression/);
+    openStage("edge_detection");
+    assert.match(
+      content().querySelector(".insight-box")!.textContent!,
+      lang === "ja" ? /色の分類は行いません/ : /not colour classes/,
+    );
+  }
 });
 
 test("Guide translates its introductions and keeps the selected language on app links", async () => {
@@ -389,6 +472,48 @@ test("all Lesson guides link to the supplied video chapter in the selected langu
       assert.ok(link.relList.contains("noopener"));
       assert.ok(link.relList.contains("noreferrer"));
     }
+  }
+});
+
+test("Behavior Tree links and the walkthrough identify the earlier rule-editor recording", () => {
+  const videos = element("lesson-video-content");
+  for (const lang of ["ja", "en"] as const) {
+    setLang(lang);
+    openStage("behavior_tree");
+    const expected = lang === "ja" ? "旧版の動画（ルール編集）" : "Earlier video (rule editor)";
+    const card = document.querySelector('[data-stage-id="behavior_tree"]')!.closest(".stage-card")!;
+    const links = [content().querySelector<HTMLAnchorElement>(".dialog-video-link")!];
+    // Guide cards are rendered once in the initial language; the real language
+    // control reloads the page. Dialogs and the walkthrough update in this fixture.
+    if (lang === "ja") links.push(card.querySelector<HTMLAnchorElement>(".stage-video-link")!);
+    for (const link of links) {
+      assert.ok(
+        link.textContent!.includes(expected),
+        `${lang}: ${link.className}: ${link.textContent}`,
+      );
+      assert.equal(new URL(link.href).searchParams.get("t"), "1064s");
+    }
+    const chapter = videos.querySelector<HTMLButtonElement>(
+      '[data-video-chapter="behavior_tree"]',
+    )!;
+    assert.ok(chapter.textContent!.includes(expected));
+    chapter.click();
+    const note = videos.querySelector<HTMLElement>(".lesson-video-note")!;
+    assert.equal(note.hidden, false);
+    assert.equal(note.textContent, expected);
+    assert.ok(videos.querySelector(".lesson-video-youtube")!.textContent!.includes(expected));
+    assert.match(
+      videos.querySelector(".lesson-video-lesson")!.textContent!,
+      lang === "ja" ? /現在のLesson/ : /current lesson/,
+    );
+    videos.querySelector<HTMLButtonElement>('[data-video-chapter="pubsub_builder"]')!.click();
+    assert.equal(note.hidden, true);
+    assert.equal(note.textContent, "");
+    assert.doesNotMatch(
+      videos.querySelector(".lesson-video-youtube")!.textContent!,
+      /旧版|Earlier/,
+    );
+    setVideoOpen("lesson", false);
   }
 });
 
@@ -678,4 +803,82 @@ test("video navigation opens only its compact panel without starting playback", 
   assert.equal(videoDisclosure("lesson").open, true);
   assert.equal(videoDisclosure("game").open, false);
   assert.equal(element("lesson-video-content").querySelector("iframe"), null);
+});
+
+test("every guide offers a direct start before its diagram and preserves language and stage", () => {
+  const stageIds = [...document.querySelectorAll<HTMLButtonElement>(".stage-detail-button")].map(
+    (button) => button.dataset.stageId!,
+  );
+  for (const lang of ["ja", "en"] as const) {
+    setLang(lang);
+    for (const id of stageIds) {
+      openStage(id);
+      const start = content().querySelector<HTMLAnchorElement>(".dialog-actions .dialog-play")!;
+      const url = new URL(start.href);
+      assert.equal(url.hash, `#${id}`);
+      assert.equal(url.searchParams.get("lang"), lang);
+      assert.equal(url.searchParams.get("direct"), "stage");
+      assert.equal(start.dataset.guidePlayStage, id);
+      assert.ok(start.compareDocumentPosition(content().querySelector(".lesson-visual")!) & 4);
+      assert.equal(
+        content().querySelector<HTMLAnchorElement>(".lesson-rail .dialog-play")!.href,
+        start.href,
+      );
+      assert.equal(document.activeElement?.id, "dialog-stage-title");
+      if (id === "behavior_tree") {
+        const label = content().querySelector(".dialog-video-link")!.getAttribute("aria-label")!;
+        assert.match(label, lang === "ja" ? /旧版/ : /Earlier|Legacy|Previous|Older/i);
+      }
+    }
+  }
+});
+
+test("closing or replacing a guide cancels its pending or active game demo", () => {
+  const previousRequest = globalThis.requestAnimationFrame;
+  const previousCancel = globalThis.cancelAnimationFrame;
+  const frames = new Map<number, FrameRequestCallback>();
+  let next = 1;
+  Object.defineProperty(globalThis, "requestAnimationFrame", {
+    configurable: true,
+    value: (callback: FrameRequestCallback) => {
+      const id = next++;
+      frames.set(id, callback);
+      return id;
+    },
+  });
+  Object.defineProperty(globalThis, "cancelAnimationFrame", {
+    configurable: true,
+    value: (id: number) => frames.delete(id),
+  });
+  try {
+    openStage("delivery");
+    assert.equal(frames.size, 1);
+    dialog().close();
+    dialog().dispatchEvent(new Event("close"));
+    assert.equal(frames.size, 0, "A closed guide must not start an animation later");
+    openStage("delivery");
+    openStage("navigation");
+    assert.equal(frames.size, 0, "A Lesson must not inherit a previous Game's demo");
+    dialog().dispatchEvent(new Event("close"));
+    assert.equal(new URL(location.href).searchParams.get("stage"), "navigation");
+    assert.equal(dialog().open, true, "A queued old close event must not affect a new guide");
+    openStage("follower");
+    const [id, callback] = [...frames.entries()][0];
+    frames.delete(id);
+    callback(100);
+    assert.equal(frames.size, 1, "The open guide may start its demo loop");
+    dialog().close();
+    dialog().dispatchEvent(new Event("close"));
+    assert.equal(frames.size, 0, "Closing also stops an active demo loop");
+  } finally {
+    dialog().close();
+    Object.defineProperty(globalThis, "requestAnimationFrame", {
+      configurable: true,
+      value: previousRequest,
+    });
+    Object.defineProperty(globalThis, "cancelAnimationFrame", {
+      configurable: true,
+      value: previousCancel,
+    });
+  }
 });

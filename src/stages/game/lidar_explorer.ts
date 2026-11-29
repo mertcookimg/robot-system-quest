@@ -644,19 +644,19 @@ export default defineStage({
       en: 'A LiDAR measures distances to surrounding surfaces and publishes them on /scan. The robot uses this sensor data to "see" in the dark.',
     },
     goal: {
-      ja: "WASDで迷路を進みましょう。A・B・Cの3つのデータを集めてGOALに到達すればクリアです。\n壁にぶつかったり、バッテリーが切れたりするとやり直しになります。",
-      en: "Drive the maze with WASD. Collect all three data points (A / B / C) and reach GOAL to clear!\nHitting a wall or running out of battery = retry.",
+      ja: "WASD / 矢印キーで迷路を進みましょう。A・B・Cの3つのデータを集めてGOALに到達すればクリアです。\n壁にぶつかったり、バッテリーが切れたりするとやり直しになります。",
+      en: "Drive the maze with WASD / arrows. Collect all three data points (A / B / C) and reach GOAL to clear!\nHitting a wall or running out of battery = retry.",
     },
     first: {
-      ja: "WASDで動くと、/scanが捉えた範囲が明るく表示されます。その範囲を見ながら進路を決めましょう。",
-      en: "Move with WASD — /scan lights up the area around you. Plan paths inside the visible range.",
+      ja: "WASD / 矢印キーで動くと、/scanが捉えた範囲が明るく表示されます。その範囲を見ながら進路を決めましょう。",
+      en: "Move with WASD / arrows — /scan lights up the area around you. Plan paths inside the visible range.",
     },
   },
   strings: {
     ja: {
       "crash.battery": "バッテリー切れ",
       "crash.wall": "壁に衝突しました",
-      hint: "WASD 移動 / 壁衝突＝失敗 / バッテリー注意 / DATA 3 つ → GOAL",
+      hint: "WASD / 矢印キー 移動 / 壁衝突＝失敗 / バッテリー注意 / DATA 3 つ → GOAL",
       "status.all_collected": "全データ採取完了 — GOAL へ向かえ",
       "status.collected": "DATA {id} 採取 ({n}/3)",
       "status.complete": "MISSION COMPLETE",
@@ -665,7 +665,7 @@ export default defineStage({
     en: {
       "crash.battery": "Battery depleted",
       "crash.wall": "Crashed into wall",
-      hint: "WASD to move / wall hit = fail / watch battery / collect 3 DATA → GOAL",
+      hint: "WASD / arrows to move / wall hit = fail / watch battery / collect 3 DATA → GOAL",
       "status.all_collected": "All data collected — head to GOAL",
       "status.collected": "DATA {id} collected ({n}/3)",
       "status.complete": "MISSION COMPLETE",

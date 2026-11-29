@@ -460,18 +460,18 @@ export default defineStage({
       en: "The leader's pose is published on the topic /target/pose. A Subscriber reads the topic and uses the data to decide how to act.",
     },
     goal: {
-      ja: "WASDで青いリーダーロボットを追いかけ、距離55〜130pxの範囲に累計8秒入るとクリアです。\n範囲外では加算が止まりますが、それまでの時間は失われません。",
-      en: "Use WASD to follow the blue leader at 55–130 px for a total of 8 seconds.\nTime outside the band pauses progress without erasing the time already earned.",
+      ja: "WASD / 矢印キーで青いリーダーロボットを追いかけ、距離55〜130pxの範囲に累計8秒入るとクリアです。\n範囲外では加算が止まりますが、それまでの時間は失われません。",
+      en: "Use WASD / arrows to follow the blue leader at 55–130 px for a total of 8 seconds.\nTime outside the band pauses progress without erasing the time already earned.",
     },
     first: {
-      ja: "WASDでリーダーを追いかけ、近づきすぎず離れすぎない距離を保ちましょう。",
-      en: "Use WASD to chase the leader, keeping a comfortable distance — not too close, not too far.",
+      ja: "WASD / 矢印キーでリーダーを追いかけ、近づきすぎず離れすぎない距離を保ちましょう。",
+      en: "Use WASD / arrows to chase the leader, keeping a comfortable distance — not too close, not too far.",
     },
   },
   strings: {
     ja: {
       "crash.wall": "壁に衝突",
-      hint: "WASD で青いリーダーを 55–130 px で追走 / R リスタート",
+      hint: "WASD / 矢印キー で青いリーダーを 55–130 px で追走 / R リスタート",
       "status.complete": "FOLLOW COMPLETE",
       "status.following": "累計追従時間 — {t}s / {req}s",
       "status.outzone": "範囲外 ({d} px)",
@@ -479,7 +479,7 @@ export default defineStage({
     },
     en: {
       "crash.wall": "Crashed into wall",
-      hint: "WASD to follow blue leader at 55–130 px / R to restart",
+      hint: "WASD / arrows to follow blue leader at 55–130 px / R to restart",
       "status.complete": "FOLLOW COMPLETE",
       "status.following": "total time in range — {t}s / {req}s",
       "status.outzone": "out of zone ({d} px)",

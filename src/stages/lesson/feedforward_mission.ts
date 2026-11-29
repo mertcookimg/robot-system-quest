@@ -26,6 +26,7 @@ import { Particles } from "../../lib/particles";
 import { setupBlockProgram, type BlockProgramHandle } from "../../lib/block_program";
 import { formatPose, formatTwist } from "../../lib/hud";
 import { t, tx } from "../../i18n";
+import { MotionComparison, timedMotionCommand } from "../../lib/motion_comparison";
 import { canvasAngularFromRos, rosYawFromCanvas } from "../../lib/control_math";
 
 const PX_PER_M = 100; // 1m = 100px
@@ -83,8 +84,10 @@ export function makeFeedforwardMission(): Stage {
   let editorEl: HTMLElement | null = null;
   let statusBadgeEl: HTMLElement | null = null;
   let bp: BlockProgramHandle | null = null;
+  const comparison = new MotionComparison(PX_PER_M);
 
   function reset() {
+    comparison.cancel();
     robot.x = START.x;
     robot.y = START.y;
     robot.theta = START.theta;
@@ -129,6 +132,7 @@ export function makeFeedforwardMission(): Stage {
       );
     }
 
+    comparison.mount();
     bp = setupBlockProgram<Block>({
       program,
       paletteHint: t("ff_mission.palette_hint"),
@@ -151,7 +155,11 @@ export function makeFeedforwardMission(): Stage {
       onStop: () => onStop(),
       onClear: () => {
         onStop();
+        comparison.clear();
         program.length = 0;
+      },
+      onChange: () => {
+        if (isRunning) comparison.cancel("edited");
       },
     });
 
@@ -159,6 +167,7 @@ export function makeFeedforwardMission(): Stage {
   }
 
   function dispose() {
+    comparison.dispose();
     if (editorEl) editorEl.style.display = "none";
     bp?.dispose();
     bp = null;
@@ -189,6 +198,10 @@ export function makeFeedforwardMission(): Stage {
 
     runtime = program.map(compile);
     runIdx = 0;
+    comparison.begin(
+      timedMotionCommand(program[0].linear, program[0].angular, program[0].duration),
+      robot,
+    );
     blockT = 0;
     isRunning = true;
     setStatusBadge("running", "running");
@@ -198,6 +211,7 @@ export function makeFeedforwardMission(): Stage {
   }
 
   function onStop() {
+    comparison.cancel();
     if (!isRunning) return;
     isRunning = false;
     setStatusBadge("aborted", "error");
@@ -206,6 +220,7 @@ export function makeFeedforwardMission(): Stage {
   }
 
   function programFinished(success: boolean, err?: string) {
+    comparison.cancel();
     isRunning = false;
     if (success) {
       cleared = true;
@@ -295,6 +310,8 @@ export function makeFeedforwardMission(): Stage {
       return;
     }
 
+    if (runIdx === 0) comparison.observe(robot, dt);
+
     // -- Goal check (any time during execution; entering the zone wins).
     {
       const gdx = robot.x - GOAL.x;
@@ -320,6 +337,7 @@ export function makeFeedforwardMission(): Stage {
 
     // Block done.
     if (blockT >= cur.duration) {
+      if (runIdx === 0) comparison.finish();
       blockT = 0;
       runIdx++;
       if (runIdx >= runtime.length) {
@@ -400,6 +418,13 @@ export function makeFeedforwardMission(): Stage {
   return {
     id: "feedforward_mission",
     name: "Feedforward Mission",
+    learningHint: () =>
+      program.length === 0
+        ? {
+            ja: "プログラムが空です。BLOCKSから1つ追加し、値を決めてRUNを押してください。",
+            en: "The program is empty. Add a block from BLOCKS, set its values, then press RUN.",
+          }
+        : comparison.hint(),
     lesson: "Feedforward Mission",
     lessonCmd: "ros2 topic echo /cmd_vel",
     ros2: {

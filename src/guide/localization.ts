@@ -24,8 +24,8 @@ const STATIC_EN: Record<string, string> = {
   "センサー・認識": "Sensors & Perception",
   "自律移動・アーム": "Navigation & Manipulation",
   ロボット学習: "Robot Learning",
-  "ブラウザ上でROS 2のデータフローを再現する概念シミュレーションです。ROS 2やDDS自体は実行していません。":
-    "This is a conceptual browser simulation of ROS 2 data flow; it does not run ROS 2 or DDS itself.",
+  "ROS 2（Robot Operating System 2）のデータフローを学ぶブラウザ内のシミュレーションです。ROS 2やDDS（Data Distribution Service）自体は実行していません。":
+    "Explore ROS 2 (Robot Operating System 2) data flow in a browser simulation. It does not run ROS 2 or DDS (Data Distribution Service) itself.",
   Gamesから見る: "Explore Games",
   Lessonsから見る: "Explore Lessons",
   全24レッスンを動画で見る: "Watch all 24 lessons",
@@ -110,16 +110,16 @@ const STATIC_EN: Record<string, string> = {
   体験できるステージ: "Interactive stages",
   分野をつなぐ学習: "Connected learning across domains",
   つながったロボットシステム: "Connected robot system",
-  "3つのステップで学ぶ": "Learn in Three Steps",
+  目的に合わせて学ぶ: "Choose How to Learn",
   体験から概念へ: "From experience to understanding",
-  "通信・制御・認識・ナビゲーションから、模倣学習・強化学習・VLA・World Modelまで学べます。":
-    "Explore communication, control, perception, and navigation, then imitation learning, reinforcement learning, VLA, and world models.",
+  "初めてならL01から番号順に。関心のあるLessonから始め、必要な説明や動画だけ確認することもできます。":
+    "New here? Start with L01 and follow the numbered order. You can also choose a Lesson that interests you and use explanations or videos when you need them.",
   動かして気づく: "Discover by Playing",
   "ミッションを攻略しながら、ROS 2がロボットを動かす感覚をつかみます。":
     "Complete missions to get a feel for how ROS 2 controls a robot.",
   "ROS 2の仕組みに気づく": "Discover how ROS 2 works",
-  "まずはロボットを動かし、センサーや通信がゲーム中でどう働くかを体感します。":
-    "Move the robot first and experience how sensors and communication affect the game.",
+  "ロボットを動かし、センサーや通信がゲーム中でどう働くかを体感します。":
+    "Move the robot and experience how sensors and communication affect the game.",
   Gamesで体験: "Experience through Games",
   "Gamesを見る →": "Explore Games →",
   仕組みを組み立てる: "Build the System",
@@ -156,8 +156,8 @@ const STATIC_EN: Record<string, string> = {
     "Explore the ROS 2 packages and implementation used in the course.",
   "知能ロボットシステムやROS 2に関する研究・講義をまとめています。":
     "Explore research and courses on intelligent robot systems and ROS 2.",
-  "シミュレーションで得た直感を、ROS 2の概念と実機での実践につなげます。":
-    "Connect intuition from simulation to ROS 2 concepts and physical robots.",
+  "操作を体験したいときはGame、仕組みを確かめたいときはLessonへ。説明や動画は、必要なときに確認できます。":
+    "Choose a Game to experience robot behavior, or a Lesson to explore how it works. Consult explanations and videos whenever you need them.",
   "アクセス解析にGoogle Analyticsを利用しています。":
     "This site uses Google Analytics for usage insights.",
   "ページ上部へ ↑": "Back to top ↑",

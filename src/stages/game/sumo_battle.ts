@@ -757,8 +757,8 @@ export default defineStage({
       en: "Shove the rival robot out of the ring — fall out first and you lose.\nUse LB/RB (Shift) boost to push hard, dodge its charge (!!) and hit it from the side.",
     },
     first: {
-      ja: "2キー、P1のゲームパッドのY、または対戦モードボタンで1P/2Pを切り替えます。1Pのキーボード操作はWASD＋Shiftです。2PではP1がWASD＋左Shift/X、P2が矢印＋右Shiftで移動・ブーストします。ゲームパッドは各プレイヤーが左スティック＋LB/RBを使います。",
-      en: "Switch 1P/2P with 2, Y on pad 1, or the match-mode buttons. In 1P, move and boost with WASD + Shift. In 2P, P1 uses WASD + left Shift/X; P2 uses arrows + right Shift. Each gamepad uses the left stick + LB/RB.",
+      ja: "2キー、P1のゲームパッドのY、または対戦モードボタンで1P/2Pを切り替えます。1PではWASD / 矢印キーで移動し、Shiftでブーストします。2PではP1がWASD＋左Shift/X、P2が矢印＋右Shiftで移動・ブーストします。ゲームパッドは各プレイヤーが左スティック＋LB/RBを使います。",
+      en: "Switch 1P/2P with 2, Y on pad 1, or the match-mode buttons. In 1P, move with WASD / arrows and boost with Shift. In 2P, P1 uses WASD + left Shift/X; P2 uses arrows + right Shift. Each gamepad uses the left stick + LB/RB.",
     },
   },
   strings: {
@@ -769,7 +769,7 @@ export default defineStage({
       "status.p1win": "P1 の押し出し勝ち! RING OUT!",
       "status.p2win": "P2 の押し出し勝ち! P1 が場外!",
       "crash.out": "場外負け — /robot/odom とHUDの境界までの距離に注意",
-      hint: "1P · WASD/左スティック 移動 · Shift/PAD LB・RB BOOST · 2/PAD Y → 2P",
+      hint: "1P · WASD/矢印/左スティック 移動 · Shift/PAD LB・RB BOOST · 2/PAD Y → 2P",
       hint2p:
         "2P · P1: WASD＋左Shift/X · P2: 矢印＋右Shift · PAD: 左スティック＋LB/RB · 2/PAD Y → 1P",
       "overlay.players": "LOCAL PLAY",
@@ -787,7 +787,7 @@ export default defineStage({
       "status.p1win": "P1 wins by push-out! RING OUT!",
       "status.p2win": "P2 wins — P1 fell out of the ring!",
       "crash.out": "Ring out — watch /robot/odom and the HUD edge distance",
-      hint: "1P · WASD/LEFT STICK move · Shift/PAD LB・RB boost · 2/PAD Y → 2P",
+      hint: "1P · WASD/arrows/LEFT STICK move · Shift/PAD LB・RB boost · 2/PAD Y → 2P",
       hint2p:
         "2P · P1: WASD + left Shift/X · P2: arrows + right Shift · PAD: stick + LB/RB · 2/PAD Y → 1P",
       "overlay.players": "LOCAL PLAY",

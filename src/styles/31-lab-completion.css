@@ -3,7 +3,7 @@
 .lab-workbench {
   position: relative;
   z-index: 1;
-  display: contents;
+  display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 10px;
@@ -11,18 +11,34 @@
   min-width: 0;
   max-width: 100%;
 }
-.lab-workbench > * {
+.lab-workbench > .canvas-wrap,
+.lab-workbench > .stage-controls-dock {
   min-width: 0;
   width: 100%;
+  max-width: none;
+}
+.lab-workbench > .canvas-wrap {
+  /* In one column the scene must scroll away instead of covering its controls. */
+  position: relative;
+  top: auto;
+}
+html:has(.lab-workbench) {
+  /* The scene never overlays the controls in this layout. */
+  scroll-padding-top: var(--scene-sticky-top);
 }
 @media (min-width: 1100px) {
   .lab-workbench {
-    display: grid;
     width: min(1280px, 100%);
     grid-template-columns: minmax(0, 1.2fr) minmax(420px, 1fr);
     gap: 14px;
   }
   body:has(.lab-workbench) .lesson-brief {
     width: min(1280px, 100%);
+  }
+}
+@media (min-width: 1100px) and (min-height: 600px) {
+  .lab-workbench > .canvas-wrap {
+    position: sticky;
+    top: var(--scene-sticky-top);
   }
 }

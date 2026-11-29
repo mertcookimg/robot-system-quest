@@ -45,7 +45,7 @@ body.stage-menu-open .stage-selector {
   z-index: 2;
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 36px;
+  grid-template-columns: minmax(0, 1fr) auto 44px;
   align-items: center;
   gap: 8px 14px;
   min-height: 72px;
@@ -80,8 +80,8 @@ body.stage-menu-open .stage-selector {
 .stage-menu-close {
   grid-column: 3;
   grid-row: 1 / span 2;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -93,6 +93,12 @@ body.stage-menu-open .stage-selector {
 .stage-menu-close:hover {
   border-color: var(--accent);
   color: var(--accent);
+}
+.stage-route-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--fg-mid);
+  font: 400 14px/1.6 var(--sans);
 }
 .stage-pill {
   position: relative;
@@ -179,6 +185,10 @@ body.stage-menu-open .stage-selector {
   min-width: 0;
   flex-direction: column;
   gap: 5px;
+}
+.stage-card-category {
+  color: var(--fg-mid);
+  font: 500 12px/1.4 var(--sans);
 }
 .stage-pill .name {
   display: block;

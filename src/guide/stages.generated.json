@@ -10,7 +10,7 @@
       "lessonCmd": "ros2 topic echo /robot/manual_control/cmd_vel",
       "ros2": {
         "title": "Publisher — Topicでロボットを動かす",
-        "summary": "WASDのキー入力がgeometry_msgs/msg/Twistに変換され、Topic /robot/manual_control/cmd_velへpublishされます。ROS 2では、Node同士がTopicを通してMessageをやり取りします。これは最も基本的なPub/Sub通信です。",
+        "summary": "WASD / 矢印キーのキー入力がgeometry_msgs/msg/Twistに変換され、Topic /robot/manual_control/cmd_velへpublishされます。ROS 2では、Node同士がTopicを通してMessageをやり取りします。これは最も基本的なPub/Sub通信です。",
         "msgTypes": [
           "geometry_msgs/msg/Twist",
           "nav_msgs/msg/Odometry",
@@ -49,7 +49,7 @@
       "lessonCmd": "ros2 topic echo /robot/manual_control/cmd_vel",
       "ros2": {
         "title": "Publisher — drive the robot via a topic",
-        "summary": "WASDのキー入力がgeometry_msgs/msg/Twistに変換され、Topic /robot/manual_control/cmd_velへpublishされます。ROS 2では、Node同士がTopicを通してMessageをやり取りします。これは最も基本的なPub/Sub通信です。",
+        "summary": "WASD / 矢印キーのキー入力がgeometry_msgs/msg/Twistに変換され、Topic /robot/manual_control/cmd_velへpublishされます。ROS 2では、Node同士がTopicを通してMessageをやり取りします。これは最も基本的なPub/Sub通信です。",
         "msgTypes": [
           "geometry_msgs/msg/Twist",
           "nav_msgs/msg/Odometry",
@@ -1999,18 +1999,18 @@
     "ja": {
       "id": "mapping_mission",
       "name": "Mapping Mission",
-      "lesson": "SLAM Teleop",
+      "lesson": "Mapping from a known pose",
       "lessonCmd": "ros2 topic echo /map",
       "ros2": {
-        "title": "Teleop SLAM — 自分で走行して/mapを完成させる",
-        "summary": "LiDARの/scanからOccupancy Gridを組み立てる処理が、SLAMの地図作成に当たります。このステージではロボットのPoseが既知であると仮定し、自己位置推定を省略して地図だけを作ります。scan_rangeをスライダーで調整しながらWASDでロボットを走らせ、未知のタイルを埋めていきましょう。本来のSLAMでは、地図作成と自己位置推定（Localization）を同時に行います。",
+        "title": "Mapping — 既知の姿勢とLiDAR観測から/mapを作る",
+        "summary": "LiDARの/scanからOccupancy Gridを組み立てる処理が、SLAMの地図作成に当たります。このステージではロボットのPoseが既知であると仮定し、自己位置推定を省略して地図だけを作ります。scan_rangeをスライダーで調整しながらWASD / 矢印キーでロボットを走らせ、未知のタイルを埋めていきましょう。本来のSLAMでは、地図作成と自己位置推定（Localization）を同時に行います。",
         "msgTypes": [
           "sensor_msgs/msg/LaserScan",
           "nav_msgs/msg/OccupancyGrid",
           "geometry_msgs/msg/Twist"
         ],
         "cli": ["ros2 topic echo /scan", "ros2 topic echo /map --once", "ros2 topic hz /map"],
-        "realWorld": "実機のSLAM Node（slam_toolbox / Cartographer）でも、LiDARの/scanをsubscribeし、ロボットのPoseを使って世界座標へ変換し、Occupancy Gridを更新して/mapへpublishします。ただし、実際のSLAMではPose自体もセンサー情報や移動情報から推定します。このステージでは、そのPoseが既知であるとして処理を省略しています。scan_rangeの調整では、実機のLaunch FileでParameterを調整する感覚を体験できます。",
+        "realWorld": "slam_toolboxなどの実機のSLAMでは、スキャンと移動情報から地図と姿勢を関連付けて推定します。このLessonは姿勢を既知として、スキャンを地図へ投影する部分を扱います。scan_rangeはセンサー設定を考えるための例で、実機の観測距離は機器の性能や環境にも制約されます。",
         "state": {
           "nodes": ["/teleop", "/robot", "/lidar_node", "/map_builder"],
           "topics": [
@@ -2034,18 +2034,18 @@
     "en": {
       "id": "mapping_mission",
       "name": "Mapping Mission",
-      "lesson": "SLAM Teleop",
+      "lesson": "Mapping from a known pose",
       "lessonCmd": "ros2 topic echo /map",
       "ros2": {
-        "title": "Teleop SLAM — drive and fill /map yourself",
-        "summary": "LiDARの/scanからOccupancy Gridを組み立てる処理が、SLAMの地図作成に当たります。このステージではロボットのPoseが既知であると仮定し、自己位置推定を省略して地図だけを作ります。scan_rangeをスライダーで調整しながらWASDでロボットを走らせ、未知のタイルを埋めていきましょう。本来のSLAMでは、地図作成と自己位置推定（Localization）を同時に行います。",
+        "title": "Mapping — build /map from known poses and LiDAR ranges",
+        "summary": "LiDARの/scanからOccupancy Gridを組み立てる処理が、SLAMの地図作成に当たります。このステージではロボットのPoseが既知であると仮定し、自己位置推定を省略して地図だけを作ります。scan_rangeをスライダーで調整しながらWASD / 矢印キーでロボットを走らせ、未知のタイルを埋めていきましょう。本来のSLAMでは、地図作成と自己位置推定（Localization）を同時に行います。",
         "msgTypes": [
           "sensor_msgs/msg/LaserScan",
           "nav_msgs/msg/OccupancyGrid",
           "geometry_msgs/msg/Twist"
         ],
         "cli": ["ros2 topic echo /scan", "ros2 topic echo /map --once", "ros2 topic hz /map"],
-        "realWorld": "The map-building part of real SLAM nodes (slam_toolbox / cartographer) follows nearly the same flow: subscribe to LiDAR /scan, transform rays to world coordinates using the robot pose, update an occupancy grid, and publish to /map. The catch: on a real robot that pose is itself estimated from scan matching (Localization) — the heart of SLAM — which this stage skips by treating the pose as known. scan_range here behaves like a real launch-file parameter.",
+        "realWorld": "Real SLAM systems such as slam_toolbox use scans and motion information to jointly estimate pose and map. This lesson illustrates projecting scans into a grid while assuming pose is known. Adjusting scan_range is a conceptual example of sensor configuration; a physical sensor's range is also constrained by its hardware and environment.",
         "state": {
           "nodes": ["/teleop", "/robot", "/lidar_node", "/map_builder"],
           "topics": [
@@ -2075,11 +2075,11 @@
     "ja": {
       "id": "localization_mission",
       "name": "Localization",
-      "lesson": "AMCL / Particle Filter",
+      "lesson": "Monte Carlo Localization / Particle Filter",
       "lessonCmd": "ros2 topic echo /amcl_pose",
       "ros2": {
-        "title": "AMCL — 既知の地図の中で自分の位置を推定する",
-        "summary": "Localization は既知の地図から現在の姿勢を推定し、Mapping は姿勢を手掛かりに地図を作ります。SLAM は地図と姿勢を結び付けて同時に推定します。Nav2 の amcl ノードはパーティクルフィルタ (Monte Carlo Localization) を使い、多数の姿勢仮説を移動情報で更新し、LiDAR /scan と一致する仮説ほど大きな重みを与えて再サンプリングします。仮説が真の位置付近に集まると収束です。ロボットが突然運ばれた場合は、/reinitialize_global_localization で全域に仮説を配置し直せます。",
+        "title": "MCL — 既知の地図の中で姿勢を推定する",
+        "summary": "このLessonはMCL（Monte Carlo Localization）を600粒子で実行します。移動による予測、LiDAR観測との照合、再サンプリングを繰り返して姿勢の不確かさを更新します。Nav2のAMCL（Adaptive Monte Carlo Localization）のような粒子数の適応的調整は行いません。Gでは粒子だけを全域へ配置し直し、機体は動かしません。クリア判定には、このシミュレーションだけが知る真の姿勢との誤差も使います。",
         "msgTypes": [
           "geometry_msgs/msg/PoseWithCovarianceStamped",
           "nav2_msgs/msg/ParticleCloud",
@@ -2130,11 +2130,11 @@
     "en": {
       "id": "localization_mission",
       "name": "Localization",
-      "lesson": "AMCL / Particle Filter",
+      "lesson": "Monte Carlo Localization / Particle Filter",
       "lessonCmd": "ros2 topic echo /amcl_pose",
       "ros2": {
-        "title": "AMCL — estimate your pose inside a known map",
-        "summary": "Localization は既知の地図から現在の姿勢を推定し、Mapping は姿勢を手掛かりに地図を作ります。SLAM は地図と姿勢を結び付けて同時に推定します。Nav2 の amcl ノードはパーティクルフィルタ (Monte Carlo Localization) を使い、多数の姿勢仮説を移動情報で更新し、LiDAR /scan と一致する仮説ほど大きな重みを与えて再サンプリングします。仮説が真の位置付近に集まると収束です。ロボットが突然運ばれた場合は、/reinitialize_global_localization で全域に仮説を配置し直せます。",
+        "title": "MCL — estimate pose inside a known map",
+        "summary": "This lesson runs MCL (Monte Carlo Localization) with 600 fixed particles, updating pose uncertainty through motion prediction, LiDAR weighting and resampling. It does not adapt particle count like Nav2's AMCL (Adaptive Monte Carlo Localization). G redistributes only the particles, not the robot. The clear check also uses pose error against ground truth available to this simulation.",
         "msgTypes": [
           "geometry_msgs/msg/PoseWithCovarianceStamped",
           "nav2_msgs/msg/ParticleCloud",
@@ -2191,10 +2191,10 @@
     "ja": {
       "id": "navigation",
       "name": "Navigation",
-      "lesson": "Nav2",
+      "lesson": "Path planning and following",
       "lessonCmd": "ros2 topic echo /plan",
       "ros2": {
-        "title": "Nav2 — クリックでGoalを送り、A*で経路を計画する",
+        "title": "Navigation — Goalを送り、A*の経路を追従する",
         "summary": "RViz2の2D Nav Goalと同様に、地図上でGoalを指定します。PoseStampedを/goal_poseへpublishすると、Global Plannerが/plan（nav_msgs/msg/Path）を計算し、Local Controller（ここでは先読み点への向きの誤差を使う簡易経路追従）が/cmd_velを出力します。このステージは、Nav2でGoalの指定から自動走行までが行われる仕組みを単純化したものです。",
         "msgTypes": [
           "geometry_msgs/msg/PoseStamped",
@@ -2231,10 +2231,10 @@
     "en": {
       "id": "navigation",
       "name": "Navigation",
-      "lesson": "Nav2",
+      "lesson": "Path planning and following",
       "lessonCmd": "ros2 topic echo /plan",
       "ros2": {
-        "title": "Nav2 — click to send a goal, A* plans the path",
+        "title": "Navigation — send a goal and follow an A* path",
         "summary": "RViz2の2D Nav Goalと同様に、地図上でGoalを指定します。PoseStampedを/goal_poseへpublishすると、Global Plannerが/plan（nav_msgs/msg/Path）を計算し、Local Controller（ここでは先読み点への向きの誤差を使う簡易経路追従）が/cmd_velを出力します。このステージは、Nav2でGoalの指定から自動走行までが行われる仕組みを単純化したものです。",
         "msgTypes": [
           "geometry_msgs/msg/PoseStamped",
@@ -2270,9 +2270,63 @@
     }
   },
   {
-    "id": "image_processing",
+    "id": "behavior_tree",
     "mode": "lesson",
     "lessonNumber": 14,
+    "diagram": "<svg viewBox=\"0 0 420 180\" role=\"img\" aria-label=\"Parent selects a direct branch with condition and movement, or a detour\"><g fill=\"none\" stroke=\"light-dark(#425570,#c2cfe3)\" stroke-width=\"2\"><path d=\"M210 42 V58 H135 V72 M210 58 H345 V72 M135 104 V124 H70 V138 M135 124 H205 V138\"/></g><g fill=\"light-dark(#edf3fb,#223149)\" stroke=\"light-dark(#075f93,#7dd3fc)\"><rect x=\"150\" y=\"10\" width=\"120\" height=\"32\" rx=\"6\"/><rect x=\"75\" y=\"72\" width=\"120\" height=\"32\" rx=\"6\"/><rect x=\"295\" y=\"72\" width=\"100\" height=\"32\" rx=\"6\"/><rect x=\"10\" y=\"138\" width=\"120\" height=\"32\" rx=\"6\"/><rect x=\"145\" y=\"138\" width=\"120\" height=\"32\" rx=\"6\"/></g><g fill=\"light-dark(#172b4d,#edf3ff)\" font-family=\"sans-serif\" font-size=\"14\" text-anchor=\"middle\"><text x=\"210\" y=\"31\">Parent type?</text><text x=\"135\" y=\"93\">Parent type?</text><text x=\"345\" y=\"93\">Detour</text><text x=\"70\" y=\"159\">Passage clear?</text><text x=\"205\" y=\"159\">Move direct</text></g></svg>",
+    "ja": {
+      "id": "behavior_tree",
+      "name": "Behavior Tree",
+      "lesson": "Build a tree that chooses direct movement or a detour",
+      "lessonCmd": "ros2 topic echo /bt/active_node",
+      "ros2": {
+        "title": "Behavior Tree — conditions, Sequence and Fallback",
+        "summary": "条件の結果を親ノードへ返し、SequenceとFallbackで直進・迂回の選択を組み立てます。",
+        "msgTypes": ["std_msgs/msg/String", "geometry_msgs/msg/Twist"],
+        "cli": [
+          "ros2 topic echo /bt/active_node",
+          "ros2 topic echo /cmd_vel",
+          "ros2 node info /bt_engine"
+        ],
+        "realWorld": "Nav2ではBehavior Treeが計画・追従・復旧処理を組み合わせます。この教材では2本の既定経路と固定した通路条件を使い、評価過程を説明用に区切って表示します。経路計画や実機のROS 2通信は行いません。",
+        "state": {
+          "nodes": ["/bt_engine"],
+          "topics": [
+            { "name": "/bt/active_node", "type": "std_msgs/msg/String", "pub": ["/bt_engine"] },
+            { "name": "/cmd_vel", "type": "geometry_msgs/msg/Twist", "pub": ["/bt_engine"] }
+          ]
+        }
+      }
+    },
+    "en": {
+      "id": "behavior_tree",
+      "name": "Behavior Tree",
+      "lesson": "Build a tree that chooses direct movement or a detour",
+      "lessonCmd": "ros2 topic echo /bt/active_node",
+      "ros2": {
+        "title": "Behavior Tree — conditions, Sequence and Fallback",
+        "summary": "Return condition results to parent nodes; use Sequence and Fallback to choose direct movement or a detour.",
+        "msgTypes": ["std_msgs/msg/String", "geometry_msgs/msg/Twist"],
+        "cli": [
+          "ros2 topic echo /bt/active_node",
+          "ros2 topic echo /cmd_vel",
+          "ros2 node info /bt_engine"
+        ],
+        "realWorld": "Nav2 uses Behavior Trees to coordinate planning, following and recovery. This lesson uses two preset routes and a fixed passage condition, with evaluation steps separated for explanation. It does not plan paths or communicate with real ROS 2 systems.",
+        "state": {
+          "nodes": ["/bt_engine"],
+          "topics": [
+            { "name": "/bt/active_node", "type": "std_msgs/msg/String", "pub": ["/bt_engine"] },
+            { "name": "/cmd_vel", "type": "geometry_msgs/msg/Twist", "pub": ["/bt_engine"] }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "id": "image_processing",
+    "mode": "lesson",
+    "lessonNumber": 15,
     "diagram": "\n<svg class=\"imgproc-guide\" viewBox=\"0 0 434 158\" role=\"img\" aria-label=\"Camera image becomes cleaner, edges are detected, then compared with a target; 78% is an example score\">\n  <defs>\n    <linearGradient id=\"ig-floor\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">\n      <stop offset=\"0\" stop-color=\"#52616b\"/>\n      <stop offset=\"1\" stop-color=\"#151d22\"/>\n    </linearGradient>\n    <linearGradient id=\"ig-robot\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">\n      <stop offset=\"0\" stop-color=\"#73e3dc\"/>\n      <stop offset=\"1\" stop-color=\"#247d8d\"/>\n    </linearGradient>\n    <filter id=\"ig-soften\">\n      <feGaussianBlur stdDeviation=\"0.75\"/>\n    </filter>\n    <clipPath id=\"ig-frame\">\n      <rect width=\"90\" height=\"70\" rx=\"5\"/>\n    </clipPath>\n    <marker id=\"ig-arrow\" markerWidth=\"7\" markerHeight=\"6\" refX=\"6\" refY=\"3\" orient=\"auto\">\n      <path d=\"M0 0 7 3 0 6Z\" fill=\"light-dark(#087764, #5eead4)\"/>\n    </marker>\n    <g id=\"ig-warehouse\">\n      <rect width=\"90\" height=\"34\" fill=\"#263d4c\"/>\n      <rect y=\"34\" width=\"90\" height=\"36\" fill=\"url(#ig-floor)\"/>\n      <path d=\"M45 34 8 70M45 34 82 70M0 49H90\" fill=\"none\" stroke=\"#8fa2aa\" stroke-opacity=\".24\"/>\n      <g fill=\"#202e36\" stroke=\"#96aab2\" stroke-width=\".8\">\n        <rect x=\"3\" y=\"17\" width=\"20\" height=\"30\"/><rect x=\"67\" y=\"17\" width=\"20\" height=\"30\"/>\n      </g>\n      <g fill=\"none\" stroke=\"#96aab2\" stroke-width=\".7\">\n        <path d=\"M3 27H23M3 37H23M67 27H87M67 37H87\"/>\n      </g>\n      <g fill=\"#d58a42\">\n        <rect x=\"6\" y=\"20\" width=\"7\" height=\"5\"/><rect x=\"14\" y=\"20\" width=\"7\" height=\"5\"/>\n        <rect x=\"70\" y=\"30\" width=\"7\" height=\"5\"/><rect x=\"78\" y=\"20\" width=\"7\" height=\"5\"/>\n      </g>\n      <path d=\"M46 34C45 46 55 53 50 72\" fill=\"none\" stroke=\"#f6c84c\" stroke-width=\"3\"/>\n      <g transform=\"translate(54 39)\">\n        <rect x=\"-2\" y=\"14\" width=\"4\" height=\"11\" rx=\"2\" fill=\"#17232c\"/>\n        <rect x=\"18\" y=\"14\" width=\"4\" height=\"11\" rx=\"2\" fill=\"#17232c\"/>\n        <rect width=\"20\" height=\"22\" rx=\"4\" fill=\"url(#ig-robot)\" stroke=\"#b9fff8\"/>\n        <rect x=\"4\" y=\"5\" width=\"12\" height=\"6\" rx=\"1.5\" fill=\"#13212a\"/>\n        <circle cx=\"7\" cy=\"8\" r=\"1.4\" fill=\"#7dd3fc\"/><circle cx=\"13\" cy=\"8\" r=\"1.4\" fill=\"#7dd3fc\"/>\n        <path d=\"M10 0V-5M5-5H15\" stroke=\"#7dd3fc\"/>\n      </g>\n    </g>\n  </defs>\n\n  <g class=\"ig-card\" transform=\"translate(2 16)\">\n    <rect width=\"98\" height=\"112\" rx=\"9\" fill=\"light-dark(#f1f5fb, #131f35)\" stroke=\"#334669\"/>\n    <text x=\"10\" y=\"14\" fill=\"light-dark(#075f93, #7dd3fc)\" font-size=\"7\" font-weight=\"700\">01  CAMERA</text>\n    <g transform=\"translate(4 22)\" clip-path=\"url(#ig-frame)\">\n      <use href=\"#ig-warehouse\"/>\n      <g class=\"ig-noise\" fill=\"#d9f7ff\">\n        <circle cx=\"8\" cy=\"9\" r=\".8\"/><circle cx=\"19\" cy=\"30\" r=\".7\"/><circle cx=\"29\" cy=\"12\" r=\".6\"/>\n        <circle cx=\"42\" cy=\"25\" r=\".8\"/><circle cx=\"57\" cy=\"16\" r=\".7\"/><circle cx=\"74\" cy=\"31\" r=\".8\"/>\n        <circle cx=\"84\" cy=\"9\" r=\".6\"/><circle cx=\"13\" cy=\"57\" r=\".7\"/><circle cx=\"36\" cy=\"61\" r=\".8\"/>\n        <circle cx=\"61\" cy=\"53\" r=\".6\"/><circle cx=\"81\" cy=\"64\" r=\".8\"/>\n      </g>\n      <path class=\"ig-scan\" d=\"M0 8H90\" stroke=\"#7dd3fc\" stroke-opacity=\".75\"/>\n    </g>\n    <text x=\"49\" y=\"103\" text-anchor=\"middle\" fill=\"light-dark(#586a82, #a4b5cd)\" font-size=\"7\">NOISE IN IMAGE</text>\n  </g>\n\n  <g class=\"ig-card ig-card-delay-1\" transform=\"translate(113 16)\">\n    <rect width=\"98\" height=\"112\" rx=\"9\" fill=\"light-dark(#f1f5fb, #131f35)\" stroke=\"#536044\"/>\n    <text x=\"10\" y=\"14\" fill=\"light-dark(#925b00, #fbbf24)\" font-size=\"7\" font-weight=\"700\">02  GAUSSIAN BLUR</text>\n    <g transform=\"translate(4 22)\" clip-path=\"url(#ig-frame)\">\n      <g filter=\"url(#ig-soften)\"><use href=\"#ig-warehouse\"/></g>\n      <rect class=\"ig-clean-sweep\" width=\"90\" height=\"70\" fill=\"light-dark(#925b00, #fbbf24)\" fill-opacity=\".08\"/>\n    </g>\n    <text x=\"49\" y=\"103\" text-anchor=\"middle\" fill=\"light-dark(#925b00, #fbbf24)\" font-size=\"7\">REDUCE NOISE</text>\n  </g>\n\n  <g class=\"ig-card ig-card-delay-2\" transform=\"translate(224 16)\">\n    <rect width=\"98\" height=\"112\" rx=\"9\" fill=\"light-dark(#edf7f6, #102a35)\" stroke=\"#315f64\"/>\n    <text x=\"10\" y=\"14\" fill=\"light-dark(#087764, #5eead4)\" font-size=\"7\" font-weight=\"700\">03  CANNY</text>\n    <g transform=\"translate(4 22)\" clip-path=\"url(#ig-frame)\" fill=\"none\" stroke=\"light-dark(#087764, #5eead4)\" stroke-width=\"1\">\n      <g opacity=\".2\">\n        <path d=\"M0 34H90M45 34 8 70M45 34 82 70M0 49H90\"/>\n        <path d=\"M3 17H23V47H3ZM67 17H87V47H67ZM3 27H23M3 37H23M67 27H87M67 37H87\"/>\n        <path d=\"M46 34C45 46 55 53 50 72M54 53v-10q0-4 4-4h12q4 0 4 4v18q0 4-4 4H58q-4 0-4-4Z\"/>\n      </g>\n      <path class=\"ig-edge ig-edge-a\" d=\"M0 34H90M45 34 8 70M45 34 82 70M0 49H90\"/>\n      <path class=\"ig-edge ig-edge-b\" d=\"M3 17H23V47H3ZM67 17H87V47H67ZM3 27H23M3 37H23M67 27H87M67 37H87\"/>\n      <path class=\"ig-edge ig-edge-c\" d=\"M46 34C45 46 55 53 50 72M54 53v-10q0-4 4-4h12q4 0 4 4v18q0 4-4 4H58q-4 0-4-4Z\"/>\n    </g>\n    <text x=\"49\" y=\"103\" text-anchor=\"middle\" fill=\"light-dark(#087764, #5eead4)\" font-size=\"7\">FIND EDGES</text>\n  </g>\n\n  <g class=\"ig-card ig-card-delay-3\" transform=\"translate(335 16)\">\n    <rect width=\"97\" height=\"112\" rx=\"9\" fill=\"light-dark(#f1f5fb, #131f35)\" stroke=\"#4b4772\"/>\n    <text x=\"10\" y=\"14\" fill=\"light-dark(#6d42b5, #c4b5fd)\" font-size=\"7\" font-weight=\"700\">04  COMPARE</text>\n    <g transform=\"translate(48 57)\">\n      <circle r=\"25\" fill=\"light-dark(#edf3fb, #223149)\" stroke=\"light-dark(#c9d7e8, #334c6b)\" stroke-width=\"5\"/>\n      <circle class=\"ig-progress\" r=\"25\" fill=\"none\" stroke=\"light-dark(#087764, #5eead4)\" stroke-width=\"5\" pathLength=\"100\" stroke-dasharray=\"78 100\"/>\n      <text y=\"-1\" text-anchor=\"middle\" fill=\"light-dark(#172b4d, #edf3ff)\" font-size=\"13\" font-weight=\"800\">78%</text>\n      <text y=\"10\" text-anchor=\"middle\" fill=\"light-dark(#586a82, #a4b5cd)\" font-size=\"5.5\">EDGE MATCH</text>\n    </g>\n    <text x=\"48\" y=\"103\" text-anchor=\"middle\" fill=\"light-dark(#6d42b5, #c4b5fd)\" font-size=\"7\">数値は例 / EXAMPLE</text>\n  </g>\n\n  <g stroke=\"light-dark(#087764, #5eead4)\" stroke-width=\"1.5\" marker-end=\"url(#ig-arrow)\">\n    <line x1=\"101\" y1=\"72\" x2=\"110\" y2=\"72\"/>\n    <line x1=\"212\" y1=\"72\" x2=\"221\" y2=\"72\"/>\n    <line x1=\"323\" y1=\"72\" x2=\"332\" y2=\"72\"/>\n  </g>\n  <g fill=\"light-dark(#172b4d, #edf3ff)\">\n    <circle r=\"2\" cy=\"72\"><animate attributeName=\"cx\" values=\"101;110\" dur=\".75s\" repeatCount=\"indefinite\"/></circle>\n    <circle r=\"2\" cy=\"72\"><animate attributeName=\"cx\" values=\"212;221\" dur=\".75s\" begin=\".25s\" repeatCount=\"indefinite\"/></circle>\n    <circle r=\"2\" cy=\"72\"><animate attributeName=\"cx\" values=\"323;332\" dur=\".75s\" begin=\".5s\" repeatCount=\"indefinite\"/></circle>\n  </g>\n  <text x=\"217\" y=\"149\" text-anchor=\"middle\" fill=\"light-dark(#586a82, #a4b5cd)\" font-size=\"7.5\" letter-spacing=\".7\">\n    CLEAN THE IMAGE  →  FIND THE EDGES  →  CHECK THE RESULT\n  </text>\n</svg>\n",
     "ja": {
       "id": "image_processing",
@@ -2281,7 +2335,7 @@
       "lessonCmd": "ros2 topic echo /robot/front_camera/image_raw",
       "ros2": {
         "title": "Image Processing — Edge Detection",
-        "summary": "OpenCVのcv2.cvtColor・cv2.GaussianBlur・cv2.Cannyを疑似カメラ画像で再現します。このステージのCannyはSobelと二重閾値を使った簡易版で、線を細くする非最大値抑制（NMS）は省略しているため、実際より線が太く表示されます。ノイズを含む画像から正解のエッジをどれだけ正確に抽出できるかを、F1スコアで評価します。F1スコアは再現率と適合率の調和平均で、1.0が満点です。low / high閾値の比率とblurのσを調整し、結果のバランスを確かめましょう。",
+        "summary": "OpenCVのcv2.cvtColor・cv2.GaussianBlur・cv2.Cannyに対応する処理を疑似カメラ画像で学びます。このステージのCannyはSobelと二重閾値を使った簡易版で、線を細くする非最大値抑制（NMS：Non-Maximum Suppression）を省略しています。ノイズを含む画像から正解のエッジをどれだけ正確に抽出できるかを、F1スコアで評価します。F1スコアは再現率と適合率の調和平均で、1.0が満点です。low / high閾値の比率とblurのσを調整し、結果のバランスを確かめましょう。",
         "msgTypes": ["sensor_msgs/msg/Image", "std_msgs/msg/String"],
         "cli": [
           "ros2 topic echo /robot/front_camera/image_raw --once",
@@ -2314,7 +2368,7 @@
       "lessonCmd": "ros2 topic echo /robot/front_camera/image_raw",
       "ros2": {
         "title": "Image Processing — Edge Detection",
-        "summary": "OpenCVのcv2.cvtColor・cv2.GaussianBlur・cv2.Cannyを疑似カメラ画像で再現します。このステージのCannyはSobelと二重閾値を使った簡易版で、線を細くする非最大値抑制（NMS）は省略しているため、実際より線が太く表示されます。ノイズを含む画像から正解のエッジをどれだけ正確に抽出できるかを、F1スコアで評価します。F1スコアは再現率と適合率の調和平均で、1.0が満点です。low / high閾値の比率とblurのσを調整し、結果のバランスを確かめましょう。",
+        "summary": "OpenCVのcv2.cvtColor・cv2.GaussianBlur・cv2.Cannyに対応する処理を疑似カメラ画像で学びます。このステージのCannyはSobelと二重閾値を使った簡易版で、線を細くする非最大値抑制（NMS：Non-Maximum Suppression）を省略しています。ノイズを含む画像から正解のエッジをどれだけ正確に抽出できるかを、F1スコアで評価します。F1スコアは再現率と適合率の調和平均で、1.0が満点です。low / high閾値の比率とblurのσを調整し、結果のバランスを確かめましょう。",
         "msgTypes": ["sensor_msgs/msg/Image", "std_msgs/msg/String"],
         "cli": [
           "ros2 topic echo /robot/front_camera/image_raw --once",
@@ -2337,14 +2391,14 @@
             }
           ]
         },
-        "realWorld": "On a real robot: subscribe to /robot/front_camera/image_raw and publish the edge map on a separate topic. Thresholds too low → floor texture is misdetected; too high → the target itself disappears. Exactly what you are experiencing now."
+        "realWorld": "On a real robot, subscribe to /robot/front_camera/image_raw and publish the edge map on a separate topic. Low thresholds may retain floor texture, while high thresholds may miss the target's contour."
       }
     }
   },
   {
     "id": "edge_detection",
     "mode": "lesson",
-    "lessonNumber": 15,
+    "lessonNumber": 16,
     "diagram": "\n<svg viewBox=\"0 0 420 120\" role=\"img\" aria-label=\"robot with camera FoV pointing at colored targets\">\n  <!-- background scene -->\n  <rect x=\"6\" y=\"6\" width=\"408\" height=\"108\" rx=\"8\" fill=\"rgba(var(--scrim-rgb), 0.5)\" stroke=\"light-dark(#b8c8dc, #627895)\"/>\n  <!-- camera FoV (frustum) -->\n  <polygon points=\"62,60 414,18 414,102\" fill=\"light-dark(rgba(7, 95, 147,0.08), rgba(125, 211, 252, 0.08))\" stroke=\"light-dark(#075f93, #7dd3fc)\" stroke-width=\"1\" stroke-dasharray=\"3 2\"/>\n  <!-- colored targets inside -->\n  <circle cx=\"170\" cy=\"50\" r=\"9\" fill=\"light-dark(#be2949, #fda4af)\"/>\n  <circle cx=\"170\" cy=\"50\" r=\"13\" fill=\"none\" stroke=\"light-dark(#087764, #5eead4)\" stroke-width=\"1.2\" opacity=\"0.85\" stroke-dasharray=\"2 1\"/>\n  <circle cx=\"240\" cy=\"78\" r=\"9\" fill=\"light-dark(#087764, #5eead4)\"/>\n  <circle cx=\"240\" cy=\"78\" r=\"13\" fill=\"none\" stroke=\"light-dark(#087764, #5eead4)\" stroke-width=\"1.2\" opacity=\"0.85\" stroke-dasharray=\"2 1\"/>\n  <circle cx=\"310\" cy=\"42\" r=\"9\" fill=\"light-dark(#6d42b5, #c4b5fd)\"/>\n  <circle cx=\"310\" cy=\"42\" r=\"13\" fill=\"none\" stroke=\"light-dark(#087764, #5eead4)\" stroke-width=\"1.2\" opacity=\"0.85\" stroke-dasharray=\"2 1\"/>\n  <circle cx=\"350\" cy=\"80\" r=\"9\" fill=\"light-dark(#925b00, #fbbf24)\"/>\n  <circle cx=\"380\" cy=\"56\" r=\"9\" fill=\"light-dark(#167346, #86efac)\"/>\n  <!-- robot with camera lens -->\n  <rect x=\"32\" y=\"48\" width=\"30\" height=\"24\" rx=\"3\" fill=\"light-dark(#edf3fb, #223149)\" stroke=\"light-dark(#075f93, #7dd3fc)\" stroke-width=\"2\"/>\n  <circle cx=\"40\" cy=\"58\" r=\"2\" fill=\"light-dark(#075f93, #7dd3fc)\"/>\n  <circle cx=\"54\" cy=\"58\" r=\"2\" fill=\"light-dark(#075f93, #7dd3fc)\"/>\n  <rect x=\"59\" y=\"56\" width=\"6\" height=\"10\" fill=\"light-dark(#075f93, #7dd3fc)\"/>\n  <text x=\"48\" y=\"92\" text-anchor=\"middle\" fill=\"light-dark(#075f93, #7dd3fc)\" font-family=\"ui-monospace, monospace\" font-size=\"9\">robot</text>\n  <text x=\"48\" y=\"104\" text-anchor=\"middle\" fill=\"light-dark(#425570, #c2cfe3)\" font-family=\"ui-monospace, monospace\" font-size=\"8\">+ camera</text>\n  <!-- annotation -->\n  <text x=\"408\" y=\"115\" text-anchor=\"end\" fill=\"light-dark(#425570, #c2cfe3)\" font-family=\"ui-monospace, monospace\" font-size=\"9\">teleop + canny capture</text>\n</svg>\n",
     "ja": {
       "id": "edge_detection",
@@ -2420,7 +2474,7 @@
   {
     "id": "object_detection",
     "mode": "lesson",
-    "lessonNumber": 16,
+    "lessonNumber": 17,
     "diagram": "\n<svg viewBox=\"0 0 420 120\" role=\"img\" aria-label=\"Example confidence scores and threshold; confidence filter accepts detections at or above the threshold\">\n  <!-- camera image -->\n  <rect x=\"14\" y=\"14\" width=\"190\" height=\"88\" rx=\"4\" fill=\"light-dark(#f1f5fb, #131f35)\" stroke=\"light-dark(#075f93, #7dd3fc)\" stroke-width=\"1.5\"/>\n  <text x=\"22\" y=\"100\" fill=\"light-dark(#075f93, #7dd3fc)\" font-family=\"ui-monospace, monospace\" font-size=\"9\">/obj_detection/image</text>\n  <!-- mock objects in image -->\n  <circle cx=\"58\" cy=\"58\" r=\"14\" fill=\"light-dark(#925b00, #fbbf24)\" opacity=\"0.85\"/>\n  <rect x=\"108\" y=\"38\" width=\"22\" height=\"38\" fill=\"light-dark(#087764, #5eead4)\" opacity=\"0.85\"/>\n  <circle cx=\"170\" cy=\"62\" r=\"11\" fill=\"light-dark(#6d42b5, #c4b5fd)\" opacity=\"0.85\"/>\n  <!-- bounding boxes (detector output) -->\n  <rect x=\"40\" y=\"42\" width=\"38\" height=\"32\" fill=\"none\" stroke=\"light-dark(#087764, #5eead4)\" stroke-width=\"1.5\" stroke-dasharray=\"3 2\"/>\n  <rect x=\"40\" y=\"32\" width=\"44\" height=\"11\" fill=\"light-dark(#087764, #5eead4)\"/>\n  <text x=\"42\" y=\"40\" fill=\"var(--on-accent)\" font-family=\"ui-monospace, monospace\" font-size=\"8\" font-weight=\"700\">ball 0.92</text>\n  <rect x=\"100\" y=\"32\" width=\"38\" height=\"50\" fill=\"none\" stroke=\"light-dark(#925b00, #fbbf24)\" stroke-width=\"1.5\" stroke-dasharray=\"3 2\"/>\n  <rect x=\"100\" y=\"22\" width=\"42\" height=\"11\" fill=\"light-dark(#925b00, #fbbf24)\"/>\n  <text x=\"102\" y=\"30\" fill=\"var(--on-accent)\" font-family=\"ui-monospace, monospace\" font-size=\"8\" font-weight=\"700\">box 0.55</text>\n  <rect x=\"155\" y=\"48\" width=\"32\" height=\"30\" fill=\"none\" stroke=\"light-dark(#be2949, #fda4af)\" stroke-width=\"1.5\" stroke-dasharray=\"3 2\"/>\n  <rect x=\"155\" y=\"38\" width=\"38\" height=\"11\" fill=\"light-dark(#be2949, #fda4af)\"/>\n  <text x=\"157\" y=\"46\" fill=\"var(--on-accent)\" font-family=\"ui-monospace, monospace\" font-size=\"8\" font-weight=\"700\">cone 0.42</text>\n  <!-- threshold bar (right) -->\n  <rect x=\"226\" y=\"20\" width=\"180\" height=\"78\" rx=\"6\" fill=\"light-dark(#edf3fb, #223149)\" stroke=\"light-dark(#925b00, #fbbf24)\" stroke-width=\"1.5\"/>\n  <text x=\"316\" y=\"38\" text-anchor=\"middle\" fill=\"light-dark(#925b00, #fbbf24)\" font-family=\"ui-monospace, monospace\" font-size=\"11\" font-weight=\"700\">conf_filter</text>\n  <rect x=\"240\" y=\"56\" width=\"152\" height=\"12\" rx=\"2\" fill=\"light-dark(#f1f5fb, #131f35)\"/>\n  <rect x=\"240\" y=\"56\" width=\"76\" height=\"12\" rx=\"2\" fill=\"light-dark(#087764, #5eead4)\" opacity=\"0.4\"/>\n  <rect x=\"316\" y=\"56\" width=\"76\" height=\"12\" rx=\"2\" fill=\"light-dark(#087764, #5eead4)\"/>\n  <line x1=\"316\" y1=\"50\" x2=\"316\" y2=\"74\" stroke=\"light-dark(#925b00, #fbbf24)\" stroke-width=\"2\"/>\n  <text x=\"316\" y=\"48\" text-anchor=\"middle\" fill=\"light-dark(#925b00, #fbbf24)\" font-family=\"ui-monospace, monospace\" font-size=\"9\">thr=0.5</text>\n  <text x=\"240\" y=\"84\" fill=\"light-dark(#425570, #c2cfe3)\" font-family=\"ui-monospace, monospace\" font-size=\"9\">0.0</text>\n  <text x=\"394\" y=\"84\" text-anchor=\"end\" fill=\"light-dark(#425570, #c2cfe3)\" font-family=\"ui-monospace, monospace\" font-size=\"9\">1.0</text>\n  <text x=\"316\" y=\"94\" text-anchor=\"middle\" fill=\"light-dark(#087764, #5eead4)\" font-family=\"ui-monospace, monospace\" font-size=\"9\">conf ≥ thr → accept</text>\n  <text x=\"210\" y=\"113\" text-anchor=\"middle\" fill=\"light-dark(#425570, #c2cfe3)\" font-family=\"system-ui, sans-serif\" font-size=\"8\">数値は例 / EXAMPLE VALUES</text>\n</svg>\n",
     "ja": {
       "id": "object_detection",
@@ -2496,72 +2550,6 @@
           "ros2 topic info /obj_detection/objects"
         ],
         "realWorld": "Real object detection can involve trade-offs among model size, inference speed, and accuracy, but a larger model is not guaranteed to be more accurate or more confident. This stage provides a simplified way to explore thresholds and processing time."
-      }
-    }
-  },
-  {
-    "id": "behavior_tree",
-    "mode": "lesson",
-    "lessonNumber": 17,
-    "diagram": "\n<svg viewBox=\"0 0 420 120\" role=\"img\" aria-label=\"Selector with conditional branches\">\n  <defs>\n    <marker id=\"ld-bt-arrow\" markerWidth=\"10\" markerHeight=\"8\" refX=\"9\" refY=\"4\" orient=\"auto\">\n      <polygon points=\"0 0, 10 4, 0 8\" fill=\"light-dark(#6d42b5, #c4b5fd)\"/>\n    </marker>\n  </defs>\n  <!-- Selector root -->\n  <rect x=\"178\" y=\"10\" width=\"64\" height=\"22\" rx=\"5\" fill=\"light-dark(#edf3fb, #223149)\" stroke=\"light-dark(#6d42b5, #c4b5fd)\" stroke-width=\"1.5\"/>\n  <text x=\"210\" y=\"25\" text-anchor=\"middle\" fill=\"light-dark(#6d42b5, #c4b5fd)\" font-family=\"ui-monospace, monospace\" font-size=\"10\" font-weight=\"700\">Selector</text>\n  <!-- Branches -->\n  <line x1=\"210\" y1=\"32\" x2=\"80\"  y2=\"56\" stroke=\"light-dark(#6d42b5, #c4b5fd)\" stroke-width=\"1\" marker-end=\"url(#ld-bt-arrow)\"/>\n  <line x1=\"210\" y1=\"32\" x2=\"210\" y2=\"56\" stroke=\"light-dark(#925b00, #fbbf24)\" stroke-width=\"2\" marker-end=\"url(#ld-bt-arrow)\"/>\n  <line x1=\"210\" y1=\"32\" x2=\"340\" y2=\"56\" stroke=\"light-dark(#6d42b5, #c4b5fd)\" stroke-width=\"1\" marker-end=\"url(#ld-bt-arrow)\"/>\n  <!-- Sequence 1: at_goal → stop -->\n  <rect x=\"14\" y=\"58\" width=\"132\" height=\"18\" rx=\"3\" fill=\"light-dark(#edf3fb, #223149)\" stroke=\"light-dark(#087764, #5eead4)\" stroke-width=\"1\"/>\n  <text x=\"80\" y=\"71\" text-anchor=\"middle\" fill=\"light-dark(#087764, #5eead4)\" font-family=\"ui-monospace, monospace\" font-size=\"9\" font-weight=\"700\">Seq: at_goal → stop</text>\n  <!-- Sequence 2 (firing) -->\n  <rect x=\"144\" y=\"58\" width=\"132\" height=\"18\" rx=\"3\" fill=\"light-dark(rgba(146, 91, 0,0.08), rgba(251, 191, 36, 0.08))\" stroke=\"light-dark(#925b00, #fbbf24)\" stroke-width=\"2\"/>\n  <text x=\"210\" y=\"71\" text-anchor=\"middle\" fill=\"light-dark(#925b00, #fbbf24)\" font-family=\"ui-monospace, monospace\" font-size=\"9\" font-weight=\"700\">Seq: obstacle → turn</text>\n  <!-- Default -->\n  <rect x=\"274\" y=\"58\" width=\"132\" height=\"18\" rx=\"3\" fill=\"light-dark(#edf3fb, #223149)\" stroke=\"light-dark(#075f93, #7dd3fc)\" stroke-width=\"1\"/>\n  <text x=\"340\" y=\"71\" text-anchor=\"middle\" fill=\"light-dark(#075f93, #7dd3fc)\" font-family=\"ui-monospace, monospace\" font-size=\"9\" font-weight=\"700\">default: forward</text>\n  <!-- Caption -->\n  <text x=\"210\" y=\"98\" text-anchor=\"middle\" fill=\"light-dark(#425570, #c2cfe3)\" font-family=\"ui-monospace, monospace\" font-size=\"9\">Selector evaluates children top-down; first success wins</text>\n  <text x=\"210\" y=\"112\" text-anchor=\"middle\" fill=\"light-dark(#425570, #c2cfe3)\" font-family=\"ui-monospace, monospace\" font-size=\"8\">↑ priority order</text>\n</svg>\n",
-    "ja": {
-      "id": "behavior_tree",
-      "name": "Behavior Tree",
-      "lesson": "Behavior Tree",
-      "lessonCmd": "ros2 node info /bt_engine",
-      "ros2": {
-        "title": "Behavior Tree — Nav2方式の意思決定",
-        "summary": "Nav2ではBehaviorTree.CPPのControl / Action / Condition Nodeを組み合わせて、ナビゲーションの判断を表現します。このレッスンでSelectorと呼ぶ優先分岐は、BehaviorTree.CPPのFallbackに相当します。",
-        "msgTypes": ["std_msgs/msg/String", "geometry_msgs/msg/Twist", "sensor_msgs/msg/LaserScan"],
-        "cli": [
-          "ros2 node info /bt_engine",
-          "ros2 topic echo /bt/active_node",
-          "ros2 topic echo /scan"
-        ],
-        "realWorld": "Nav2のBT NavigatorはBehaviorTree.CPPを使い、XMLで定義したナビゲーション処理を実行します。Node間の値はBlackboardで共有できます。",
-        "state": {
-          "nodes": ["/bt_engine", "/sensor_node"],
-          "topics": [
-            { "name": "/bt/active_node", "type": "std_msgs/msg/String", "pub": ["/bt_engine"] },
-            { "name": "/cmd_vel", "type": "geometry_msgs/msg/Twist", "pub": ["/bt_engine"] },
-            {
-              "name": "/scan",
-              "type": "sensor_msgs/msg/LaserScan",
-              "pub": ["/sensor_node"],
-              "sub": ["/bt_engine"]
-            }
-          ]
-        }
-      }
-    },
-    "en": {
-      "id": "behavior_tree",
-      "name": "Behavior Tree",
-      "lesson": "Behavior Tree",
-      "lessonCmd": "ros2 node info /bt_engine",
-      "ros2": {
-        "title": "Behavior Tree — Nav2-style decision making",
-        "summary": "Nav2ではBehaviorTree.CPPのControl / Action / Condition Nodeを組み合わせて、ナビゲーションの判断を表現します。このレッスンでSelectorと呼ぶ優先分岐は、BehaviorTree.CPPのFallbackに相当します。",
-        "msgTypes": ["std_msgs/msg/String", "geometry_msgs/msg/Twist", "sensor_msgs/msg/LaserScan"],
-        "cli": [
-          "ros2 node info /bt_engine",
-          "ros2 topic echo /bt/active_node",
-          "ros2 topic echo /scan"
-        ],
-        "realWorld": "Nav2's BT Navigator uses BehaviorTree.CPP to execute navigation behaviors defined in XML. Nodes can share values through a blackboard.",
-        "state": {
-          "nodes": ["/bt_engine", "/sensor_node"],
-          "topics": [
-            { "name": "/bt/active_node", "type": "std_msgs/msg/String", "pub": ["/bt_engine"] },
-            { "name": "/cmd_vel", "type": "geometry_msgs/msg/Twist", "pub": ["/bt_engine"] },
-            {
-              "name": "/scan",
-              "type": "sensor_msgs/msg/LaserScan",
-              "pub": ["/sensor_node"],
-              "sub": ["/bt_engine"]
-            }
-          ]
-        }
       }
     }
   },

@@ -559,7 +559,7 @@ export function makeTagChase(): Stage {
     }
 
     // Drive the runner (always P1).
-    humanStep(runner, twoPlayer.pollP1(), dt);
+    humanStep(runner, twoPlayer.pollP1({ arrowKeys: !mode2P }), dt);
 
     // Drive the taggers.
     if (mode2P) {
@@ -1200,13 +1200,13 @@ export default defineStage({
       en: "1P: Survive 30s without being tagged by AI taggers. Pick a difficulty (Easy=1 AI / Normal=2 AI / Hard=2 fast item-seeking AI).\n2P: P1 runs, P2 chases. Tagger wins by tagging within 30s; runner wins by surviving.\n\nItems: ⚡ DASH = +60% speed (2.5s) / ✦ PULSE = runner drops a stun mine (1.2s tagger stun); tagger gets +40% tag reach (3s).",
     },
     first: {
-      ja: "障害物の周りで進行方向を変え、鬼を迂回させて距離を確保しましょう。2キー、P1のゲームパッドのY、または対戦モードボタンで1P/2Pを切り替えます。P1は逃げ手でWASD、P2は鬼で矢印キーを使います。ゲームパッドでは各プレイヤーが左スティックで移動します。",
-      en: "Change direction around obstacles so the chasers must detour, giving you room to escape. Switch 1P/2P with 2, Y on pad 1, or the match-mode buttons. P1 runs with WASD; P2 chases with the arrow keys. With gamepads, each player uses the left stick.",
+      ja: "1PではWASD / 矢印キーで移動します。障害物の周りで進行方向を変え、鬼を迂回させて距離を確保しましょう。2キー、P1のゲームパッドのY、または対戦モードボタンで1P/2Pを切り替えます。2PではP1は逃げ手でWASD、P2は鬼で矢印キーを使います。ゲームパッドでは各プレイヤーが左スティックで移動します。",
+      en: "In 1P, move with WASD / arrows. Change direction around obstacles so the chasers must detour, giving you room to escape. Switch 1P/2P with 2, Y on pad 1, or the match-mode buttons. In 2P, P1 runs with WASD; P2 chases with the arrow keys. With gamepads, each player uses the left stick.",
     },
   },
   strings: {
     ja: {
-      hint: "1P · WASD/左スティック 移動 · 2/PAD Y → 2P",
+      hint: "1P · WASD/矢印/左スティック 移動 · 2/PAD Y → 2P",
       hint2p: "2P · P1逃げ手: WASD · P2鬼: 矢印 · PAD: 左スティック · 2/PAD Y → 1P",
       "status.countdown": "READY... 鬼が来るぞ!",
       "status.run": "逃げろ! あと {left} 秒",
@@ -1224,7 +1224,7 @@ export default defineStage({
       "overlay.hard": "強め",
     },
     en: {
-      hint: "1P · WASD/LEFT STICK move · 2/PAD Y → 2P",
+      hint: "1P · WASD/arrows/LEFT STICK move · 2/PAD Y → 2P",
       hint2p: "2P · P1 runner: WASD · P2 tagger: arrows · PAD: left stick · 2/PAD Y → 1P",
       "status.countdown": "READY... taggers incoming!",
       "status.run": "Run! {left}s left",

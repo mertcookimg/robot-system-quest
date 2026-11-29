@@ -118,6 +118,32 @@ function implementation(id = "lazy_fixture", overrides: Partial<Stage> = {}): St
   };
 }
 
+test("lazy handles expose current learning guidance only after implementation loads", async () => {
+  let count = 0;
+  const concrete = implementation("hint_fixture", {
+    update: () => {
+      count++;
+    },
+    reset: () => {
+      count = 0;
+    },
+    learningHint() {
+      return { ja: `${this.id}: ${count}回`, en: `${this.id}: ${count} updates` };
+    },
+  });
+  const meta = listing("hint_fixture");
+  registry.registerStageLoader(meta, async () =>
+    registry.defineStage({ ...meta, build: () => concrete }),
+  );
+  const handle = registry.getStages()[0];
+  assert.equal(handle.learningHint, undefined);
+  await registry.prepareStage(handle);
+  handle.update(0.1);
+  assert.equal(handle.learningHint!().en, "hint_fixture: 1 updates");
+  handle.reset();
+  assert.equal(handle.learningHint!().ja, "hint_fixture: 0回");
+});
+
 test("the catalog exposes all bilingual menus without loading stage code or model weights", async () => {
   const handles = await loadCatalog();
   assert.equal(handles.length, 38);
@@ -178,6 +204,8 @@ test("loading a middle Lesson keeps menu order and lesson numbers unchanged", as
   const handles = await loadCatalog();
   const navigation = handles.find((stage) => stage.id === "navigation")!;
   assert.equal(registry.getLessonNumbers().get(navigation.id), 13);
+  assert.equal(registry.getLessonNumbers().get("behavior_tree"), 14);
+  assert.equal(registry.getLessonNumbers().get("image_processing"), 15);
   await registry.prepareStage(navigation);
   assertCatalogOrder();
   assert.deepEqual(registry.getStages(), handles);

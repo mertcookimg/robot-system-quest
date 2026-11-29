@@ -257,7 +257,7 @@ export function makeDelivery(): Stage {
     ros2: defineRos2Concept({
       title: tx("Publisher — Topicでロボットを動かす", "Publisher — drive the robot via a topic"),
       summary:
-        "WASDのキー入力がgeometry_msgs/msg/Twistに変換され、Topic /robot/manual_control/cmd_velへpublishされます。" +
+        "WASD / 矢印キーのキー入力がgeometry_msgs/msg/Twistに変換され、Topic /robot/manual_control/cmd_velへpublishされます。" +
         "ROS 2では、Node同士がTopicを通してMessageをやり取りします。これは最も基本的なPub/Sub通信です。",
       msgTypes: [
         "geometry_msgs/msg/Twist",
@@ -342,12 +342,12 @@ export default defineStage({
       en: "Your key presses are converted into velocity commands and published on /robot/manual_control/cmd_vel. The subscribing robot receives the commands and moves, illustrating the roles of a ROS 2 Publisher and Subscriber.",
     },
     goal: {
-      ja: "WASDでロボットを動かしましょう。まず緑の円で荷物を拾い、青の円まで運べばクリアです。\n壁に当たるとやり直しになります。",
-      en: "Drive the robot with WASD. Pick up the package at the green ring, then deliver it to the blue ring to clear!\nHitting a wall = retry.",
+      ja: "WASD / 矢印キーでロボットを動かしましょう。まず緑の円で荷物を拾い、青の円まで運べばクリアです。\n壁に当たるとやり直しになります。",
+      en: "Drive the robot with WASD / arrows. Pick up the package at the green ring, then deliver it to the blue ring to clear!\nHitting a wall = retry.",
     },
     first: {
-      ja: "WASD（またはゲームパッドの左スティック）でロボットを動かし、緑のリングへ向かいましょう。",
-      en: "Use WASD (or the left stick on a pad) to drive the robot to the green ring.",
+      ja: "WASD / 矢印キー（またはゲームパッドの左スティック）でロボットを動かし、緑のリングへ向かいましょう。",
+      en: "Use WASD / arrows (or the left stick on a pad) to drive the robot to the green ring.",
     },
   },
   strings: {
@@ -356,14 +356,14 @@ export default defineStage({
       "status.deliver": "青のリングまでパッケージを配達せよ",
       "status.complete": "DELIVERY COMPLETE",
       "crash.wall": "壁に衝突",
-      hint: "WASD 移動 / 壁 = 失敗 / R リスタート",
+      hint: "WASD / 矢印キー 移動 / 壁 = 失敗 / R リスタート",
     },
     en: {
       "status.pickup": "Drive to the green ring to pick up the package",
       "status.deliver": "Deliver the package to the blue ring",
       "status.complete": "DELIVERY COMPLETE",
       "crash.wall": "Crashed into wall",
-      hint: "WASD to move / walls = fail / R to restart",
+      hint: "WASD / arrows to move / walls = fail / R to restart",
     },
   },
   build: makeDelivery,

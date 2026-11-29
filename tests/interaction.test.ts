@@ -18,6 +18,7 @@ let stageGamepads: typeof import("../src/lib/stage_gamepads");
 let nav: typeof import("../src/lib/navpad");
 let arm: typeof import("../src/lib/armpad");
 let help: typeof import("../src/core/help");
+let lesson: typeof import("../src/core/lesson_modal");
 let menu: typeof import("../src/core/stage_menu");
 let clear: typeof import("../src/core/clear_overlay");
 let terminal: typeof import("../src/core/terminal_ui");
@@ -184,6 +185,13 @@ before(async () => {
     startGame() {},
     restartFromAllClear() {},
   });
+  lesson = (await server.ssrLoadModule("/src/core/lesson_modal.ts")) as typeof lesson;
+  lesson.setupLessonModal(
+    () => manager.getCurrentId(),
+    undefined,
+    () => manager.getCurrent(),
+  );
+  help.setupHelp();
   const gamepad = await server.ssrLoadModule("/src/core/gamepad.ts");
   gamepad.setupGamepad({ startGame() {}, resetCurrentStage() {} });
   const touchpad = await server.ssrLoadModule("/src/lib/touchpad.ts");
@@ -208,6 +216,7 @@ beforeEach(() => {
   clear.close();
   menu.closeMenu();
   help.close();
+  lesson.close();
   terminal.closePadPalette();
   terminal.resetForStage();
   document.body.classList.remove("stage-menu-open");
@@ -312,6 +321,139 @@ test("gamepad directions scroll long guides and help without moving the stage", 
     Reflect.deleteProperty(card, "clientHeight");
     Reflect.deleteProperty(card, "scrollHeight");
   }
+});
+
+test("lesson video links keep native keyboard activation and join the visible focus cycle", async () => {
+  const lesson = await server.ssrLoadModule("/src/core/lesson_modal.ts");
+  const { getLang, setLang, registerLang } = await server.ssrLoadModule("/src/i18n/index.ts");
+  const originalLang = getLang();
+  registerLang({
+    en: { "navigation.lesson.title": "Navigation guide" },
+    ja: { "navigation.lesson.title": "ナビゲーションの説明" },
+  });
+  const link = document.getElementById("lesson-intro-video") as HTMLAnchorElement;
+  try {
+    setLang("en");
+    lesson.open(current.id);
+    frame();
+    assert.equal(link.hidden, false);
+    assert.match(link.href, /youtube\.com\/watch\?.*&t=795s$/);
+    assert.equal(document.activeElement, ui.lessonClose);
+    key("Tab", "keydown", ui.lessonClose);
+    assert.equal(document.activeElement, link);
+    assert.equal(key("Enter", "keydown", link).defaultPrevented, false);
+    assert.equal(key(" ", "keydown", link).defaultPrevented, false);
+    assert.equal(lesson.isOpen(), true, "Native link keys must not dismiss the explanation");
+    key("Tab", "keydown", link);
+    assert.equal(document.activeElement, ui.lessonClose);
+    ui.lessonClose.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Tab",
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    assert.equal(document.activeElement, link);
+    const englishHref = link.href;
+    setLang("ja");
+    frame();
+    assert.equal(document.activeElement, link, "Changing language preserves the selected action");
+    assert.notEqual(link.href, englishHref);
+    assert.match(link.href, /&t=795s$/);
+
+    link.style.display = "none";
+    ui.lessonClose.focus();
+    key("Tab", "keydown", ui.lessonClose);
+    assert.equal(document.activeElement, ui.lessonClose, "CSS-hidden links are excluded");
+    link.style.display = "";
+    link.hidden = true;
+    key("Tab", "keydown", ui.lessonClose);
+    assert.equal(document.activeElement, ui.lessonClose, "Unavailable links are excluded");
+  } finally {
+    link.style.display = "";
+    lesson.close();
+    setLang(originalLang);
+  }
+});
+
+test("lesson gamepad selects video with left/right, activates once, and retains close shortcuts", async () => {
+  const gamepad = await server.ssrLoadModule("/src/core/gamepad.ts");
+  const lesson = await server.ssrLoadModule("/src/core/lesson_modal.ts");
+  const link = document.getElementById("lesson-intro-video") as HTMLAnchorElement;
+  let opened = 0;
+  const captureClick = (event: Event) => {
+    event.preventDefault();
+    opened++;
+  };
+  link.addEventListener("click", captureClick);
+  try {
+    lesson.open(current.id);
+    frame();
+    pad([14]);
+    gamepad.poll();
+    assert.equal(document.activeElement, link);
+    gamepad.poll();
+    assert.equal(document.activeElement, link, "Holding a direction selects only once");
+    pad();
+    gamepad.poll();
+    pad([0]);
+    gamepad.poll();
+    gamepad.poll();
+    assert.equal(opened, 1);
+    assert.equal(lesson.isOpen(), true, "Watching video leaves the current explanation available");
+    assert.equal(actions, 0);
+    pad();
+    gamepad.poll();
+    pad([], [1, 0, 0, 0]);
+    gamepad.poll();
+    assert.equal(document.activeElement, ui.lessonClose, "The stick also selects native actions");
+    pad();
+    gamepad.poll();
+    pad([0]);
+    frame();
+    assert.equal(lesson.isOpen(), false, "A activates the selected close button");
+    frame();
+    assert.equal(actions, 0, "Dismissal stays consumed on return to the stage");
+
+    for (const button of [1, 9]) {
+      pad();
+      gamepad.poll();
+      lesson.open(current.id);
+      frame();
+      link.focus();
+      pad([button]);
+      frame();
+      assert.equal(lesson.isOpen(), false, "B and Start close even while the video is selected");
+      frame();
+      assert.equal(actions, 0);
+    }
+  } finally {
+    link.removeEventListener("click", captureClick);
+    lesson.close();
+  }
+});
+
+test("Escape closes the explanation without cancelling a completed lesson waiting behind it", async (t) => {
+  const { registerLang } = await server.ssrLoadModule("/src/i18n/index.ts");
+  registerLang({
+    en: { "navigation.lesson.title": "Navigation guide" },
+    ja: { "navigation.lesson.title": "ナビゲーションの説明" },
+  });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  lesson.open(current.id);
+  clear.show(
+    2,
+    "Completed while reading",
+    { current, stages: [current], onRenderSelector() {} },
+    { record: false },
+  );
+  assert.equal(clear.isOpen(), false);
+  key("Escape", "keydown", ui.lessonClose);
+  assert.equal(lesson.isOpen(), false);
+  t.mock.timers.tick(100);
+  assert.equal(clear.isOpen(), true, "The same Escape must not cancel the waiting result");
+  assert.match(ui.clearStats.textContent!, /Completed while reading/);
 });
 
 function frame(): void {
@@ -861,10 +1003,12 @@ test("Feedforward keeps moving and publishing current odometry while the termina
   assert.match(ui.info.textContent ?? "", /t:\s+0\.80\s*\/\s*1\.00 s/);
 });
 
-test("a visible Help dialog owns A while raw players, arm and Navigation remain idle", () => {
+test("a visible Help dialog consumes held A while raw players, arm and Navigation remain idle", async () => {
+  const gamepad = await server.ssrLoadModule("/src/core/gamepad.ts");
+  pad([0, 12], [0, -1, 1, -1]);
+  gamepad.poll();
   help.open();
   nav.activateNavpad();
-  pad([0, 12], [0, -1, 1, -1]);
   frame();
   assert.equal(help.isOpen(), true);
   assert.equal(updates, 0);
@@ -917,7 +1061,7 @@ test("UI dismissal and stage reinitialization consume controller actions before 
     { name: "menu", open: () => menu.openMenu(), closed: () => !menu.isOpen(), button: 1 },
     {
       name: "lesson briefing",
-      open: () => ui.lessonModal.classList.add("show"),
+      open: () => lesson.open(current.id),
       closed: () => !ui.lessonModal.classList.contains("show"),
       button: 0,
     },
@@ -977,6 +1121,47 @@ test("UI dismissal and stage reinitialization consume controller actions before 
   arm.poll();
   assert.equal(actions, beforeActions + 1);
   assert.equal(arm.buttonEdge(0), true, "Fresh arm commands remain usable after reinitialization");
+});
+
+test("Select closes the stage menu without leaking held Start into block-program CLEAR", async () => {
+  const gamepad = await server.ssrLoadModule("/src/core/gamepad.ts");
+  const blockpad = await server.ssrLoadModule("/src/lib/blockpad.ts");
+  const { makeFeedforwardController } = await server.ssrLoadModule(
+    "/src/stages/lesson/feedforward_controller.ts",
+  );
+  loadActualStage(makeFeedforwardController());
+  blockpad.setBlockpadGamepadDisabled(false);
+  const editor = document.getElementById("block-editor")!;
+  const offsetParent = Object.getOwnPropertyDescriptor(editor, "offsetParent");
+  // Happy DOM has no layout; expose the real editor as a visible pad target.
+  Object.defineProperty(editor, "offsetParent", { configurable: true, value: document.body });
+  const rows = () => document.querySelectorAll("#be-program .be-block").length;
+  try {
+    assert.equal(rows(), 2, "The actual lesson supplies its initial program");
+    pad();
+    gamepad.poll();
+    menu.openMenu();
+    gamepad.poll();
+    assert.equal(menu.isOpen(), true);
+
+    pad([8, 9]); // Select closes the menu while Start is also held.
+    gamepad.poll();
+    assert.equal(menu.isOpen(), false);
+    assert.equal(rows(), 2, "The close gesture must not clear the program in the same frame");
+    gamepad.poll();
+    pad([9]); // Release Select; keep Start held while control returns to the editor.
+    gamepad.poll();
+    assert.equal(rows(), 2, "Holding Start after dismissal must remain consumed");
+
+    pad();
+    gamepad.poll();
+    pad([9]);
+    gamepad.poll();
+    assert.equal(rows(), 0, "A newly pressed Start still performs CLEAR in the editor");
+  } finally {
+    if (offsetParent) Object.defineProperty(editor, "offsetParent", offsetParent);
+    else Reflect.deleteProperty(editor, "offsetParent");
+  }
 });
 
 test("Tennis pointer movement respects terminal capture, modals and inactive pages", () => {
@@ -1171,7 +1356,7 @@ test("Baseball does not swing for briefing A, terminal typing or native button a
   baseball.update(0.8); // Advance ready -> pitch, where a swing has observable consequences.
   pad();
   frame();
-  ui.lessonModal.classList.add("show");
+  lesson.open(baseball.id);
   pad([0]);
   frame();
   assert.equal(ui.lessonModal.classList.contains("show"), false);
@@ -1232,7 +1417,7 @@ test("Pub/Sub Builder ignores the briefing press and accepts a fresh two-port co
   const initialStatus = ui.status.textContent;
   pad();
   frame();
-  ui.lessonModal.classList.add("show");
+  lesson.open(builder.id);
   pad([0]);
   frame();
   frame();

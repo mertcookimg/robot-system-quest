@@ -14,7 +14,7 @@ const REPEAT_INTERVAL_MS = 90;
 const REPEAT_FAST_AFTER = 8;
 const REPEAT_FAST_INTERVAL_MS = 40;
 
-type Scope = "palette" | "program";
+type Scope = "palette" | "program" | "comparison";
 type InputMode = "pad" | "mk"; // mk = mouse / keyboard
 
 const cur = {
@@ -58,6 +58,23 @@ function getPalette(): HTMLButtonElement[] {
     (b) => b.offsetParent !== null,
   );
 }
+function getComparisonButton(): HTMLButtonElement | null {
+  const button = document.getElementById("be-compare") as HTMLButtonElement | null;
+  return button && !button.hidden ? button : null;
+}
+function leaveComparison() {
+  const button = getComparisonButton();
+  if (button?.getAttribute("aria-expanded") === "true") button.click();
+  if (
+    document.activeElement instanceof HTMLElement &&
+    document.activeElement.closest("#motion-comparison")
+  )
+    document.activeElement.blur();
+  cur.scope = getProgramRows().length ? "program" : "palette";
+  cur.programIdx = Math.max(0, getProgramRows().length - 1);
+  cur.cellIdx = 0;
+  cur.editing = false;
+}
 function getProgramRows(): HTMLLIElement[] {
   const ol = document.getElementById("be-program") as HTMLOListElement | null;
   if (!ol) return [];
@@ -82,6 +99,10 @@ function clamp(v: number, lo: number, hi: number) {
 function clampCursor() {
   const palette = getPalette();
   const rows = getProgramRows();
+  if (cur.scope === "comparison") {
+    if (getComparisonButton()) return;
+    leaveComparison();
+  }
   if (palette.length === 0 && rows.length === 0) {
     cur.scope = "palette";
     cur.paletteIdx = 0;
@@ -138,7 +159,11 @@ function applyHighlights() {
   const palette = getPalette();
   const rows = getProgramRows();
   const changed = cursorChanged();
-  if (cur.scope === "palette" && palette[cur.paletteIdx]) {
+  if (cur.scope === "comparison") {
+    const button = getComparisonButton();
+    button?.classList.add("bp-focus");
+    if (changed) button?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  } else if (cur.scope === "palette" && palette[cur.paletteIdx]) {
     palette[cur.paletteIdx].classList.add("bp-focus");
     if (changed) palette[cur.paletteIdx].scrollIntoView({ block: "nearest", inline: "nearest" });
   } else if (cur.scope === "program" && rows[cur.programIdx]) {
@@ -193,6 +218,8 @@ function moveCursorVertical(dir: -1 | 1) {
       cur.programIdx = next;
       const inputs = getRowInputs(rows[next]);
       cur.cellIdx = clamp(cur.cellIdx, 0, inputs.length);
+    } else if (dir === 1 && getComparisonButton()) {
+      cur.scope = "comparison";
     }
   }
   cur.editing = false;
@@ -323,6 +350,24 @@ function clickById(id: string, sfxClick?: () => void) {
   sfxClick?.();
 }
 
+/** Keep held controls consumed while help, menus or another surface owns input.
+ * Call after that surface's actions, since dismissal can reset the cursor. */
+export function consumeBlockpadButtons(pad: Gamepad): void {
+  prev.buttons = pad.buttons.map((button) => button.pressed);
+  const ax = pad.axes[0] ?? 0;
+  const ay = pad.axes[1] ?? 0;
+  const directions = {
+    up: (pad.buttons[12]?.pressed ?? false) || ay < -STICK_DEAD,
+    down: (pad.buttons[13]?.pressed ?? false) || ay > STICK_DEAD,
+    left: (pad.buttons[14]?.pressed ?? false) || ax < -STICK_DEAD,
+    right: (pad.buttons[15]?.pressed ?? false) || ax > STICK_DEAD,
+  };
+  prev.repeat.clear();
+  for (const [key, held] of Object.entries(directions)) {
+    if (held) prev.repeat.set(key, { lastFire: performance.now(), count: 1 });
+  }
+}
+
 export function pollBlockpad(pad: Gamepad, sfxClick?: () => void): void {
   const now = performance.now();
   clampCursor();
@@ -355,6 +400,20 @@ export function pollBlockpad(pad: Gamepad, sfxClick?: () => void): void {
     }
   }
 
+  // Reading a comparison owns all buttons, including Start/CLEAR. Snapshot
+  // their held state even when B returns to the editor in this same frame.
+  if (cur.scope === "comparison") {
+    const button = getComparisonButton();
+    const edge = (i: number) => (pad.buttons[i]?.pressed ?? false) && !(prev.buttons[i] ?? false);
+    const expanded = button?.getAttribute("aria-expanded") === "true";
+    if (edge(1) || leftFire || (upFire && !expanded)) leaveComparison();
+    else if (edge(0)) button?.click();
+    else if (expanded && (upFire || downFire)) window.scrollBy({ top: upFire ? -90 : 90 });
+    prev.buttons = pad.buttons.map((b) => b.pressed);
+    applyHighlights();
+    return;
+  }
+
   if (cur.editing) {
     const r = prev.repeat.get("up") ?? prev.repeat.get("down");
     const cnt = r?.count ?? 1;
@@ -367,6 +426,14 @@ export function pollBlockpad(pad: Gamepad, sfxClick?: () => void): void {
     if (downFire) moveCursorVertical(+1);
     if (leftFire) moveCursorHorizontal(-1);
     if (rightFire) moveCursorHorizontal(+1);
+  }
+
+  // Do not allow a shortcut held on the direction that entered this panel
+  // to mutate the program before the learner has inspected the result.
+  if ((cur.scope as Scope) === "comparison") {
+    prev.buttons = pad.buttons.map((b) => b.pressed);
+    applyHighlights();
+    return;
   }
 
   const edge = (i: number) => (pad.buttons[i]?.pressed ?? false) && !(prev.buttons[i] ?? false);
@@ -391,6 +458,11 @@ export function pollBlockpad(pad: Gamepad, sfxClick?: () => void): void {
 
 function syncCursorToElement(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return;
+  if (target.closest("#motion-comparison")) {
+    cur.scope = "comparison";
+    cur.editing = false;
+    return;
+  }
   const palette = getPalette();
   for (let i = 0; i < palette.length; i++) {
     if (palette[i].contains(target)) {

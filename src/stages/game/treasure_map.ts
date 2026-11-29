@@ -827,17 +827,17 @@ export default defineStage({
       en: 'This stage assumes the robot pose is known and focuses on updating a nav_msgs/msg/OccupancyGrid (/map) from LiDAR /scan. It separates "currently visible" from "already observed" so you can see the map grow. Real SLAM estimates the robot pose and map together.',
     },
     goal: {
-      ja: "WASDで暗い迷路を進みましょう。ロボットのLiDARが捉えた範囲は明るく表示されます。\n3つの宝箱（α / β / γ）を集めて出口へ到達すればクリアです。\n壁に当たるとやり直しになります。",
-      en: "Drive the dark maze with WASD — your LiDAR lights the way.\nCollect all 3 chests (α / β / γ), then head to the exit to clear!\nHitting a wall = retry.",
+      ja: "WASD / 矢印キーで暗い迷路を進みましょう。ロボットのLiDARが捉えた範囲は明るく表示されます。\n3つの宝箱（α / β / γ）を集めて出口へ到達すればクリアです。\n壁に当たるとやり直しになります。",
+      en: "Drive the dark maze with WASD / arrows — your LiDAR lights the way.\nCollect all 3 chests (α / β / γ), then head to the exit to clear!\nHitting a wall = retry.",
     },
     first: {
-      ja: "WASDで動き出すと、LiDAR（青い光線）が壁を捉え、右側のOCCUPANCY GRIDへ地図が書き込まれていきます。広く動き回るほど地図の完成度が上がります。",
-      en: "Press WASD to move; the blue LiDAR rays catch walls and the OCCUPANCY GRID on the right fills in. The wider you roam, the higher your map coverage gets.",
+      ja: "WASD / 矢印キーで動き出すと、LiDAR（青い光線）が壁を捉え、右側のOCCUPANCY GRIDへ地図が書き込まれていきます。広く動き回るほど地図の完成度が上がります。",
+      en: "Press WASD / arrows to move; the blue LiDAR rays catch walls and the OCCUPANCY GRID on the right fills in. The wider you roam, the higher your map coverage gets.",
     },
   },
   strings: {
     ja: {
-      hint: "WASD 移動 / LiDAR で世界を地図化 / 壁衝突 = 失敗 / 宝箱 3 つ → 出口",
+      hint: "WASD / 矢印キー 移動 / LiDAR で世界を地図化 / 壁衝突 = 失敗 / 宝箱 3 つ → 出口",
       "status.complete": "MAP COMPLETE — 脱出成功",
       "status.exit_open": "全宝箱を入手 — 出口が開いた!",
       "status.picked": "宝箱 {id} ゲット ({n}/3)",
@@ -846,7 +846,7 @@ export default defineStage({
       "crash.wall": "壁に衝突 — もう一度",
     },
     en: {
-      hint: "WASD to move / LiDAR builds the map / hitting a wall = fail / 3 chests → EXIT",
+      hint: "WASD / arrows to move / LiDAR builds the map / hitting a wall = fail / 3 chests → EXIT",
       "status.complete": "MAP COMPLETE — escaped",
       "status.exit_open": "All chests collected — the exit is open!",
       "status.picked": "Chest {id} picked up ({n}/3)",

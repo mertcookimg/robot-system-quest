@@ -32,6 +32,7 @@ import {
   finishTriangleLesson,
 } from "../../lib/triangle_course";
 import { t, tx } from "../../i18n";
+import { MotionComparison, feedbackMotionCommand } from "../../lib/motion_comparison";
 import { createHeadingTracker } from "../../lib/control_math";
 
 const PX_PER_M = 100;
@@ -131,6 +132,7 @@ export function makeFeedbackController(): Stage {
   let practice: ModeToggleHandle | null = null;
   let startDrag: StartDragHandle | null = null;
   let bp: BlockProgramHandle | null = null;
+  const comparison = new MotionComparison(PX_PER_M);
   const triangle = new TriangleTracker();
 
   let editorEl: HTMLElement | null = null;
@@ -144,6 +146,7 @@ export function makeFeedbackController(): Stage {
   }
 
   function reset() {
+    comparison.cancel();
     robot.x = START.x;
     robot.y = START.y;
     robot.theta = START.theta;
@@ -185,6 +188,7 @@ export function makeFeedbackController(): Stage {
       );
     }
 
+    comparison.mount();
     bp = setupBlockProgram<Block>({
       program,
       paletteHint: tx(
@@ -238,7 +242,11 @@ export function makeFeedbackController(): Stage {
       onStop: () => onStop(),
       onClear: () => {
         onStop();
+        comparison.clear();
         program.length = 0;
+      },
+      onChange: () => {
+        if (isRunning) comparison.cancel("edited");
       },
     });
 
@@ -290,6 +298,7 @@ export function makeFeedbackController(): Stage {
   }
 
   function dispose() {
+    comparison.dispose();
     if (editorEl) editorEl.style.display = "none";
     practice?.dispose();
     practice = null;
@@ -322,6 +331,7 @@ export function makeFeedbackController(): Stage {
     triangle.reset(robot.x, robot.y);
     runtime = program.map(makeRuntime);
     runIdx = 0;
+    comparison.begin(feedbackMotionCommand(program[0]), robot);
     blockT = 0;
     isRunning = true;
     runtime[0].start(robot.x, robot.y, -robot.theta);
@@ -332,6 +342,7 @@ export function makeFeedbackController(): Stage {
   }
 
   function onStop() {
+    comparison.cancel();
     if (!isRunning) return;
     isRunning = false;
     lastV = 0;
@@ -380,7 +391,7 @@ export function makeFeedbackController(): Stage {
 
     if (!isRunning) {
       g.setHud([
-        `mode:    ${startDrag?.isMoveMode() ? "moving START (WASD / pad)" : "feedback editor"}`,
+        `mode:    ${startDrag?.isMoveMode() ? "moving START (WASD / arrows / pad)" : "feedback editor"}`,
         `pose:    ${formatPose({ ...robot, theta: -robot.theta }, { pxPerM: PX_PER_M })}`,
         `blocks:  ${program.length}`,
         practice?.isActive()
@@ -406,6 +417,7 @@ export function makeFeedbackController(): Stage {
     lastW = r.w;
 
     if (r.done) {
+      if (runIdx === 0) comparison.finish();
       // Publish a single cmd_vel = 0 (equivalent to lecture's stop()).
       g.publish(TOPIC_CMD, fmtTwist(0, 0));
       runIdx++;
@@ -428,6 +440,7 @@ export function makeFeedbackController(): Stage {
       robot.y = ny;
       triangle.observe(robot.x, robot.y);
 
+      if (runIdx === 0) comparison.observe(robot, dt);
       trail.update(dt, robot.x, robot.y);
       // Publish velocity and Odometry at 10 Hz.
       pubAcc += dt;
@@ -508,6 +521,13 @@ export function makeFeedbackController(): Stage {
   return {
     id: "feedback_controller",
     name: "Feedback Controller",
+    learningHint: () =>
+      program.length === 0
+        ? {
+            ja: "プログラムが空です。BLOCKSから1つ追加し、値を決めてRUNを押してください。",
+            en: "The program is empty. Add a block from BLOCKS, set its values, then press RUN.",
+          }
+        : comparison.hint(),
     lesson: "Feedback (odom)",
     lessonCmd: "ros2 topic echo /robot/odometry/odometry",
     ros2: {
@@ -661,8 +681,8 @@ export default defineStage({
       en: "Feedback Controller — draw a triangle from measured pose",
     },
     learn: {
-      ja: "/robot/odometry/odometryから推定移動距離と推定回転角を読み、目標値に達したと判断したら止めます。速度指令は/robot/manual_control/cmd_velへ送り、時間ではなくOdometryの推定結果を使って各辺の移動と旋回を制御します。",
-      en: "Read estimated distance and rotation from /robot/odometry/odometry and stop when each target is estimated to have been reached. Velocity commands go to /robot/manual_control/cmd_vel; the odometry estimate decides when each side and turn ends.",
+      ja: "Odometryの移動距離と回転角を使い、目標値に達したら各動作を止めます。このLessonではシミュレーションの姿勢を誤差のないOdometryとして扱います。フィードバックは終了判定に使い、位置誤差に応じて速度を連続調整する処理は行いません。",
+      en: "Use distance and rotation from odometry to stop each motion at its target. Here the simulator's pose acts as error-free odometry. Feedback determines when a motion ends; the controller does not continuously adjust speed from position error.",
     },
     goal: {
       ja: "go_straight（1.4m）とturn_left（120°）を3回ずつ組み合わせ、三角形のガイドに沿って始点へ戻りましょう。",

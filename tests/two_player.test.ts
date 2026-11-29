@@ -151,6 +151,30 @@ test("one-player arrow aliases are optional and two-player controls remain separ
   assert.equal(p2.action, true);
 });
 
+test("arrow aliases respect native editing, terminal focus and open help", () => {
+  for (const markup of [
+    '<input id="editor" />',
+    '<select id="editor"><option>One</option><option>Two</option></select>',
+    '<textarea id="editor"></textarea>',
+    '<div id="ros-terminal"><button id="editor">Command</button></div>',
+    '<div id="help-modal" class="show"><button id="editor">Close</button></div>',
+  ]) {
+    browser.document.body.innerHTML = markup;
+    const editor = browser.document.getElementById("editor")!;
+    editor.focus();
+    for (const value of ["w", "a", "s", "d", "ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"]) {
+      editor.dispatchEvent(new browser.KeyboardEvent("keydown", { key: value, bubbles: true }));
+    }
+    const p1 = twoPlayer.pollP1({ arrowKeys: true });
+    const p2 = twoPlayer.pollP2();
+    assert.equal(p1.moveX, 0, markup);
+    assert.equal(p1.moveY, 0, markup);
+    assert.equal(p2.moveX, 0, markup);
+    assert.equal(p2.moveY, 0, markup);
+    twoPlayer.releasePlayerInput();
+  }
+});
+
 test("UI release suppresses held actions through resets until each button is released", () => {
   pads = [controller(0, [0, 0], [0, 2, 3]), controller(1, [0, 0], [0])];
   assert.equal(twoPlayer.pollP1().action, true);

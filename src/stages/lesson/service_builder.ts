@@ -681,6 +681,33 @@ export function makeService(): Stage {
   return {
     id: "service_builder",
     name: "Service Builder",
+    learningHint() {
+      if (cleared)
+        return {
+          ja: "要求と応答を繰り返してゴールへ到達しました。1回のCALLと1往復の対応を確認しましょう。",
+          en: "Repeated requests and responses moved the robot to the goal. Review how one CALL corresponds to one request/response exchange.",
+        };
+      if (allValid)
+        return {
+          ja:
+            "接続済みです。接続だけでは要求を送りません。CALLを押すと1往復します。現在の呼び出し回数: " +
+            serviceCalls +
+            "回。",
+          en:
+            "Connected. Connecting alone does not send a request. Press CALL for one request/response exchange. Calls so far: " +
+            serviceCalls +
+            ".",
+        };
+      if (dragFrom)
+        return {
+          ja: "片側の端子を選択しています。もう一方の対応する端子を選び、要求を送る経路をつなぎましょう。",
+          en: "One endpoint is selected. Choose the matching endpoint on the other node to connect the request path.",
+        };
+      return {
+        ja: "まずClient（要求する側）とServer（応答する側）の端子を接続します。",
+        en: "First connect the Client endpoint, which sends requests, to the Server endpoint, which responds.",
+      };
+    },
     lesson: "Service Call",
     lessonCmd: "ros2 service list",
     ros2: {

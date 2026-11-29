@@ -1,9 +1,8 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
-// Per-stage lesson modal. Auto-opens on first visit to a LESSON stage; GAME
-// stages must be opened explicitly via the LESSON button. "Seen" state is per
-// stage id, persisted to localStorage.
+// Per-stage introduction. Reopens from inline Lesson support or the Game
+// Stage guide button. "Seen" state is per stage id, persisted to localStorage.
 
 import { sfx } from "./audio";
 import { ui } from "./dom";
@@ -12,8 +11,15 @@ import { StorageKeys, loadJson, saveJson } from "./storage";
 import { isGameStage, getGameIds, getLessonIds } from "./modes";
 import { getDiagram, getStages } from "./stage_def";
 import { startDemo, stopDemo } from "./lesson_demo";
-import { setStageTimeout } from "./stage_timers";
+import { cancelStageTimeout, setStageTimeout, type StageTimeout } from "./stage_timers";
 import { setDialogVisible, restoreDialogFocus } from "./modal_visibility";
+import {
+  renderLearningSupport,
+  renderLessonTerms,
+  renderLessonVideoLink,
+  setupLearningSupport,
+} from "../learning/support";
+import type { Stage } from "../types";
 
 function loadSeen(): Set<string> {
   return new Set(
@@ -27,12 +33,19 @@ function loadSeen(): Set<string> {
 }
 
 /** Tracks whether the current open() was triggered by the first-visit
- * auto-open (vs. a manual click on the LESSON button). When non-null,
+ * auto-open (vs. a manual request for the diagram or guide). When non-null,
  * dismissing the modal also resets the stage so the timer starts at 0
  * the moment the player presses START. */
 let autoOpenedFor: string | null = null;
+let pendingAutoOpen: StageTimeout | null = null;
 let onAutoDismiss: (() => void) | null = null;
 let focusBeforeOpen: HTMLElement | null = null;
+
+function cancelPendingAutoOpen(): void {
+  if (pendingAutoOpen === null) return;
+  cancelStageTimeout(pendingAutoOpen);
+  pendingAutoOpen = null;
+}
 
 function markSeen(stageId: string): void {
   const s = loadSeen();
@@ -49,14 +62,35 @@ export function isOpen(): boolean {
   return ui.lessonModal.classList.contains("show");
 }
 
+/** Native actions that are currently available in this dialog. */
+export function lessonControls(): HTMLElement[] {
+  return Array.from(ui.lessonModal.querySelectorAll<HTMLElement>("a[href], button")).filter(
+    (control) => {
+      if (control.matches(":disabled") || control.closest("[hidden], [inert]")) return false;
+      for (let element: HTMLElement | null = control; element; element = element.parentElement) {
+        const style = getComputedStyle(element);
+        if (style.display === "none" || style.visibility === "hidden") return false;
+        if (element === ui.lessonModal) break;
+      }
+      return true;
+    },
+  );
+}
+
 /** Keep the task visible after the intro modal is dismissed. */
 export function renderBrief(stageId: string): void {
-  const lesson = !isGameStage(stageId) && hasContent(stageId);
+  const game = isGameStage(stageId);
+  const lesson = !game && hasContent(stageId);
+  const moveGuideFocus = !game && document.activeElement === ui.lessonToggle;
+  // Lessons already expose the same explanation through their inline support.
+  ui.lessonToggle.hidden = !game;
   ui.lessonBrief.hidden = !lesson;
+  renderLearningSupport(stageId);
+  if (moveGuideFocus) restoreDialogFocus(lesson ? ui.lessonBriefGuide : ui.homeToggle);
   if (!lesson) return;
 
   ui.lessonBriefNumber.textContent = stagePrefix(stageId);
-  ui.lessonBriefTitle.textContent = t(`${stageId}.lesson.title`);
+  document.getElementById("lesson-brief-subtitle")!.textContent = t(`${stageId}.lesson.title`);
   ui.lessonBriefFirst.textContent = t(`${stageId}.lesson.first`);
   ui.lessonBriefGoal.textContent = t(`${stageId}.lesson.goal`);
 }
@@ -78,6 +112,7 @@ function stageName(stageId: string): string {
 
 export function open(stageId: string): void {
   if (!hasContent(stageId)) return;
+  cancelPendingAutoOpen();
   const game = isGameStage(stageId);
   ui.lessonModal.dataset.kind = game ? "game" : "lesson";
   // GAME stages use a mission-briefing layout:
@@ -104,6 +139,13 @@ export function open(stageId: string): void {
   ui.lessonGoal.textContent = t(`${stageId}.lesson.goal`);
   ui.lessonFirst.textContent = t(`${stageId}.lesson.first`);
   ui.lessonDiagram.innerHTML = getDiagram(stageId);
+  const terms = document.getElementById("lesson-intro-terms")!;
+  renderLessonTerms(terms, stageId, true);
+  renderLessonVideoLink(
+    document.getElementById("lesson-intro-video") as HTMLAnchorElement,
+    stageId,
+  );
+  document.getElementById("lesson-terms-section")!.hidden = game || !terms.childElementCount;
   const opening = !isOpen();
   if (opening) focusBeforeOpen = document.activeElement as HTMLElement | null;
   const card = ui.lessonModal.querySelector<HTMLElement>(".lesson-card");
@@ -112,7 +154,9 @@ export function open(stageId: string): void {
   setDialogVisible(ui.lessonModal, true);
   requestAnimationFrame(() => {
     if (!isOpen()) return;
-    ui.lessonClose.focus({ preventScroll: true });
+    // Language changes should keep the learner on the same native action.
+    if (opening || !lessonControls().includes(document.activeElement as HTMLElement))
+      ui.lessonClose.focus({ preventScroll: true });
     // Start long guides at the heading, including after a previously scrolled visit.
     if (opening && card) card.scrollTop = 0;
   });
@@ -121,6 +165,8 @@ export function open(stageId: string): void {
 }
 
 export function close(): void {
+  cancelPendingAutoOpen();
+  autoOpenedFor = null;
   ui.lessonModal.classList.remove("show");
   setDialogVisible(ui.lessonModal, false);
   stopDemo();
@@ -157,11 +203,12 @@ export function maybeAutoOpen(
   if (!hasContent(stageId)) return;
   if (loadSeen().has(stageId)) return;
   if (blockers.introOpen || blockers.allclearOpen || blockers.helpOpen) return;
-  // Mark this as an auto-open so dismissal resets the stage (so the
-  // timer starts at 0 the moment the player presses START).
-  autoOpenedFor = stageId;
+  if (isOpen()) return;
+  cancelPendingAutoOpen();
   // Slight delay so it does not collide with stage transition animation.
-  setStageTimeout(() => {
+  pendingAutoOpen = setStageTimeout(() => {
+    pendingAutoOpen = null;
+    if (isOpen() || loadSeen().has(stageId)) return;
     // Home or another dialog may have opened during the delay. Keep that UI
     // in charge; Home/menu dismissal can offer the unseen briefing again.
     if (
@@ -171,6 +218,9 @@ export function maybeAutoOpen(
       )
     )
       return;
+    // Only an introduction that actually opens automatically should reset
+    // the experiment on dismissal; a manual explanation preserves its state.
+    autoOpenedFor = stageId;
     open(stageId);
   }, 220);
 }
@@ -178,6 +228,7 @@ export function maybeAutoOpen(
 export function setupLessonModal(
   getCurrentStageId: () => string,
   onAutoDismissCb?: () => void,
+  getCurrentStage?: () => Stage | undefined,
 ): void {
   onAutoDismiss = onAutoDismissCb ?? null;
   setDialogVisible(ui.lessonModal, isOpen());
@@ -186,11 +237,11 @@ export function setupLessonModal(
     open(getCurrentStageId());
     sfx.click();
   });
-  ui.lessonBriefGuide.addEventListener("click", () => {
+  setupLearningSupport(() => {
     autoOpenedFor = null;
     open(getCurrentStageId());
     sfx.click();
-  });
+  }, getCurrentStage);
   ui.lessonClose.addEventListener("click", () => dismiss(getCurrentStageId()));
   ui.lessonModal.addEventListener("click", (e) => {
     if (e.target === ui.lessonModal) dismiss(getCurrentStageId());
@@ -199,14 +250,22 @@ export function setupLessonModal(
     if (!isOpen()) return;
     if (e.key === "Escape") {
       e.preventDefault();
+      e.stopPropagation();
       dismiss(getCurrentStageId());
       return;
     }
     if (e.key === "Tab") {
-      // The current modal has one actionable control. Keep keyboard focus
-      // inside it instead of allowing the stage controls behind it to receive it.
       e.preventDefault();
-      ui.lessonClose.focus();
+      e.stopPropagation();
+      const controls = lessonControls();
+      const index = controls.indexOf(document.activeElement as HTMLElement);
+      const next =
+        index < 0
+          ? e.shiftKey
+            ? controls.length - 1
+            : 0
+          : (index + (e.shiftKey ? -1 : 1) + controls.length) % controls.length;
+      controls[next]?.focus();
     }
   });
   // Re-render in the new language if it's currently open.

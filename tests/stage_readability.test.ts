@@ -14,9 +14,13 @@ let server: ViteDevServer;
 let stage: Stage | undefined;
 let context: GameContext;
 let setLang: (lang: "ja" | "en") => void;
+let overlayPad: typeof import("../src/lib/overlaypad");
 const factories = new Map<string, () => Stage>();
 const descriptors = new Map<string, PropertyDescriptor | undefined>();
 let messages: Array<{ topic: string; message: string }> = [];
+let scheduled: Array<() => void> = [];
+let clears: Array<{ stars: number; text: string }> = [];
+let hud: string[] = [];
 function canvasContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
   const pixels = (width: number, height: number) => ({
     width,
@@ -78,6 +82,12 @@ before(async () => {
     Object.defineProperty(globalThis, key, { configurable: true, value });
   }
   Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => [] });
+  Object.defineProperty(browser.HTMLElement.prototype, "offsetParent", {
+    configurable: true,
+    get() {
+      return this.hidden || this.style.display === "none" ? null : this.parentElement;
+    },
+  });
   browser.HTMLCanvasElement.prototype.getContext = function () {
     return canvasContext(this as unknown as HTMLCanvasElement);
   } as typeof browser.HTMLCanvasElement.prototype.getContext;
@@ -97,11 +107,15 @@ before(async () => {
     factories.set(id, (await server.ssrLoadModule(`/src/stages/lesson/${id}.ts`)).default.build);
   }
   setLang = (await server.ssrLoadModule("/src/i18n/index.ts")).setLang;
+  overlayPad = await server.ssrLoadModule("/src/lib/overlaypad.ts");
 });
 
 beforeEach(() => {
   setLang("en");
   messages = [];
+  scheduled = [];
+  clears = [];
+  hud = [];
   const canvas = document.getElementById("game") as HTMLCanvasElement;
   canvas.width = 800;
   canvas.height = 500;
@@ -112,10 +126,12 @@ beforeEach(() => {
     keys: new Set<string>(),
     overlay: document.getElementById("stage-overlay")!,
     setStatus: noop,
-    setHud: noop,
-    showClear: noop,
+    setHud: (lines: string[]) => {
+      hud = lines;
+    },
+    showClear: (stars: number, text: string) => clears.push({ stars, text }),
     awardStars: noop,
-    setTimeout: noop,
+    setTimeout: (callback: () => void) => scheduled.push(callback),
     shake: noop,
     crash: noop,
     publish: (topic: string, message: string) => messages.push({ topic, message }),
@@ -199,27 +215,352 @@ test("detection JSON stays open across updates and language changes, then scene 
   );
 });
 
-test("Behavior Tree selects identify every rule's condition and action", () => {
+function btStatus(node: string): string | undefined {
+  return document.querySelector<HTMLElement>(`[data-bt-node="${node}"]`)?.dataset.status;
+}
+function btButton(id: string): HTMLButtonElement {
+  return document.getElementById(`bt-${id}`) as HTMLButtonElement;
+}
+function btSelect(id: "root" | "direct"): HTMLSelectElement {
+  return document.getElementById(`bt-${id}-type`) as HTMLSelectElement;
+}
+function setBtRule(id: "root" | "direct", rule: "sequence" | "fallback"): void {
+  btSelect(id).value = rule;
+  btSelect(id).dispatchEvent(new Event("change"));
+}
+function correctBtTree(): void {
+  setBtRule("root", "fallback");
+  setBtRule("direct", "sequence");
+}
+function latestBtEvent(): Record<string, unknown> {
+  return JSON.parse(messages.findLast((entry) => entry.topic === "/bt/active_node")!.message);
+}
+function runBt(current: Stage): void {
+  btButton("run").click();
+  current.update(30);
+}
+function passedBt(scene: "open" | "blocked"): boolean {
+  return btButton(`scene-${scene}`).dataset.passed === "true";
+}
+
+test("Behavior Tree exposes two labeled parent nodes and preserves edits during language changes", () => {
   load("behavior_tree");
-  const selects = [...document.querySelectorAll<HTMLSelectElement>(".bt-rule-select")];
-  assert.equal(selects.length, 9);
-  const names = selects.map((select) =>
-    select
-      .getAttribute("aria-labelledby")!
-      .split(" ")
-      .map((id) => document.getElementById(id)!.textContent)
-      .join(" "),
-  );
-  assert.equal(new Set(names).size, names.length);
-  assert.equal(names[0], "1 If");
-  assert.equal(names[1], "1 Do");
-  assert.equal(selects[0].style.fontSize, "16px");
+  const panel = document.getElementById("bt-recovery-panel")!;
+  assert.equal(panel.querySelectorAll("select").length, 2);
+  assert.equal(panel.querySelectorAll("[data-bt-node]").length, 5);
+  assert.equal(btSelect("root").value, "sequence");
+  assert.equal(btSelect("direct").value, "fallback");
+  for (const id of ["root", "direct"] as const) {
+    assert.equal(btSelect(id).labels?.[0].htmlFor, btSelect(id).id);
+    assert.equal(btSelect(id).options.length, 2);
+    assert.ok(btSelect(id).getAttribute("aria-label"));
+  }
+  setBtRule("root", "fallback");
+  btSelect("root").focus();
+  const englishLabel = btSelect("root").getAttribute("aria-label");
   setLang("ja");
-  assert.equal(document.getElementById("bt-condition-label-0")!.textContent, "条件");
-  assert.equal(document.getElementById("bt-action-label-0")!.textContent, "動作");
-  selects[0].value = "clear_ahead";
-  selects[0].dispatchEvent(new Event("change"));
-  assert.equal(selects[0].value, "clear_ahead");
+  assert.equal(document.activeElement?.id, "bt-root-type");
+  assert.equal(btSelect("root").value, "fallback");
+  assert.notEqual(btSelect("root").getAttribute("aria-label"), englishLabel);
+});
+
+test("Behavior Tree step reveals one decision and does not auto-advance until Run", () => {
+  const current = load("behavior_tree");
+  assert.equal(document.querySelectorAll(".bt-trace li").length, 0);
+  btButton("step").click();
+  assert.equal(document.querySelectorAll(".bt-trace li").length, 1);
+  assert.equal(btStatus("root"), "RUNNING");
+  assert.equal(btStatus("condition"), "IDLE");
+  const firstEvent = latestBtEvent();
+  const firstTime = document.querySelector(".bt-elapsed")!.textContent;
+  current.update(30);
+  assert.deepEqual(latestBtEvent(), firstEvent);
+  assert.equal(document.querySelector(".bt-elapsed")!.textContent, firstTime);
+  btButton("step").click();
+  assert.equal(btStatus("direct"), "RUNNING");
+  btButton("step").click();
+  assert.equal(btStatus("condition"), "SUCCESS");
+  assert.equal(btStatus("move"), "IDLE");
+  assert.equal(latestBtEvent().arrived, false);
+  assert.equal(scheduled.length, 0);
+});
+
+test("Behavior Tree trace attributes an advancing result to the child while its parent is still running", () => {
+  load("behavior_tree");
+  correctBtTree();
+  for (let i = 0; i < 4; i++) btButton("step").click();
+  assert.equal(btStatus("condition"), "SUCCESS");
+  assert.equal(btStatus("direct"), "RUNNING");
+  assert.equal(btStatus("root"), "RUNNING");
+  assert.equal(btStatus("move"), "IDLE");
+  const trace = document.querySelector(".bt-trace")!;
+  assert.equal(trace.lastElementChild!.textContent, "Passage clear? · SUCCESS → Move direct");
+  assert.doesNotMatch(trace.textContent!, /(?:Direct branch|Route selector) · SUCCESS/);
+  setLang("ja");
+  assert.equal(trace.lastElementChild!.textContent, "通路が空いている？ · SUCCESS → 直進する");
+  assert.doesNotMatch(trace.textContent!, /(?:直進の枝|経路を選ぶ親) · SUCCESS/);
+});
+
+test("Behavior Tree explains failure after arrival as continued sequence evaluation in the blocked scene", () => {
+  const current = load("behavior_tree");
+  setBtRule("direct", "sequence");
+  btButton("swap").click();
+  btButton("scene-blocked").click();
+  runBt(current);
+  assert.equal(latestBtEvent().scenario, "blocked");
+  assert.equal(latestBtEvent().arrived, true);
+  assert.equal(btStatus("detour"), "SUCCESS");
+  assert.equal(btStatus("condition"), "FAILURE");
+  assert.equal(btStatus("root"), "FAILURE");
+  const message = document.querySelector(".bt-message")!;
+  assert.match(message.textContent!, /arrived.*Sequence continued.*condition failed/);
+  assert.doesNotMatch(message.textContent!, /clear passage/);
+  setLang("ja");
+  assert.match(message.textContent!, /到着後もSequence.*条件不成立/);
+  assert.doesNotMatch(message.textContent!, /空いている通路/);
+  assert.equal(passedBt("blocked"), false);
+  assert.equal(scheduled.length, 0);
+});
+
+test("Behavior Tree distinguishes a successful condition from achieving the navigation task", () => {
+  const current = load("behavior_tree");
+  setBtRule("root", "fallback");
+  runBt(current);
+  assert.equal(btStatus("condition"), "SUCCESS");
+  assert.equal(btStatus("root"), "SUCCESS");
+  assert.equal(btStatus("move"), "IDLE");
+  assert.equal(btStatus("detour"), "IDLE");
+  assert.equal(latestBtEvent().arrived, false);
+  assert.equal(latestBtEvent().missionSuccess, false);
+  assert.equal(latestBtEvent().active, null);
+  assert.equal(passedBt("open"), false);
+  assert.equal(scheduled.length, 0);
+});
+
+test("Behavior Tree must pass both scenarios with the same tree before awarding completion", () => {
+  const current = load("behavior_tree");
+  correctBtTree();
+  runBt(current);
+  assert.equal(btStatus("root"), "SUCCESS");
+  assert.equal(btStatus("condition"), "SUCCESS");
+  assert.equal(btStatus("move"), "SUCCESS");
+  assert.equal(btStatus("detour"), "IDLE");
+  assert.equal(passedBt("open"), true);
+  assert.equal(passedBt("blocked"), false);
+  assert.equal(scheduled.length, 0);
+  btButton("scene-blocked").click();
+  assert.equal(
+    passedBt("open"),
+    true,
+    "changing the scenario preserves evidence for the same tree",
+  );
+  assert.equal(btStatus("root"), "IDLE");
+  runBt(current);
+  current.draw();
+  assert.equal(btStatus("condition"), "FAILURE");
+  assert.equal(btStatus("direct"), "FAILURE");
+  assert.equal(btStatus("move"), "IDLE", "the false condition must prevent blocked movement");
+  assert.equal(btStatus("detour"), "SUCCESS");
+  assert.equal(btStatus("root"), "SUCCESS");
+  assert.equal(passedBt("blocked"), true);
+  assert.equal(latestBtEvent().missionSuccess, true);
+  assert.equal(latestBtEvent().active, null);
+  assert.match(messages.findLast((entry) => entry.topic === "/cmd_vel")!.message, /x:\s+0\.00/);
+  assert.equal(scheduled.length, 1);
+  scheduled[0]();
+  assert.equal(clears.length, 1);
+  assert.equal(clears[0].stars, 3);
+  current.update(30);
+  assert.equal(scheduled.length, 1);
+});
+
+test("Behavior Tree changing a parent or branch order invalidates previous scenario checks", () => {
+  const current = load("behavior_tree");
+  correctBtTree();
+  runBt(current);
+  btButton("scene-blocked").click();
+  runBt(current);
+  const completion = scheduled[0];
+  setBtRule("direct", "fallback");
+  assert.equal(passedBt("open"), false);
+  assert.equal(passedBt("blocked"), false);
+  assert.equal(btStatus("root"), "IDLE");
+  completion();
+  assert.equal(clears.length, 0);
+  correctBtTree();
+  btButton("scene-open").click();
+  runBt(current);
+  assert.equal(passedBt("open"), true);
+  btButton("swap").click();
+  assert.equal(document.getElementById("bt-recovery-panel")!.dataset.detourFirst, "true");
+  assert.equal(passedBt("open"), false);
+  runBt(current);
+  assert.equal(latestBtEvent().arrived, true);
+  assert.equal(btStatus("detour"), "SUCCESS");
+  assert.equal(btStatus("condition"), "IDLE");
+  assert.equal(
+    latestBtEvent().missionSuccess,
+    false,
+    "detouring on a clear route does not meet this task",
+  );
+});
+
+test("Behavior Tree pause freezes movement and reports zero velocity, then resumes the same action", () => {
+  const current = load("behavior_tree");
+  correctBtTree();
+  btButton("run").click();
+  current.update(3);
+  assert.equal(latestBtEvent().active, "move");
+  assert.equal(btStatus("move"), "RUNNING");
+  assert.equal(btSelect("root").disabled, true);
+  assert.equal(btButton("step").disabled, true);
+  btButton("run").click();
+  assert.equal(latestBtEvent().paused, true);
+  assert.equal(btSelect("root").disabled, false);
+  assert.match(messages.findLast((entry) => entry.topic === "/cmd_vel")!.message, /x:\s+0\.00/);
+  const pausedTime = document.querySelector(".bt-elapsed")!.textContent;
+  const pausedEvent = latestBtEvent();
+  current.update(30);
+  assert.equal(document.querySelector(".bt-elapsed")!.textContent, pausedTime);
+  assert.deepEqual(latestBtEvent(), pausedEvent);
+  btButton("run").click();
+  current.update(30);
+  assert.equal(passedBt("open"), true);
+});
+
+test("Behavior Tree language changes retain focus and execution; editing while paused starts fresh", async () => {
+  const current = load("behavior_tree");
+  await Promise.resolve();
+  correctBtTree();
+  btButton("run").click();
+  current.update(3);
+  btButton("run").focus();
+  const before = latestBtEvent();
+  setLang("ja");
+  assert.equal(document.activeElement?.id, "bt-run");
+  assert.equal(btStatus("move"), "RUNNING");
+  assert.deepEqual(latestBtEvent(), before);
+  assert.equal(btSelect("root").value, "fallback");
+  btButton("run").click();
+  btSelect("direct").focus();
+  setLang("en");
+  assert.equal(document.activeElement?.id, "bt-direct-type");
+  setBtRule("direct", "fallback");
+  assert.equal(btStatus("root"), "IDLE");
+  assert.equal(document.querySelector(".bt-elapsed")!.textContent, "0.0 s");
+  assert.equal(document.querySelectorAll(".bt-trace li").length, 0);
+  assert.equal(document.activeElement?.id, "bt-direct-type");
+});
+
+test("Behavior Tree reset and disposal cancel pending completion and restore both shared overlays", () => {
+  const wrap = document.getElementById("canvas-wrap")!;
+  const completion = document.getElementById("clear-overlay")!;
+  const wrapParent = wrap.parentNode;
+  const wrapNext = wrap.nextSibling;
+  const completionParent = completion.parentNode;
+  const completionNext = completion.nextSibling;
+  const current = load("behavior_tree");
+  const panel = document.getElementById("bt-recovery-panel")!;
+  assert.equal(context.canvas.height, 520);
+  assert.equal(wrap.parentElement?.className, "bt-scene-mount");
+  assert.equal(completion.parentElement === document.body, true);
+  assert.equal(panel.contains(completion), false);
+  correctBtTree();
+  runBt(current);
+  btButton("scene-blocked").click();
+  runBt(current);
+  const callback = scheduled[0];
+  btButton("reset").click();
+  callback();
+  assert.equal(clears.length, 0);
+  assert.equal(btStatus("root"), "IDLE");
+  assert.equal(wrap.parentElement?.className, "bt-scene-mount");
+  runBt(current);
+  const afterRetry = scheduled[1];
+  const oldTitle = panel.querySelector(".bt-scene-title")!.textContent;
+  current.dispose();
+  stage = undefined;
+  afterRetry();
+  assert.equal(clears.length, 0);
+  assert.equal(wrap.parentNode === wrapParent, true);
+  assert.equal(wrap.nextSibling === wrapNext, true);
+  assert.equal(completion.parentNode === completionParent, true);
+  assert.equal(completion.nextSibling === completionNext, true);
+  assert.equal(context.canvas.height, 500);
+  assert.equal(document.getElementById("bt-recovery-panel"), null);
+  assert.equal(overlayPad.isOverlayPadActive(), false);
+  setLang("ja");
+  assert.equal(panel.querySelector(".bt-scene-title")!.textContent, oldTitle);
+});
+
+test("Behavior Tree re-entry restores a fresh tree and never duplicates the shared scene", () => {
+  const wrap = document.getElementById("canvas-wrap")!;
+  const parent = wrap.parentNode;
+  let current = load("behavior_tree");
+  correctBtTree();
+  runBt(current);
+  current.dispose();
+  stage = undefined;
+  current = load("behavior_tree");
+  assert.equal(document.querySelectorAll("#canvas-wrap").length, 1);
+  assert.equal(document.querySelectorAll("#clear-overlay").length, 1);
+  assert.equal(document.querySelectorAll("#bt-recovery-panel").length, 1);
+  assert.equal(btSelect("root").value, "sequence");
+  assert.equal(btSelect("direct").value, "fallback");
+  assert.equal(btStatus("root"), "IDLE");
+  assert.equal(passedBt("open"), false);
+  assert.equal(passedBt("blocked"), false);
+  current.dispose();
+  stage = undefined;
+  assert.equal(wrap.parentNode === parent, true);
+  assert.equal(
+    [...parent!.childNodes].some(
+      (node) => node.nodeType === 8 && node.nodeValue === "bt-scene-slot",
+    ),
+    false,
+  );
+});
+
+test("Behavior Tree gamepad can edit both parents, step, run and pause without entering completion buttons", async () => {
+  const current = load("behavior_tree");
+  await Promise.resolve();
+  const buttons = Array.from({ length: 16 }, () => ({ pressed: false, touched: false, value: 0 }));
+  const pad = { axes: [0, 0], buttons } as unknown as Gamepad;
+  const press = (index: number) => {
+    buttons[index].pressed = true;
+    overlayPad.pollOverlayPad(pad, () => {});
+    buttons[index].pressed = false;
+    overlayPad.pollOverlayPad(pad, () => {});
+  };
+  assert.equal(document.activeElement?.id, "bt-step");
+  for (let i = 0; i < 5; i++) press(13);
+  assert.equal(document.activeElement?.id, "bt-root-type");
+  press(0);
+  assert.equal(overlayPad.isOverlayListOpen(), true);
+  press(13);
+  press(0);
+  assert.equal(btSelect("root").value, "fallback");
+  press(13);
+  assert.equal(document.activeElement?.id, "bt-direct-type");
+  press(0);
+  press(13);
+  press(0);
+  assert.equal(btSelect("direct").value, "sequence");
+  press(13);
+  assert.equal(document.activeElement?.id, "bt-swap");
+  press(13);
+  assert.equal(document.activeElement?.id, "bt-step");
+  press(0);
+  const stepEvent = latestBtEvent();
+  current.update(30);
+  assert.deepEqual(latestBtEvent(), stepEvent);
+  press(13);
+  assert.equal(document.activeElement?.id, "bt-run");
+  press(0);
+  current.update(3);
+  assert.equal(btStatus("move"), "RUNNING");
+  press(0);
+  assert.equal(latestBtEvent().paused, true);
 });
 
 test("TF controls retain labels, update values and localize their instructions", () => {

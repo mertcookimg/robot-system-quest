@@ -19,6 +19,7 @@ import { releaseStageInputs } from "./input_reset";
 import { beginCanvasReadoutFrame, endCanvasReadoutFrame } from "../lib/canvas_readout";
 import { ui } from "./dom";
 import { isNavpadActive, pollNavpad } from "../lib/navpad";
+import { refreshLearningHint } from "../learning/support";
 
 const MAX_DT = 0.05;
 
@@ -64,6 +65,7 @@ export function startLoop(): void {
         withStageInputSuppressed(gated, () => stage.update(dt));
       }
       beginCanvasReadoutFrame();
+      refreshLearningHint();
       try {
         if (stageManager.isStageReady()) stage.draw();
       } finally {

@@ -29,6 +29,7 @@ import {
   finishTriangleLesson,
 } from "../../lib/triangle_course";
 import { t, tx } from "../../i18n";
+import { MotionComparison, timedMotionCommand } from "../../lib/motion_comparison";
 
 const PX_PER_M = 100;
 const ROBOT_R = 14;
@@ -73,6 +74,7 @@ export function makeFeedforwardController(): Stage {
   let practice: ModeToggleHandle | null = null;
   let startDrag: StartDragHandle | null = null;
   let bp: BlockProgramHandle | null = null;
+  const comparison = new MotionComparison(PX_PER_M);
   const triangle = new TriangleTracker();
 
   let editorEl: HTMLElement | null = null;
@@ -86,6 +88,7 @@ export function makeFeedforwardController(): Stage {
   }
 
   function reset() {
+    comparison.cancel();
     robot.x = START.x;
     robot.y = START.y;
     robot.theta = START.theta;
@@ -125,6 +128,7 @@ export function makeFeedforwardController(): Stage {
       );
     }
 
+    comparison.mount();
     bp = setupBlockProgram<Block>({
       program,
       paletteHint: tx(
@@ -150,7 +154,11 @@ export function makeFeedforwardController(): Stage {
       onStop: () => onStop(),
       onClear: () => {
         onStop();
+        comparison.clear();
         program.length = 0;
+      },
+      onChange: () => {
+        if (isRunning) comparison.cancel("edited");
       },
     });
 
@@ -204,11 +212,14 @@ export function makeFeedforwardController(): Stage {
   }
 
   function dispose() {
+    comparison.dispose();
     if (editorEl) editorEl.style.display = "none";
     practice?.dispose();
     practice = null;
     startDrag?.dispose();
     startDrag = null;
+    bp?.dispose();
+    bp = null;
   }
 
   // refreshProgramUI and paramsOf now live in lib/block_program; bp.refresh() replaces them.
@@ -234,6 +245,10 @@ export function makeFeedforwardController(): Stage {
 
     runtime = program.map(compile);
     runIdx = 0;
+    comparison.begin(
+      timedMotionCommand(program[0].linear, program[0].angular, program[0].duration),
+      robot,
+    );
     blockT = 0;
     isRunning = true;
     setStatusBadge("running", "running");
@@ -243,6 +258,7 @@ export function makeFeedforwardController(): Stage {
   }
 
   function onStop() {
+    comparison.cancel();
     if (!isRunning) return;
     isRunning = false;
     setStatusBadge("aborted", "error");
@@ -288,7 +304,7 @@ export function makeFeedforwardController(): Stage {
 
     if (!isRunning) {
       const mode = startDrag?.isMoveMode()
-        ? "moving START (WASD / pad)"
+        ? "moving START (WASD / arrows / pad)"
         : practice?.isActive()
           ? "practice (free play)"
           : tx("三角形チャレンジ", "triangle challenge");
@@ -324,6 +340,7 @@ export function makeFeedforwardController(): Stage {
     robot.x = nx;
     robot.y = ny;
     triangle.observe(robot.x, robot.y);
+    if (runIdx === 0) comparison.observe(robot, dt);
 
     trail.update(dt, robot.x, robot.y);
     pubAcc += dt;
@@ -337,6 +354,7 @@ export function makeFeedforwardController(): Stage {
     }
 
     if (blockT >= cur.duration) {
+      if (runIdx === 0) comparison.finish();
       blockT = 0;
       runIdx++;
       if (runIdx >= runtime.length) {
@@ -398,6 +416,13 @@ export function makeFeedforwardController(): Stage {
   return {
     id: "feedforward_controller",
     name: "Feedforward Controller",
+    learningHint: () =>
+      program.length === 0
+        ? {
+            ja: "プログラムが空です。BLOCKSから1つ追加し、値を決めてRUNを押してください。",
+            en: "The program is empty. Add a block from BLOCKS, set its values, then press RUN.",
+          }
+        : comparison.hint(),
     lesson: "Feedforward",
     lessonCmd: "ros2 topic echo /cmd_vel",
     ros2: {

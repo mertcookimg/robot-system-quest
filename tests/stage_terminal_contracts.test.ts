@@ -582,13 +582,27 @@ test("TF slider edits change the actual transform echoed by the shell", () => {
 
 test("behavior-tree RUN publishes selected behavior and movement", () => {
   const stage = load("behavior_tree");
-  overlayButton(/RUN/).click();
-  advance(stage);
-  expectTopics("/cmd_vel");
-  assert.ok(
-    published.some((event) => event.topic !== "/cmd_vel"),
-    "Behavior status is observable",
-  );
+  for (const [id, value] of [
+    ["root", "fallback"],
+    ["direct", "sequence"],
+  ]) {
+    const select = document.querySelector<HTMLSelectElement>(`#bt-${id}-type`)!;
+    select.value = value;
+    select.dispatchEvent(new Event("change"));
+  }
+  document.querySelector<HTMLButtonElement>("#bt-run")!.click();
+  advance(stage, 3);
+  expectTopics("/cmd_vel", "/bt/active_node");
+  assert.deepEqual(stage.ros2!.state!.topics.map((topic) => topic.name).sort(), [
+    "/bt/active_node",
+    "/cmd_vel",
+  ]);
+  const event = JSON.parse(published.findLast((entry) => entry.topic === "/bt/active_node")!.msg);
+  assert.equal(event.root, "RUNNING");
+  assert.equal(event.active, "move");
+  assert.equal(event.move, "RUNNING");
+  assert.equal(event.condition, "SUCCESS");
+  assert.equal(event.detour, "IDLE");
   checkEmitted(stage);
 });
 

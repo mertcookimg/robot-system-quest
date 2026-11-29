@@ -17,7 +17,7 @@ import * as crash from "./crash";
 import { ui } from "./dom";
 import { setStatusForGamepad } from "./status";
 import { getLang } from "../i18n";
-import { isBlockpadCapturingGamepad, pollBlockpad } from "../lib/blockpad";
+import { isBlockpadCapturingGamepad, pollBlockpad, consumeBlockpadButtons } from "../lib/blockpad";
 import { isNavpadActive } from "../lib/navpad";
 import {
   activateOverlayPad,
@@ -31,7 +31,13 @@ import * as terminalUi from "./terminal_ui";
 import { sfx } from "./audio";
 import { getCurrentId } from "./stage_manager";
 import { isActive as isDirectPlayerInputActive } from "../lib/two_player";
-import { isPageInactive, isTerminalFocused } from "../lib/input_guard";
+import {
+  isPageInactive,
+  isTerminalFocused,
+  isLessonBriefFocused,
+  isStageSimulationPaused,
+} from "../lib/input_guard";
+import { closeLearningSupport, learningSupportControls } from "../learning/support";
 
 const STICK_DEAD = 0.35;
 const DRIVE_KEYS = [
@@ -56,6 +62,8 @@ type DirKey =
   | "clearRight" // clear overlay Restart/Next focus
   | "introLeft"
   | "introRight" // intro/home screen GAME/LESSON focus
+  | "dialogLeft"
+  | "dialogRight" // lesson/help native actions
   | "paletteUp"
   | "paletteDown"; // terminal quick palette scrolling
 const prevDir: Record<DirKey, boolean> = {
@@ -63,6 +71,8 @@ const prevDir: Record<DirKey, boolean> = {
   clearRight: false,
   introLeft: false,
   introRight: false,
+  dialogLeft: false,
+  dialogRight: false,
   paletteUp: false,
   paletteDown: false,
 };
@@ -139,10 +149,42 @@ function scrollDialog(pad: Gamepad, target: HTMLElement | null, dt: number): voi
   );
 }
 
+/** Left/right selects real dialog actions; A activates only one of those actions. */
+function pollDialogActions(pad: Gamepad, controls: HTMLElement[], aEdge: boolean): void {
+  const left = dirEdge("dialogLeft", dpadOrStick(pad, 14, 0, -1));
+  const right = dirEdge("dialogRight", dpadOrStick(pad, 15, 0, 1));
+  const index = controls.indexOf(document.activeElement as HTMLElement);
+  if (left || right) {
+    const next =
+      index < 0
+        ? left
+          ? controls.length - 1
+          : 0
+        : (index + (left ? -1 : 1) + controls.length) % controls.length;
+    controls[next]?.focus();
+  }
+  if (aEdge) {
+    const focused = document.activeElement as HTMLElement;
+    // A dialog may be opened just before its initial animation-frame focus.
+    (controls.includes(focused) ? focused : controls.at(-1))?.click();
+  }
+}
+
 export function poll(dt = 1 / 60): void {
   if (!deps) return;
   const pad = findPad();
   if (!pad) return;
+  if (!lessonModal.isOpen() && !help.isOpen()) {
+    prevDir.dialogLeft = prevDir.dialogRight = false;
+  }
+  if (
+    isStageSimulationPaused() ||
+    isLessonBriefFocused() ||
+    isTerminalFocused() ||
+    terminalUi.isPadPaletteOpen()
+  ) {
+    consumeBlockpadButtons(pad);
+  }
   if (isPageInactive()) {
     input.clearPad();
     prevButtons = pad.buttons.map((b) => b.pressed);
@@ -161,7 +203,7 @@ export function poll(dt = 1 / 60): void {
     return;
   }
 
-  // 1. Lesson modal: any of A / B / Start dismisses.
+  // 1. Lesson modal: left/right selects, A activates, B / Start dismisses.
   if (lessonModal.isOpen()) {
     scrollDialog(pad, ui.lessonModal.querySelector<HTMLElement>(".lesson-card"), dt);
     const aBtn = pad.buttons[0]?.pressed ?? false;
@@ -170,9 +212,10 @@ export function poll(dt = 1 / 60): void {
     const aEdge = aBtn && !(prevButtons[0] ?? false);
     const bEdge = bBtn && !(prevButtons[1] ?? false);
     const startEdge = startBtn && !(prevButtons[9] ?? false);
-    if (aEdge || bEdge || startEdge) {
+    if (bEdge || startEdge) {
       lessonModal.dismiss(getCurrentId());
-    }
+    } else pollDialogActions(pad, lessonModal.lessonControls(), aEdge);
+    consumeBlockpadButtons(pad);
     prevButtons = pad.buttons.map((b) => b.pressed);
     return;
   }
@@ -189,6 +232,8 @@ export function poll(dt = 1 / 60): void {
       (index) => (pad.buttons[index]?.pressed ?? false) && !(prevButtons[index] ?? false),
     );
     if (closeEdge) help.close();
+    else pollDialogActions(pad, help.helpControls(), aEdge);
+    consumeBlockpadButtons(pad);
     prevButtons = pad.buttons.map((b) => b.pressed);
     return;
   }
@@ -220,12 +265,18 @@ export function poll(dt = 1 / 60): void {
   // 2. Select button toggles the stage menu (disabled during intro).
   const selectPressed = pad.buttons[8]?.pressed ?? false;
   if (selectPressed && !(prevButtons[8] ?? false) && !intro.isShown()) {
-    if (stageMenu.isOpen()) stageMenu.closeMenu();
-    else stageMenu.openMenu();
+    if (stageMenu.isOpen()) {
+      stageMenu.closeMenu();
+      consumeBlockpadButtons(pad);
+      input.clearPad();
+      prevButtons = pad.buttons.map((button) => button.pressed);
+      return;
+    } else stageMenu.openMenu();
   }
 
   if (stageMenu.isOpen()) {
     stageMenu.pollPad(pad);
+    consumeBlockpadButtons(pad);
     // Snapshot button state before returning (like every other early-return
     // path) so the Select edge-check above stays correct on the next frame —
     // otherwise prevButtons freezes and Select flickers the menu open/closed.
@@ -279,10 +330,35 @@ export function poll(dt = 1 / 60): void {
   }
 
   if (help.isOpen() || isTerminalFocused()) {
+    consumeBlockpadButtons(pad);
     input.clearPad();
     if (!help.isOpen() && (pad.buttons[1]?.pressed ?? false) && !(prevButtons[1] ?? false)) {
       terminalUi.resumeStageControls();
     }
+    prevButtons = pad.buttons.map((b) => b.pressed);
+    return;
+  }
+
+  // Inline help owns native controls while autonomous motion keeps running.
+  if (isLessonBriefFocused()) {
+    input.clearPad();
+    const controls = learningSupportControls();
+    const index = controls.indexOf(document.activeElement as HTMLElement);
+    const up = (pad.buttons[12]?.pressed ?? false) && !(prevButtons[12] ?? false);
+    const down = (pad.buttons[13]?.pressed ?? false) && !(prevButtons[13] ?? false);
+    if (up || down) {
+      const target = controls[Math.max(0, Math.min(controls.length - 1, index + (up ? -1 : 1)))];
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: "nearest" });
+    }
+    const stick = pad.axes[1] ?? 0;
+    if (Math.abs(stick) > STICK_DEAD) window.scrollBy(0, stick * 420 * dt);
+    const bEdge = (pad.buttons[1]?.pressed ?? false) && !(prevButtons[1] ?? false);
+    if (bEdge) {
+      closeLearningSupport();
+      terminalUi.resumeStageControls();
+    } else if (aEdge) (document.activeElement as HTMLElement)?.click();
+    consumeBlockpadButtons(pad);
     prevButtons = pad.buttons.map((b) => b.pressed);
     return;
   }

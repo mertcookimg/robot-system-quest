@@ -921,7 +921,7 @@ export function makeReinforcementLearning(): Stage {
           ? tx("軌跡は実際の学習記録です", "Path from an actual training trial")
           : current && !dirty()
             ? tx("学習完了。「動きを見る」を押そう", "Learning complete. Choose Watch the robots.")
-            : tx("下のパネルから学習を始めます", "Start learning in the panel below"),
+            : tx("操作パネルから学習を始めます", "Start learning in the control panel"),
         400,
         458,
         20,
@@ -1010,8 +1010,8 @@ export default defineStage({
       en: "Reinforcement Learning Mini Lab",
     },
     learn: {
-      ja: "ゴールに着いたらごほうび。ロボットは自分で練習して、点数がもらえる動きを覚えます。",
-      en: "Give a reward at the goal. The robot practices on its own and learns moves that earn points.",
+      ja: "強化学習（Reinforcement Learning）では、行動の結果として得る報酬を手掛かりに行動の選び方を学びます。ここではQ学習を使い、位置ごとの上下左右の行動価値を表に記録・更新します。学習前後を同じ3地点から比べましょう。",
+      en: "Reinforcement Learning uses rewards from action outcomes to learn how to choose actions. Here Q-learning updates a table of action values for four directions at each position. Compare behavior before and after training from the same three starts.",
     },
     goal: {
       ja: "学習前と学習後の動きを3地点で比較します。ごほうびの変更は発展実験です。",

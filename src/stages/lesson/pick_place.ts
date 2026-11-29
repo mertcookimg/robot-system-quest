@@ -508,8 +508,8 @@ export default defineStage({
       en: "Pick & Place — sort parcels on the move",
     },
     learn: {
-      ja: "実際のアーム作業は、接近・把持・持ち上げ・搬送・解放という動作の連続です。対象が動いている場合は、正しい位置だけでなくタイミングも必要です。",
-      en: "Real manipulation chains approach, grasp, lift, transport and release. A moving object makes timing as important as position.",
+      ja: "この2D課題では、接近・把持・搬送・解放を組み合わせます。荷物が動くため、手先の位置に加えてタイミングも必要です。実機で必要となる高さ方向の持ち上げや、衝突を避ける経路計画は、このモデルには含めていません。",
+      en: "This 2D task combines approach, grasp, carry and release. Moving parcels make timing as important as tip position. Lifting in height and collision-aware motion planning, needed for physical manipulation, are outside this model.",
     },
     goal: {
       ja: "コンベア上の6個の荷物をつかみ、同じ文字と色が付いたA・B・Cいずれかのドックへ運びましょう。取り逃したり誤配したりすると、2秒のペナルティーが加算されます。",

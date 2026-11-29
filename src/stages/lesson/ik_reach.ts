@@ -394,8 +394,8 @@ export default defineStage({
       en: "IK Reach — command the tip directly",
     },
     learn: {
-      ja: "逆運動学（IK）は、手先の目標位置から関節角を逆算します。Joint Teleopと同じ課題で、関節を直接動かす操作と手先を指定する操作を比べましょう。IKには肘の向きによって2つの解（elbow-up / down）があり、作業領域と関節制限によって届かない位置もあります。腕が伸び切る特異点付近では、関節角が大きく変化しやすくなります。",
-      en: "Inverse kinematics (IK) turns a tip goal into joint angles. Compare commanding the tip with moving individual joints on the same course as Joint Teleop. IK has two elbow configurations; workspace and joint limits restrict reachable positions. Near full extension, a singularity, small tip moves can require large joint-angle changes.",
+      ja: "逆運動学（IK：Inverse Kinematics）は、手先の目標から関節角を求めます。この平面2関節アームでは通常、肘の向きによる2つの解がありますが、作業領域や関節制限で届かない位置もあります。腕が伸び切る特異点付近では、小さな手先移動に大きな関節角の変化が必要になることがあります。Joint Teleopと操作を比べましょう。",
+      en: "IK (Inverse Kinematics) finds joint angles for a tip goal. This planar two-joint arm generally has two elbow configurations, subject to workspace and joint limits. Near full extension, a singularity, small tip movements can require large joint-angle changes. Compare tip control with Joint Teleop.",
     },
     goal: {
       ja: "カーソル（マウス / 矢印キー）で手先の目標位置を動かし、①から⑥まで順番に触れましょう。届かない位置では作業領域の境界が赤く光ります。Eで肘の向きを切り替えられます。",

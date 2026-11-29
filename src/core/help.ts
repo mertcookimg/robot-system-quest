@@ -6,8 +6,9 @@
 import { sfx } from "./audio";
 import { ui } from "./dom";
 import { releaseStageInputs } from "./input_reset";
-import { onLangChange, t } from "../i18n";
+import { onLangChange, t, tx } from "../i18n";
 import { setDialogVisible } from "./modal_visibility";
+import { currentLearningHint, focusLearningSupport } from "../learning/support";
 
 let previousFocus: HTMLElement | null = null;
 
@@ -20,7 +21,22 @@ export function open(): void {
   releaseStageInputs();
   ui.helpModal.classList.add("show");
   setDialogVisible(ui.helpModal, true);
-  ui.helpClose.focus({ preventScroll: true });
+  const learning = document.getElementById("help-learning");
+  if (learning) learning.hidden = ui.lessonBrief.hidden;
+  const hint = document.getElementById("help-learning-hint");
+  if (hint) hint.textContent = currentLearningHint();
+  (learning && !learning.hidden
+    ? document.getElementById("help-learning-open")!
+    : ui.helpClose
+  ).focus({ preventScroll: true });
+  const card = ui.helpModal.querySelector<HTMLElement>(".help-card");
+  if (card) card.scrollTop = 0;
+}
+
+export function helpControls(): HTMLElement[] {
+  return Array.from(ui.helpModal.querySelectorAll<HTMLElement>("button")).filter(
+    (el) => !el.closest("[hidden]"),
+  );
 }
 
 export function close(): void {
@@ -43,6 +59,21 @@ export function setupHelp(): void {
   ui.helpModal.setAttribute("role", "dialog");
   ui.helpModal.setAttribute("aria-modal", "true");
   const title = ui.helpModal.querySelector("h2");
+  const learning = document.createElement("section");
+  learning.id = "help-learning";
+  learning.className = "lesson-help-entry";
+  learning.hidden = true;
+  const hint = document.createElement("p");
+  hint.id = "help-learning-hint";
+  const button = document.createElement("button");
+  button.id = "help-learning-open";
+  button.type = "button";
+  button.addEventListener("click", () => {
+    close();
+    focusLearningSupport();
+  });
+  learning.append(hint, button);
+  title?.after(learning);
   if (title) {
     title.id = "help-title";
     ui.helpModal.setAttribute("aria-labelledby", title.id);
@@ -50,6 +81,11 @@ export function setupHelp(): void {
   const renderLanguage = (): void => {
     if (title) title.textContent = t("ui.help.title");
     ui.helpClose.textContent = t("ui.help.close");
+    button.textContent = tx(
+      "このLessonの説明・用語・確認へ",
+      "Open lesson help, terms and self-check",
+    );
+    if (isOpen()) hint.textContent = currentLearningHint();
   };
   renderLanguage();
   onLangChange(renderLanguage);
@@ -59,7 +95,9 @@ export function setupHelp(): void {
     if (event.key === "Tab") {
       event.preventDefault();
       event.stopPropagation();
-      ui.helpClose.focus();
+      const controls = helpControls();
+      const index = controls.indexOf(document.activeElement as HTMLElement);
+      controls[(index + (event.shiftKey ? -1 : 1) + controls.length) % controls.length]?.focus();
     }
   });
   ui.helpToggle.addEventListener("click", () => {

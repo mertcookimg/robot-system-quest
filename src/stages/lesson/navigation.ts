@@ -708,12 +708,12 @@ export function makeNav2Goal(): Stage {
   return {
     id: "navigation",
     name: "Navigation",
-    lesson: "Nav2",
+    lesson: "Path planning and following",
     lessonCmd: "ros2 topic echo /plan",
     ros2: {
       title: tx(
-        "Nav2 — クリックでGoalを送り、A*で経路を計画する",
-        "Nav2 — click to send a goal, A* plans the path",
+        "Navigation — Goalを送り、A*の経路を追従する",
+        "Navigation — send a goal and follow an A* path",
       ),
       summary:
         "RViz2の2D Nav Goalと同様に、地図上でGoalを指定します。" +
@@ -827,12 +827,12 @@ export default defineStage({
 `,
   lessonModal: {
     title: {
-      ja: "Nav2 — /goal_poseから自律走行する",
-      en: "Nav2 — autonomous navigation via /goal_pose",
+      ja: "Navigation — 経路を計画して追従する",
+      en: "Navigation — plan and follow a path",
     },
     learn: {
-      ja: "Goalの位置と向きを指定すると/goal_poseが送信され、A*で/planを計算します。その後、経路上の先読み点への向きの誤差から/cmd_velを求める簡易Controllerが、ロボットを経路に沿って走らせます。",
-      en: "Set a goal position and heading to publish /goal_pose. A* computes /plan, then a simplified controller uses the heading error toward a lookahead point to produce /cmd_vel and follow the path.",
+      ja: "Goalの位置からA*で/planを計算し、経路上の先読み点へ向くように/cmd_velを更新します。到着後は目標の向きまでその場で回転します。Nav2自体は実行せず、経路計画と経路追従の役割を簡略モデルで学びます。",
+      en: "A* computes /plan from the goal position. A simplified controller updates /cmd_vel toward a lookahead point, then rotates to the goal heading after arrival. This model teaches planning and path-following roles; it does not run Nav2.",
     },
     goal: {
       ja: "位置と向きを指定し、移動または回転が必要なゴールを5回達成しましょう。すでに満たしているゴールは数えません。",

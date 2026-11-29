@@ -28,6 +28,14 @@ export function isTerminalFocused(): boolean {
   return !!document.activeElement?.closest("#ros-terminal");
 }
 
+export function isLessonBriefFocused(): boolean {
+  return !!document.activeElement?.closest("#lesson-brief:not([hidden])");
+}
+
+export function isLearningSupportFocused(): boolean {
+  return isLessonBriefFocused() || !!document.activeElement?.closest("#motion-comparison");
+}
+
 /** True only for surfaces that pause the simulation, not terminal inspection. */
 export function isStageSimulationPaused(): boolean {
   return (
@@ -45,6 +53,7 @@ export function isStageInteractionBlocked(): boolean {
     stageInputSuppressed ||
     isStageSimulationPaused() ||
     isTerminalFocused() ||
+    isLearningSupportFocused() ||
     !!document.getElementById("terminal-pad-palette")
   );
 }
@@ -74,7 +83,8 @@ export function setupInputGuard(release: () => void): () => void {
     if (document.hidden) release();
   };
   const focusIn = (event: FocusEvent) => {
-    if (isTypingTarget(event.target) || isTerminalFocused()) release();
+    if (isTypingTarget(event.target) || isTerminalFocused() || isLearningSupportFocused())
+      release();
   };
   window.addEventListener("blur", blur);
   window.addEventListener("focus", focus);

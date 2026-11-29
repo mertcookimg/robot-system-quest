@@ -1,6 +1,68 @@
 /* Copyright 2026 Masato Kobayashi */
 /* SPDX-License-Identifier: Apache-2.0 */
 
+#motion-comparison {
+  min-width: 0;
+  margin-top: 12px;
+  padding: 12px 10px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--fg);
+  font: 400 16px/1.65 var(--sans);
+  overflow-wrap: anywhere;
+}
+#motion-comparison p {
+  margin: 0 0 8px;
+}
+#motion-comparison [hidden] {
+  display: none;
+}
+#be-compare {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+#be-compare:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+#motion-comparison-detail {
+  margin-top: 12px;
+}
+#motion-comparison table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+#motion-comparison caption {
+  text-align: left;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+#motion-comparison th,
+#motion-comparison td {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--line-soft);
+  text-align: left;
+  vertical-align: top;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+#motion-comparison .motion-comparison-changed {
+  color: var(--accent);
+  font-weight: 800;
+}
+#motion-comparison-detail > p,
+#motion-comparison .motion-comparison-note {
+  margin-top: 10px;
+  font-size: 14px;
+  color: var(--fg-dim);
+}
+
 /* === Block Editor (Stage 6: Feedforward Mission) === */
 .block-editor {
   width: min(800px, 100%);

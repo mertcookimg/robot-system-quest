@@ -16,7 +16,8 @@ import { getStageModes, getStages } from "./stage_def";
 import { stageDisplayLesson, stageDisplayName } from "./stage_labels";
 import * as stageMenu from "./stage_menu";
 import { setupCardDemos } from "../guide/card_demos";
-import { onLangChange, tx } from "../i18n";
+import { getLang, onLangChange, tx } from "../i18n";
+import { getLessonLearning, lessonGroupLabel } from "../learning/lessons";
 import type { Stage } from "../types";
 
 export type Mode = "game" | "lesson";
@@ -63,9 +64,8 @@ export function hasClearedStageIn(m: Mode): boolean {
 }
 
 /**
- * The stage Home resumes in a mode: the current stage while it is still
- * uncleared, otherwise the first uncleared stage in order. With every stage
- * cleared it keeps the current stage, or starts from the first one.
+ * Resume the current stage if it is uncleared, otherwise the first uncleared
+ * stage in the mode. When all are cleared, keep the current stage if possible.
  */
 export function resumeStageId(m: Mode, currentId: string): string {
   const ids = modeIds(m);
@@ -133,6 +133,15 @@ const STAGE_PREVIEW_ICONS: Readonly<Record<string, string>> = {
   action_builder: "▷",
   behavior_tree: "⑂",
 };
+const LESSON_CATEGORY_LABELS: Readonly<Record<string, readonly [string, string]>> = {
+  communication: ["通信・設定", "Communication"],
+  motion: ["移動・制御", "Motion"],
+  spatial: ["位置・地図", "Pose & Maps"],
+  behavior: ["経路・行動", "Path & Action"],
+  vision: ["画像", "Vision"],
+  action: ["アーム", "Arm"],
+  learning: ["学習・予測", "Learning"],
+};
 /** Switch the visible tab + stage selector without loading a stage. */
 export function setModeView(m: Mode): void {
   currentMode = m;
@@ -153,6 +162,9 @@ export function setMode(m: Mode): void {
 
 export function renderSelector(): void {
   if (!deps) return;
+  const focused = document.activeElement as HTMLElement | null;
+  const restoreId = focused?.closest("#stage-selector") ? focused.dataset.stageId : undefined;
+  const restoreClose = focused?.matches(".stage-menu-close");
   const progress = loadProgress();
   disposeStageDemos();
   ui.stageSelector.innerHTML = "";
@@ -164,11 +176,11 @@ export function renderSelector(): void {
   heading.innerHTML = `
     <span class="stage-menu-kicker">${currentMode === "game" ? "GAME MISSIONS" : "ROS 2 LESSONS"}</span>
     <strong>
-      <span class="i18n-ja">${currentMode === "game" ? "ゲームを選択" : "レッスンを選択"}</span>
-      <span class="i18n-en">Select ${currentMode === "game" ? "a game" : "a lesson"}</span>
+      <span class="i18n-ja">${currentMode === "game" ? "ゲームを選択" : "学びたいことから選ぶ"}</span>
+      <span class="i18n-en">${currentMode === "game" ? "Select a game" : "Choose what to learn"}</span>
     </strong>
-    <span class="stage-menu-count">${ids.length} STAGES</span>
-    <button class="stage-menu-close" type="button" aria-label="Close stage menu">×</button>
+    <span class="stage-menu-count">${tx(`${ids.length}教材`, `${ids.length} STAGES`)}</span>
+    <button class="stage-menu-close" type="button" aria-label="${tx("教材一覧を閉じる", "Close stage menu")}">×</button>
   `;
   heading.querySelector<HTMLButtonElement>(".stage-menu-close")?.addEventListener("click", () => {
     sfx.click();
@@ -176,13 +188,25 @@ export function renderSelector(): void {
   });
   ui.stageSelector.appendChild(heading);
 
+  if (currentMode === "lesson") {
+    const note = document.createElement("p");
+    note.className = "stage-route-note";
+    note.textContent = tx(
+      "初めてならL1から番号順に。目的が決まっている場合は、どの教材からでも始められます。",
+      "New here? Follow the numbered order from L1. You can also start with any topic that interests you.",
+    );
+    ui.stageSelector.append(note);
+  }
   ids.forEach((id, localIdx) => {
     const s = deps!.stages.find((st) => st.id === id);
     if (!s) return;
     const stars = progress[s.id]?.stars ?? 0;
     const displayName = stageDisplayName(s);
     const displayLesson = stageDisplayLesson(s);
+    const learning = currentMode === "lesson" ? getLessonLearning(id, getLang()) : undefined;
     const pill = document.createElement("button");
+    pill.type = "button";
+    pill.dataset.stageId = id;
     pill.className = "stage-pill" + (s.id === deps!.getCurrentStageId() ? " active" : "");
     pill.innerHTML = `
       <span class="stage-card-preview" aria-hidden="true">
@@ -191,16 +215,31 @@ export function renderSelector(): void {
       </span>
       <span class="stage-pill-meta">
         <span class="num">${prefix}${localIdx + 1}</span>
-        <span class="ministar">${["★", "★", "★"]
+        <span class="ministar" role="img" aria-label="${tx(`獲得した星：${stars}/3`, `Stars earned: ${stars}/3`)}">${[
+          "★",
+          "★",
+          "★",
+        ]
           .map((c, i) => `<span class="${i < stars ? "on" : ""}">${c}</span>`)
           .join("")}</span>
       </span>
       <span class="info">
-        <span class="name">${displayName}</span>
-        <span class="lesson">${displayLesson}</span>
+        ${learning ? '<span class="stage-card-category"></span>' : ""}
+        <span class="name"></span>
+        <span class="lesson"></span>
         ${LOCAL_2P_GAMES.has(s.id) ? `<span class="multiplayer-badge">${tx("2P 対戦", "LOCAL 2P")}</span>` : ""}
       </span>
     `;
+    if (learning) {
+      const category = pill.querySelector<HTMLElement>(".stage-card-category")!;
+      category.textContent =
+        LESSON_CATEGORY_LABELS[learning.group]?.[getLang() === "ja" ? 0 : 1] ??
+        lessonGroupLabel(learning.group, getLang());
+    }
+    pill.querySelector<HTMLElement>(".name")!.textContent = learning?.purpose ?? displayName;
+    pill.querySelector<HTMLElement>(".lesson")!.textContent = learning
+      ? displayName
+      : displayLesson;
     if (LOCAL_2P_GAMES.has(s.id)) {
       const controls = tx(
         "キーボードまたはゲームパッドで2人対戦",
@@ -210,13 +249,22 @@ export function renderSelector(): void {
       pill.setAttribute("aria-label", `${displayName} — ${controls}`);
     }
     pill.addEventListener("click", () => {
-      stageMenu.closeMenu();
-      deps!.loadStage(s.id);
+      stageMenu.selectStage(s.id);
     });
     pill.addEventListener("mouseenter", () => sfx.hover());
     ui.stageSelector.appendChild(pill);
   });
   disposeStageDemos = setupCardDemos(ui.stageSelector);
+  if (stageMenu.isOpen()) {
+    const restore = restoreId
+      ? [...ui.stageSelector.querySelectorAll<HTMLButtonElement>(".stage-pill")].find(
+          (button) => button.dataset.stageId === restoreId,
+        )
+      : restoreClose
+        ? ui.stageSelector.querySelector<HTMLButtonElement>(".stage-menu-close")
+        : null;
+    restore?.focus({ preventScroll: true });
+  }
 }
 
 export function setupModes(d: Deps): void {

@@ -963,41 +963,69 @@ function actionFlow(ctx: CanvasRenderingContext2D, w: number, h: number, t: numb
   label(ctx, stages.text, w / 2, y - 12, stages.color);
 }
 
-function behavior(ctx: CanvasRenderingContext2D, w: number, _h: number, t: number): void {
+function behavior(ctx: CanvasRenderingContext2D, w: number, h: number, t: number): void {
+  // Preview the initial, editable configuration in both scenes. In an open
+  // passage the condition succeeds, so the inner Fallback skips straight
+  // motion and the outer Sequence then detours. When blocked, that same
+  // configuration attempts straight motion and fails before reaching Detour.
+  const blocked = Math.floor(t / 5) % 2 === 1;
+  const phase = t % 5;
+  const checking = phase < 0.9;
+  const done = phase >= 3.2;
   const nodes = [
-    { x: w / 2, y: 18, text: "ROOT" },
-    { x: w * 0.3, y: 50, text: "CHECK" },
-    { x: w * 0.7, y: 50, text: "ACT" },
-    { x: w * 0.18, y: 83, text: "SCAN" },
-    { x: w * 0.42, y: 83, text: "PLAN" },
-    { x: w * 0.62, y: 83, text: "MOVE" },
-    { x: w * 0.82, y: 83, text: "RECOVER" },
+    { x: w / 2, y: 17, text: "Sequence" },
+    { x: w * 0.3, y: 48, text: "Fallback" },
+    { x: w * 0.75, y: 48, text: "Detour" },
+    { x: w * 0.15, y: 81, text: "Open?" },
+    { x: w * 0.46, y: 81, text: "Straight" },
   ];
-  ctx.strokeStyle = detailInk(theme.accent2, 0.28);
+  const active = done ? -1 : checking ? 3 : blocked ? 4 : 2;
+  const succeeded = blocked ? [] : done ? [0, 1, 2, 3] : [1, 3];
+  const failed = blocked ? (done ? [0, 1, 3, 4] : [3]) : [];
+  const running = done ? [] : blocked || checking ? [0, 1] : [0];
   [
     [0, 1],
     [0, 2],
     [1, 3],
     [1, 4],
-    [2, 5],
-    [2, 6],
   ].forEach(([a, b]) => {
+    const onPath = b === active || (b === 1 && (checking || (blocked && !done)));
+    ctx.strokeStyle = onPath ? C.WARN : detailInk(theme.accent2, 0.28);
+    ctx.lineWidth = onPath ? 2 : 1;
     ctx.beginPath();
-    ctx.moveTo(nodes[a].x, nodes[a].y);
-    ctx.lineTo(nodes[b].x, nodes[b].y);
+    ctx.moveTo(nodes[a].x, nodes[a].y + 9);
+    ctx.lineTo(nodes[b].x, nodes[b].y - 9);
     ctx.stroke();
   });
-  const active = Math.floor(t * 1.4) % nodes.length;
   nodes.forEach((n, i) => {
-    const color = i === active ? C.OK : C.ACCENT_2;
-    ctx.fillStyle = i === active ? withA(theme.ok, 0.18) : theme.panel;
+    const color = failed.includes(i)
+      ? C.DANGER
+      : succeeded.includes(i)
+        ? C.OK
+        : i === active || running.includes(i)
+          ? C.WARN
+          : C.ACCENT_2;
+    ctx.fillStyle = i === active ? withA(theme.warn, 0.18) : theme.panel;
     ctx.strokeStyle = color;
+    ctx.lineWidth = i === active ? 2 : 1;
     ctx.beginPath();
-    ctx.roundRect(n.x - 25, n.y - 9, 50, 18, 4);
+    ctx.roundRect(n.x - 29, n.y - 9, 58, 18, 4);
     ctx.fill();
     ctx.stroke();
     label(ctx, n.text, n.x, n.y + 2, color);
   });
+  const caption = checking
+    ? blocked
+      ? "CONDITION: FAILURE"
+      : "CONDITION: SUCCESS"
+    : blocked
+      ? done
+        ? "BLOCKED: FAILURE"
+        : "STRAIGHT: RUNNING"
+      : done
+        ? "OPEN: DETOUR TAKEN"
+        : "DETOUR: RUNNING";
+  label(ctx, caption, w / 2, h - 7, blocked && done ? C.DANGER : C.WARN);
 }
 
 function draw(canvas: DemoCanvas, t: number): void {

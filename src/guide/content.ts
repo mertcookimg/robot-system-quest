@@ -52,7 +52,7 @@ const CARD_PREVIEW: Record<string, CardPreview> = {
   ik_reach: { icon: "✣", action: "手先目標から必要な関節角を求める" },
   pick_place: { icon: "♢", action: "物体をつかんで指定場所へ運ぶ" },
   action_builder: { icon: "▷", action: "Actionを接続してGoalから完了まで確認する" },
-  behavior_tree: { icon: "⑂", action: "条件と行動を木構造で組み立てる" },
+  behavior_tree: { icon: "⑂", action: "条件に応じて、直進と迂回を選ぶ" },
 };
 
 interface EnglishGuideSeed {
@@ -272,7 +272,7 @@ const ENGLISH_GUIDE: Record<string, EnglishGuideSeed> = {
     exercise:
       "Change velocity without changing distance and confirm that the triangle still closes.",
     insight:
-      "This is simple position feedback: it uses measured results to decide when each motion is complete.",
+      "Feedback decides when each motion ends. Here the simulator's pose acts as error-free odometry; encoder error and wheel slip are not modeled. The controller does not continuously adjust speed in proportion to position error.",
   },
   feedback_mission: {
     action: "Reach the goal using odometry-based stopping",
@@ -280,7 +280,7 @@ const ENGLISH_GUIDE: Record<string, EnglishGuideSeed> = {
     observe: "Watch odometry, rather than elapsed time, advance each block",
     exercise: "Change velocity while keeping distance and angle targets, then compare the route.",
     insight:
-      "This lesson adds no disturbance. It demonstrates simple position feedback by using motion estimated from odometry to decide when each command ends.",
+      "The simulator's pose acts as error-free odometry, with no added disturbance. Feedback determines when each command ends; it does not continuously correct the route or adjust speed from position error.",
   },
   lidar_avoidance: {
     action: "Use front, right, and left LiDAR ranges to choose forward, turn, or stop",
@@ -314,21 +314,27 @@ const ENGLISH_GUIDE: Record<string, EnglishGuideSeed> = {
     observe: "Watch unknown, free, and occupied cells update as the robot moves",
     exercise:
       "Compare driving through the center with following the walls and measure map coverage.",
-    insight: "A useful map requires evidence of free space as well as obstacles.",
+    insight:
+      "This lesson assumes the robot's pose is known and records unknown, free, and occupied cells. Full SLAM (Simultaneous Localization and Mapping) also estimates pose while building the map; that joint estimation is not performed here.",
   },
   localization_mission: {
     action: "Converge the particle cloud onto the robot's pose",
-    goal: "Build an intuitive model of probabilistic localization",
+    goal: "Understand pose hypotheses in Monte Carlo Localization (MCL)",
     observe: "Watch particles spread or converge as measurements become more informative",
     exercise:
-      "Compare convergence in a featureless corridor with convergence in a room containing several corners.",
+      "Compare the two particle clusters in the similar rooms, then drive where the distinctive wall marked ★ is visible. Watch how the predicted and observed ranges distinguish the hypotheses. Press G to redistribute particles; this does not move the robot.",
     insight:
-      "Robot pose is a probability distribution, not a perfect point. Visualizing uncertainty enables safer decisions.",
+      "Particles approximate uncertainty about the robot's pose. This lesson keeps 600 particles fixed; Nav2's AMCL (Adaptive Monte Carlo Localization) can adapt the particle count. The ★ labels a wall for you; the filter uses distance measurements, not recognition of the symbol.",
   },
   navigation: {
     action: "Set a Goal and let the robot plan and drive",
     goal: "Distinguish a Goal Pose, global Path, and local control",
     observe: "Watch A* create a path, then the controller follow it and align the final heading",
+    goals: [
+      "Distinguish the Goal Pose from the planned Path",
+      "Distinguish path planning from path following",
+      "Explain where goal position and heading affect motion",
+    ],
     exercise:
       "Reset before each run and send the same goal position with a different heading. Observe the same planned path followed by a different final rotation.",
     steps: [
@@ -337,7 +343,7 @@ const ENGLISH_GUIDE: Record<string, EnglishGuideSeed> = {
       "Reach five goals requiring movement or rotation; an already-satisfied goal does not count again",
     ],
     insight:
-      "This lesson plans with A* and follows a lookahead point using heading-error control. The goal heading controls the final in-place rotation. Full navigation systems can also replan as obstacles or pose estimates change.",
+      "This simplified model plans with A* and follows a lookahead point using heading-error control; it does not run Nav2. The goal heading controls the final in-place rotation. Full navigation systems can also replan as obstacles or pose estimates change.",
   },
   image_processing: {
     action: "Reduce camera noise, then find useful edges",
@@ -346,7 +352,7 @@ const ENGLISH_GUIDE: Record<string, EnglishGuideSeed> = {
     exercise:
       "Raise Edge Match to at least 55% (F1 ≥ 0.55). Treat the percentage as similarity first; F1 is the metric used underneath.",
     insight:
-      "Cleaning the image first makes the features needed by later perception stages easier to detect.",
+      "The canny block is a simplified edge detector without Non-Maximum Suppression (NMS), the thinning step in standard Canny. Edge Match uses the F1 score, the harmonic mean of precision and recall, with a one-pixel matching tolerance.",
   },
   edge_detection: {
     action: "Tune blur and Canny while driving, capture all five targets and reach GOAL",
@@ -365,7 +371,7 @@ const ENGLISH_GUIDE: Record<string, EnglishGuideSeed> = {
     exercise:
       "Hold the viewpoint steady and adjust sigma, then low / high. Find settings that preserve the target's contour without filling its interior with noise. Then change distance and angle and compare capture results.",
     insight:
-      "This lesson edits processing blocks rather than wiring ROS nodes. On a real robot, camera and preprocessing nodes can exchange images through Topics. Useful preprocessing preserves features needed by later perception stages.",
+      "The simplified Canny block processes grayscale brightness changes, not colour classes. Capture checks edges around each target's known projected contour; this is not general object recognition. As in Image Processing, the Non-Maximum Suppression (NMS) thinning step is omitted.",
   },
   object_detection: {
     action: "Tune a simulated detector, capture every target and reach GOAL",
@@ -445,23 +451,23 @@ const ENGLISH_GUIDE: Record<string, EnglishGuideSeed> = {
       "Actions support progress feedback and cancellation in ROS 2. This lesson demonstrates goal acceptance, feedback and successful completion; cancellation is not an available control here.",
   },
   behavior_tree: {
-    action: "Build robot decisions from conditions and actions",
-    goal: "Explain how condition order determines the selected action",
-    observe: "Watch which rule becomes active and which velocity command it selects",
+    action: "Choose straight motion or a detour from a condition",
+    goal: "Connect a child's return status with its parent's next decision",
+    observe: "Step through the tree and compare condition checks with actual movement",
     exercise:
-      "Swap an obstacle-avoidance rule and a goal-direction rule between the upper and lower rows. Compare which action wins when both conditions are true.",
+      "Using the same tree, move straight when the passage is open and take the detour when it is blocked, without trying the blocked straight route. Change either parent's Fallback/Sequence selection or the branch order, then check both scenes. Does the tree's SUCCESS always mean the robot reached the goal?",
     goals: [
-      "Pair sensor conditions with movement actions",
-      "Explain why the first matching rule takes priority",
-      "Compare the selected rule with the robot's motion",
+      "Follow the next branch using RUNNING, SUCCESS and FAILURE",
+      "Distinguish a condition being true from movement completing",
+      "Use one tree to select the appropriate action in both scenes",
     ],
     steps: [
-      "Choose a condition and action for each rule",
-      "Place higher-priority rules in the upper rows and choose a default action",
-      "Run the robot and watch the highlighted rule and /cmd_vel",
+      "Step through the initial tree and read each returned status and explanation",
+      "Choose Fallback or Sequence for the top parent and the straight-route parent; adjust which branch comes first",
+      "Test the same tree with the passage open and blocked, checking both arrival and the selected route",
     ],
     insight:
-      "This lesson simplifies a Behavior Tree to ordered condition-action rules: the first match selects a velocity, otherwise the default action runs. General Behavior Trees also propagate Success, Failure and Running, and can express retries and recovery; those mechanisms are not controls in this lesson.",
+      "Behavior Tree (BT) parents interpret their children's return statuses. Sequence advances after SUCCESS; Fallback tries the next child after FAILURE. Both wait on RUNNING. A condition's FAILURE normally means false, not a robot fault. A Fallback can correctly return SUCCESS after a condition succeeds without performing movement; that may leave this task unfinished. The straight and detour motions are provided examples, not Nav2 or a path planner.",
   },
 };
 
@@ -775,7 +781,7 @@ const COPY: Record<string, GuideCopy> = {
     ],
     exercise: "velocityだけを変え、distanceは1.4mのままで三角形が閉じるか確認しましょう。",
     insight:
-      "これは測定結果を使って、各動作を終了するタイミングを決める単純な位置フィードバックです。",
+      "フィードバックを各動作の終了判定に使います。ここではシミュレーションの姿勢を誤差のないOdometryとして扱い、車輪の滑りや計測誤差は再現しません。位置誤差に比例して速度を連続調整する制御は行いません。",
   },
   feedback_mission: {
     overview:
@@ -793,7 +799,7 @@ const COPY: Record<string, GuideCopy> = {
     exercise:
       "distanceとangleを変えずにvelocityやyawrateだけを変え、同じ位置で各ブロックが終了するか確認しましょう。",
     insight:
-      "このレッスンには外乱を加えていません。測定結果を使って、それぞれの動作を終了するタイミングを決めます。",
+      "シミュレーションの姿勢を誤差のないOdometryとして扱い、外乱も加えていません。フィードバックを各動作の終了判定に使い、経路のずれや速度を位置誤差に応じて連続修正する処理は行いません。",
   },
   lidar_avoidance: {
     overview:
@@ -831,23 +837,24 @@ const COPY: Record<string, GuideCopy> = {
   },
   mapping_mission: {
     overview:
-      "ロボットを遠隔操作しながらLiDAR観測を統合し、OccupancyGridを完成させます。SLAMのうち、自己位置を使って周囲の障害物を地図へ記録する部分を体験します。",
+      "既知のロボットの位置と向きを使い、LiDAR（Light Detection and Ranging）の距離観測を地図へ記録します。走行しながら、OccupancyGridの未知セルを空き・障害物へ更新する地図作成を体験します。",
     goals: [
       "LaserScanを地図座標へ変換する",
       "未知・空き・障害物セルを区別する",
       "観測範囲を意識して探索する",
     ],
     steps: [
-      "ロボットのPoseとLaserScanを同期する",
-      "各レーザー終端を地図セルへ投影する",
+      "走行し、LiDARが届く範囲を確認する",
+      "光線が通る空きセルと、壁に当たる終端セルを見比べる",
       "未観測領域を減らすように走行する",
     ],
     exercise: "部屋の中央だけを走る場合と壁沿いを走る場合で、地図の完成度を比較しましょう。",
-    insight: "よい地図には、障害物だけでなく空いている空間を観測することも必要です。",
+    insight:
+      "このLessonは自己位置を既知として地図を更新します。SLAM（Simultaneous Localization and Mapping：自己位置推定と地図作成の同時推定）で扱う、地図と姿勢を互いに関連付けて推定する処理は含みません。",
   },
   localization_mission: {
     overview:
-      "既存の地図とLiDAR観測を照合し、ロボットが自分の位置を推定します。AMCLは多数の位置候補を粒子として持ち、観測と合う候補を残して不確かさを縮めます。",
+      "既知の地図とLiDAR観測を照合し、位置と向きを推定します。MCL（Monte Carlo Localization：モンテカルロ自己位置推定）は姿勢の候補を粒子で表し、移動による予測と距離観測による重みの更新、再サンプリングを繰り返します。",
     goals: [
       "確率的な自己位置推定を直感的に理解する",
       "Particle Cloudの広がりを読み取る",
@@ -858,17 +865,18 @@ const COPY: Record<string, GuideCopy> = {
       "各候補から予測されるLiDARと実測を比較する",
       "確からしい粒子を増やして位置を収束させる",
     ],
-    exercise: "特徴の少ない長い廊下と、角が多い部屋で収束速度が違う理由を考えましょう。",
+    exercise:
+      "よく似た部屋に残る2つの候補を観察し、★で示した特徴的な壁が見える位置へ移動しましょう。予測した距離と観測した距離が候補をどう区別するかを比べます。Gは粒子を配置し直す操作で、機体は移動しません。",
     insight:
-      "ロボットの位置は一点ではなく、確率分布として表します。不確かさを可視化すると、より安全な判断につなげられます。",
+      "粒子が表すのは、姿勢についての不確かさです。このLessonは600粒子で固定し、Nav2のAMCL（Adaptive Monte Carlo Localization）のような粒子数の適応的調整は行いません。★は学習者向けの目印で、フィルタが使うのは壁までの距離です。",
   },
   navigation: {
     overview:
-      "地図上で指定したGoal Poseまで、自動で経路を計画して走行します。A*による経路計画と、先読み点への向きの誤差を使う簡易経路追従で、Nav2のGlobal Planner・Local Controller・速度指令の役割を体験します。",
+      "地図上で指定したGoal Poseまで、A*で経路を計画し、先読み点への向きの誤差を使う簡易制御で走行します。Nav2自体を動かすのではなく、経路計画・経路追従・速度指令の役割を小さなモデルで体験します。",
     goals: [
       "Goal PoseとPathの違いを理解する",
       "Global PlanとLocal Controlを区別する",
-      "Actionが長時間処理に適する理由を知る",
+      "ゴールの位置と向きが走行のどこに使われるかを説明する",
     ],
     steps: [
       "マウスでドラッグ、矢印で位置を決めてEnter／Spaceを押しながら矢印、または左スティック／十字で位置を決めてAを押しながら向きを指定し、離して/goal_poseへ送る（カーソルでの向き指定中はEsc／Bで取消）",
@@ -896,13 +904,13 @@ const COPY: Record<string, GuideCopy> = {
     exercise:
       "まず輪郭の一致度を55%以上にしましょう。画面では分かりやすく百分率で表示します。採点にはF1スコアを使っていますが、最初は100%に近いほどお手本に近い、と考えれば大丈夫です。",
     insight:
-      "先に画像を整えることで、後の処理が必要な特徴を見つけやすくなります。ロボットの画像認識でもよく使う考え方です。",
+      "このcannyは、線を細くする非最大値抑制（NMS：Non-Maximum Suppression）を省略した簡略版です。輪郭の一致度には、適合率と再現率の調和平均であるF1スコアを使い、1画素以内の位置のずれを許容します。",
   },
   edge_detection: {
     overview:
       "遠隔操作で走行しながら、疑似カメラ画像にgaussian_blurとcannyを適用します。ブロックの数値を調整して5色のターゲットの輪郭を捕捉し、すべて集めてGOALへ向かいます。このLessonで編集するのは処理ブロックと数値で、Topicの配線ではありません。",
     goals: [
-      "エッジが画素の変化量であることを理解する",
+      "エッジが画像の明るさなどの急な変化であることを理解する",
       "ぼかし・Cannyの閾値・カメラの視点と検出結果を対応させる",
       "5色のターゲットを捕捉してGOALへ到達する",
     ],
@@ -914,7 +922,7 @@ const COPY: Record<string, GuideCopy> = {
     exercise:
       "視点を固定してsigma、次にlow / highを変え、対象の輪郭を残しながら内部のノイズを減らしましょう。その後、距離や角度を変えて捕捉のしやすさを比べてください。",
     insight:
-      "このLessonでは処理ブロックを編集します。実機ではカメラや前処理を別ノードに分け、画像をTopicで受け渡す構成にもできます。後段が必要とする特徴を残す前処理が大切です。",
+      "簡略版Cannyが扱うのはグレースケールの明るさの変化で、色の分類は行いません。捕捉は既知の対象位置から求めた輪郭付近のエッジで判定します。一般的な物体認識ではなく、Image Processingと同じく非最大値抑制（NMS：Non-Maximum Suppression）も省略しています。",
   },
   object_detection: {
     overview:
@@ -936,7 +944,7 @@ const COPY: Record<string, GuideCopy> = {
   },
   joint_teleop: {
     overview:
-      "関節角を直接操作し、ロボットアームの姿勢がどう変わるか観察します。JointStateは各関節の名前、角度、速度、力をまとめるアーム制御の基本メッセージです。",
+      "関節角を直接操作し、ロボットアームの姿勢がどう変わるか観察します。JointStateは関節名と、位置・速度・力またはトルクを表す状態メッセージです。このアームのような回転関節では、位置を角度で表します。",
     goals: [
       "関節空間と作業空間を区別する",
       "JointStateのnameとpositionを対応させる",
@@ -1007,21 +1015,21 @@ const COPY: Record<string, GuideCopy> = {
   },
   behavior_tree: {
     overview:
-      "センサーの条件と動作を組み合わせ、ロボットの判断を作ります。このLessonはBehavior Treeの考え方を簡略化したもので、上から順に条件を調べ、最初に成立したルールの動作を選びます。",
+      "通路の状態に応じて、直進か迂回を選ぶBT（Behavior Tree、ビヘイビアツリー）を組み立てます。変えるのは2つの親ノードの種類と、枝を試す順序です。1ステップずつ実行し、返り値から次の枝がどう選ばれるか確かめます。",
     goals: [
-      "センサーの条件と移動・回転の動作を組み合わせる",
-      "最初に成立したルールが優先されることを説明する",
-      "選ばれたルールとロボットの動きを比べる",
+      "RUNNING（実行中）・SUCCESS（成功）・FAILURE（失敗）から次の枝をたどる",
+      "条件の成立と、移動の完了を区別する",
+      "同じ木を使い、2つの場面に応じた行動を選ぶ",
     ],
     steps: [
-      "各ルールの条件と動作を選ぶ",
-      "優先するルールを上の行に置き、どの条件にも合わないときの動作を選ぶ",
-      "実行し、強調されるルールと/cmd_velを観察する",
+      "初期の木を1ステップずつ実行し、返り値と理由を読む",
+      "上側と直進側の親ノードでFallback／Sequenceを選び、先に試す枝を変える",
+      "同じ木で通路が空いている場面と、ふさがっている場面を実行し、到着と選んだ経路を確かめる",
     ],
     exercise:
-      "障害物を避けるルールとゴール方向を向くルールを、上下の行で入れ替えてみましょう。両方の条件が成立したとき、どちらの動作が優先されるか比べましょう。",
+      "同じ木で、通路が空いていれば直進し、ふさがっていれば直進を試さず迂回しましょう。2つの親ノードのFallback／Sequence、または枝の順序を変えたら、両方の場面を確認します。木全体がSUCCESSなら、必ずゴールに到着しているでしょうか。",
     insight:
-      "このLessonは、最初に成立した条件で速度を選び、どれも成立しなければ既定の動作を行います。一般のBehavior TreeにはSuccess・Failure・Runningの伝播や再試行・回復行動もありますが、このLessonではそれらを編集・実行する機能は扱いません。",
+      "親ノードは子の返り値を使います。SequenceはSUCCESSで次へ進み、FallbackはFAILUREで次を試します。どちらもRUNNINGなら処理の完了を待ちます。条件のFAILUREは通常「条件が成立しない」という意味で、ロボットの故障ではありません。Fallbackが条件のSUCCESSを受けて移動せずに成功を返すのも正常な規則ですが、この課題を達成したとは限りません。直進と迂回の動作は用意された例で、Nav2や経路計画を実行する教材ではありません。",
   },
 };
 
@@ -1202,7 +1210,7 @@ export function guideCopyFor(stage: StageMeta): GuideCopy {
         goals: seed.goals ?? [
           seed.goal,
           `Connect the onscreen behavior to ${interfaceName} and the ROS 2 graph`,
-          "Explain how the same design transfers from simulation to a physical robot",
+          "Identify what must change to apply this idea to a physical robot",
         ],
         steps: seed.steps ?? [
           seed.action,
@@ -1218,7 +1226,7 @@ export function guideCopyFor(stage: StageMeta): GuideCopy {
       goals: [
         `Explain the core ROS 2 concept behind ${stage.name}`,
         "Connect visible behavior with the messages exchanged by the nodes",
-        "Describe how the same architecture can be used on a physical robot",
+        "Identify the model's assumptions before applying it to a physical robot",
       ],
       steps: [
         "Provide an input or read the current sensor state",

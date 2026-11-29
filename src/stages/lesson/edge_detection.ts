@@ -625,15 +625,15 @@ export default defineStage({
 `,
   lessonModal: {
     title: {
-      ja: "カメラミッション — 遠隔操作しながらCannyで5色を検出",
-      en: "Camera mission — teleop + canny on 5 colors",
+      ja: "カメラミッション — 走行しながら5つの対象の輪郭を捉える",
+      en: "Camera mission — capture five target contours while driving",
     },
     learn: {
-      ja: "遠隔操作で走行しながらカメラ画像にblur → cannyの順で処理をかけ、視野に入った5色のターゲットをエッジ抽出によって検出します。",
-      en: "Drive with teleop while the camera image flows through blur → canny. Capture all 5 color targets framed in view via edge detection.",
+      ja: "走行しながら、グレースケール画像をblur → cannyの順で処理し、5つのターゲットの輪郭を捉えます。Cannyは明るさの変化を抽出する処理で、色を分類しません。この教材では既知の対象位置付近に輪郭が出ているかで捕捉を判定します。",
+      en: "Drive while processing grayscale images with blur → canny, and capture five target contours. Canny extracts brightness changes rather than colour classes. This lesson checks for edges near known target positions to judge capture.",
     },
     goal: {
-      ja: "5色すべてのターゲットをCannyで検出し、GOALに到達しましょう。",
+      ja: "5つすべてのターゲットの輪郭を捕捉し、GOALに到達しましょう。",
       en: "Capture all 5 color targets with canny edges and reach GOAL.",
     },
     first: {
@@ -643,13 +643,13 @@ export default defineStage({
   },
   strings: {
     ja: {
-      hint: "各色のターゲットをカメラに収め、Cannyで検出 → すべて集めてGOALへ",
+      hint: "各ターゲットをカメラに収め、輪郭を捕捉 → すべて集めてGOALへ",
       palette_hint: "WASD / 矢印キーで走行。右パネルにblur → cannyの結果をリアルタイム表示",
-      remaining: "残り{n}個 — Cannyですべての色を検出してください",
+      remaining: "残り{n}個 — 各ターゲットの輪郭を捉えてください",
       run_msg: "遠隔操作中 — WASD / 矢印キー / ゲームパッドでGOALを目指してください",
       run_msg2: "遠隔操作中 — GOALを目指してください",
       stop: "停止",
-      tip: "各色のターゲットをCannyで検出 → すべて検出したらGOALへ",
+      tip: "各ターゲットの輪郭を捕捉 → すべて集めたらGOALへ",
     },
     en: {
       hint: "Frame each color target in the camera and let canny detect its edges → capture all → GOAL",
@@ -658,7 +658,7 @@ export default defineStage({
       run_msg: "Teleop active — drive with WASD/arrows/pad to GOAL",
       run_msg2: "Teleop active — head for GOAL",
       stop: "Stopped",
-      tip: "Detect each color target via canny → capture all → GOAL",
+      tip: "Capture each target's contour → capture all → GOAL",
     },
   },
   build: makeCameraMission,

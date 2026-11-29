@@ -1,6 +1,24 @@
 /* Copyright 2026 Masato Kobayashi */
 /* SPDX-License-Identifier: Apache-2.0 */
 
+.clear-next-lesson {
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+  color: var(--fg);
+  font: 400 16px/1.6 var(--sans);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.clear-next-lesson strong {
+  color: var(--accent);
+}
+.clear-next-lesson p {
+  margin: 5px 0 0;
+}
+
 /* === Crash overlay === */
 .crash-overlay {
   position: absolute;

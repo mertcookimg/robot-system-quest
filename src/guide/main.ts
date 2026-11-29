@@ -13,7 +13,10 @@ import { setupHeroShowcase } from "./hero_showcase";
 import { guideText as gt, localizeStaticGuide } from "./localization";
 import { stageDisplayLesson, stageDisplayName } from "../core/stage_labels";
 import { recommendedInspectionCommand } from "../lib/terminal_commands";
+import { getLessonLearning } from "../learning/lessons";
+import { getGlossaryTerm } from "../learning/glossary";
 import { lessonVideoFor, setupLessonVideos } from "./lesson_videos";
+import { getLessonVideoNote } from "../learning/lesson_videos";
 import { gameVideoFor, setupGameVideos } from "./game_videos";
 import {
   setupAnalytics,
@@ -60,6 +63,7 @@ function stageCard(stage: StageMeta, index: number, mode: "game" | "lesson"): st
   const preview = cardPreviewFor(stage);
   const messageTypes = stage.ros2?.msgTypes.slice(0, 2) ?? [];
   const video = mode === "lesson" ? lessonVideoFor(stage.id) : gameVideoFor(stage.id);
+  const videoNote = mode === "lesson" ? getLessonVideoNote(stage.id, getLang()) : undefined;
   const number =
     mode === "lesson"
       ? `L${String(lessonNumbers.get(stage.id) ?? index + 1).padStart(2, "0")}`
@@ -81,16 +85,20 @@ function stageCard(stage: StageMeta, index: number, mode: "game" | "lesson"): st
           <span>${mode === "game" ? gt("やること", "MISSION") : gt("操作すること", "WHAT YOU CONTROL")}</span>
           <strong>${escapeHtml(preview.action)}</strong>
         </div>
-        <div>
+        ${
+          mode === "lesson"
+            ? `<div>
           <span>${gt("身につくこと", "WHAT YOU WILL LEARN")}</span>
           <strong>${escapeHtml(copy.goals[0])}</strong>
-        </div>
+        </div>`
+            : ""
+        }
       </div>
       <div class="stage-tags">
         ${messageTypes.map((type) => `<span>${escapeHtml(type.split("/").at(-1) ?? type)}</span>`).join("")}
       </div>
       <div class="stage-card-actions">
-        <button class="stage-detail-button" type="button" data-stage-id="${escapeHtml(stage.id)}">
+        <button class="stage-detail-button" type="button" data-stage-id="${escapeHtml(stage.id)}" aria-label="${escapeHtml(gt(`${displayName}の説明を読む`, `Read guide: ${displayName}`))}">
           ${gt("説明を読む", "Read guide")} <span>→</span>
         </button>
         <a
@@ -99,11 +107,12 @@ function stageCard(stage: StageMeta, index: number, mode: "game" | "lesson"): st
           data-lang-link
           data-guide-play-stage="${escapeHtml(stage.id)}"
           data-stage-mode="${mode}"
+          aria-label="${escapeHtml(`${mode === "game" ? gt("Gameを開く", "Open Game") : gt("Lessonを開く", "Open Lesson")}: ${displayName}`)}"
         >
           ${mode === "game" ? gt("Gameを開く", "Open Game") : gt("Lessonを開く", "Open Lesson")} <span>↗</span>
         </a>
       </div>
-      ${video ? `<a class="stage-video-link" href="${escapeHtml(video.href)}" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">▶</span> <span class="video-link-label">${gt("動画で見る", mode === "game" ? "Watch game" : "Watch lesson")}</span> <span class="video-link-meta"><time>${video.time}</time><span aria-hidden="true">↗</span></span></a>` : ""}
+      ${video ? `<a class="stage-video-link" href="${escapeHtml(video.href)}" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">▶</span> <span class="video-link-label">${escapeHtml(videoNote ?? gt("動画で見る", mode === "game" ? "Watch game" : "Watch lesson"))}</span> <span class="video-link-meta"><time>${video.time}</time><span aria-hidden="true">↗</span></span></a>` : ""}
     </article>
   `;
 }
@@ -130,6 +139,13 @@ for (const id of ["lesson-count", "nav-lesson-count"])
 
 const dialog = byId<HTMLDialogElement>("stage-dialog");
 const dialogContent = byId("dialog-content");
+let demoStartFrame: number | undefined;
+
+function stopStageDemo(): void {
+  if (demoStartFrame !== undefined) cancelAnimationFrame(demoStartFrame);
+  demoStartFrame = undefined;
+  stopDemo();
+}
 
 function setStageQuery(stageId?: string): void {
   const url = new URL(location.href);
@@ -139,7 +155,7 @@ function setStageQuery(stageId?: string): void {
 }
 
 function openStage(stage: StageMeta, syncUrl = true): void {
-  stopDemo();
+  stopStageDemo();
   const mode = modes.get(stage.id) ?? "game";
   const ros = stage.ros2;
   const copy = guideCopyFor(stage);
@@ -150,23 +166,38 @@ function openStage(stage: StageMeta, syncUrl = true): void {
   const diagram = getDiagram(stage.id);
   const displayName = stageDisplayName(stage);
   const displayLesson = stageDisplayLesson(stage);
+  const learning = getLessonLearning(stage.id, getLang());
+  const terms =
+    learning?.terms.flatMap((id) => {
+      const term = getGlossaryTerm(id, getLang());
+      return term ? [term] : [];
+    }) ?? [];
   const video = mode === "lesson" ? lessonVideoFor(stage.id) : gameVideoFor(stage.id);
+  const videoNote = mode === "lesson" ? getLessonVideoNote(stage.id, getLang()) : undefined;
   const number =
     mode === "lesson"
       ? `LESSON ${lessonNumbers.get(stage.id) ?? ""}`
       : `GAME ${games.findIndex((item) => item.id === stage.id) + 1}`;
+  const playHref = escapeHtml(withLang(`../?direct=stage#${encodeURIComponent(stage.id)}`));
+  const playLabel =
+    mode === "game"
+      ? gt("このGameで遊ぶ", "Play this Game")
+      : gt("このLessonを始める", "Start this Lesson");
 
   dialog.className = `stage-dialog stage-dialog--${mode}`;
   dialogContent.innerHTML = `
     <article class="lesson-page">
       <header class="lesson-page-header">
         <div>
-          <div class="dialog-kicker">${number} / ${mode.toUpperCase()}</div>
-          <h2 id="dialog-stage-title">${escapeHtml(displayName)}</h2>
-          <p class="dialog-lead">${escapeHtml(getLang() === "ja" ? displayLesson : (ros?.title ?? stage.lesson ?? "Robot System"))}</p>
-          ${video ? `<a class="dialog-video-link" href="${escapeHtml(video.href)}" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">▶</span> <span class="video-link-label">${mode === "game" ? gt("このGameを動画で見る", "Watch this game on YouTube") : gt("このLessonを動画で見る", "Watch this lesson on YouTube")}</span> <span class="video-link-meta"><time>${video.time}</time><span aria-hidden="true">↗</span></span></a>` : ""}
+          <div class="dialog-kicker">${number}</div>
+          <h2 id="dialog-stage-title" tabindex="-1">${escapeHtml(displayName)}</h2>
+          <p class="dialog-lead">${escapeHtml(learning?.purpose ?? (getLang() === "ja" ? displayLesson : (ros?.title ?? stage.lesson ?? "Robot System")))}</p>
+          <div class="dialog-actions">
+            <a class="dialog-play" href="${playHref}" data-lang-link data-guide-play-stage="${escapeHtml(stage.id)}" data-stage-mode="${mode}">${playLabel} <span aria-hidden="true">↗</span></a>
+            ${video ? `<a class="dialog-video-link" href="${escapeHtml(video.href)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(gt(`${videoNote ?? "動画で見る"}：${displayName} — YouTube ${video.time}から（別タブ）`, `${videoNote ?? "Watch video"}: ${displayName} — YouTube from ${video.time} (new tab)`))}"><span aria-hidden="true">▶</span> <span class="video-link-label">${escapeHtml(videoNote ?? gt("動画で見る", "Watch video"))}</span> <span class="video-link-meta"><time>${video.time}</time><span aria-hidden="true">↗</span></span></a>` : ""}
+          </div>
+          ${terms.length ? `<p class="lesson-term-names">${terms.map((term) => (term.short === term.full ? escapeHtml(term.full) : `${escapeHtml(term.short)} — ${escapeHtml(term.full)}`)).join("<br>")}</p>` : ""}
         </div>
-        <span class="lesson-page-id">${escapeHtml(stage.id)}</span>
       </header>
 
       <div class="lesson-visual">
@@ -322,6 +353,7 @@ function openStage(stage: StageMeta, syncUrl = true): void {
         </div>
 
         <aside class="lesson-rail">
+          ${terms.length ? `<details class="guide-details guide-terms"><summary>${gt("用語の意味を確認", "Look up these terms")}</summary><dl>${terms.map((term) => `<dt>${term.short === term.full ? escapeHtml(term.full) : `${escapeHtml(term.short)} — ${escapeHtml(term.full)}`}</dt><dd>${escapeHtml(term.meaning)}</dd>`).join("")}</dl></details>` : ""}
           ${
             ros?.msgTypes.length
               ? `
@@ -355,12 +387,12 @@ function openStage(stage: StageMeta, syncUrl = true): void {
           }
           <a
             class="dialog-play"
-            href="${escapeHtml(withLang(`../?direct=stage#${encodeURIComponent(stage.id)}`))}"
+            href="${playHref}"
             data-lang-link
             data-guide-play-stage="${escapeHtml(stage.id)}"
             data-stage-mode="${mode}"
           >
-            ${mode === "game" ? gt("このゲームで遊ぶ", "Play this Game") : gt("このレッスンを始める", "Start this Lesson")} <span>↗</span>
+            ${playLabel} <span aria-hidden="true">↗</span>
           </a>
         </aside>
       </div>
@@ -369,9 +401,15 @@ function openStage(stage: StageMeta, syncUrl = true): void {
   dialog.showModal();
   dialog.scrollTop = 0;
   dialogContent.scrollTop = 0;
+  byId("dialog-stage-title").focus({ preventScroll: true });
   trackGuideOpen(stage.id, mode);
   if (syncUrl) setStageQuery(stage.id);
-  if (mode === "game") requestAnimationFrame(() => startDemo(stage.id));
+  if (mode === "game") {
+    demoStartFrame = requestAnimationFrame(() => {
+      demoStartFrame = undefined;
+      if (dialog.open) startDemo(stage.id);
+    });
+  }
 }
 
 document.addEventListener("click", (event) => {
@@ -391,7 +429,9 @@ document.addEventListener("click", (event) => {
 
 byId("dialog-close").addEventListener("click", () => dialog.close());
 dialog.addEventListener("close", () => {
-  stopDemo();
+  // A queued close event from an earlier dialog must not close a newly opened guide.
+  if (dialog.open) return;
+  stopStageDemo();
   setStageQuery();
   queueMicrotask(trackVisibleGuideSection);
 });

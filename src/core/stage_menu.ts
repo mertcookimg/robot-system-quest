@@ -21,6 +21,9 @@ let focusBeforeOpen: HTMLElement | null = null;
 let onCloseOnce: (() => void) | null = null;
 
 const TAB_MODES: modes.Mode[] = ["game", "lesson"];
+const choiceButtons = () => [
+  ...ui.stageSelector.querySelectorAll<HTMLButtonElement>(".stage-pill"),
+];
 
 interface Deps {
   getCurrentStageId: () => string;
@@ -47,7 +50,7 @@ function refreshFocus(): void {
       }
     });
   } else {
-    const pills = ui.stageSelector.querySelectorAll<HTMLButtonElement>(".stage-pill");
+    const pills = choiceButtons();
     const pill = pills[focusIdx];
     if (pill) {
       pill.classList.add("gp-focus");
@@ -76,9 +79,14 @@ export function openMenu(targetMode?: modes.Mode, options: OpenMenuOptions = {})
   // Optional pre-select a tab (called by the GAME / LESSON tab click).
   if (targetMode && targetMode !== modes.getMode()) modes.setModeView(targetMode);
   open = true;
-  const ids = modes.modeIds(modes.getMode());
   level = "stage";
-  focusIdx = Math.max(0, ids.indexOf(deps.getCurrentStageId()));
+  focusIdx = Math.max(
+    0,
+    choiceButtons().findIndex(
+      (button) =>
+        button.matches(".stage-pill") && button.dataset.stageId === deps!.getCurrentStageId(),
+    ),
+  );
   tabIdx = TAB_MODES.indexOf(modes.getMode());
   document.body.classList.add("stage-menu-open");
   updateExpanded();
@@ -113,11 +121,38 @@ export function stepVertical(d: -1 | 1): void {
     if (d > 0) levelDown();
     return;
   }
-  const ids = modes.modeIds(modes.getMode());
-  if (ids.length === 0) return;
+  const choices = choiceButtons();
+  if (choices.length === 0) return;
+  // Follow the rendered row, choosing the closest horizontal centre, including
+  // a short final row. Fall back for non-layout DOM environments.
+  const current = choices[focusIdx]?.getBoundingClientRect();
+  if (current && current.width > 0) {
+    const row = choices
+      .map((button, index) => ({ index, rect: button.getBoundingClientRect() }))
+      .filter(
+        ({ rect }) =>
+          rect.width > 0 && (d > 0 ? rect.top > current.top + 2 : rect.top < current.top - 2),
+      )
+      .sort((a, b) => Math.abs(a.rect.top - current.top) - Math.abs(b.rect.top - current.top));
+    if (row.length) {
+      const top = row[0].rect.top;
+      const centre = current.left + current.width / 2;
+      const target = row
+        .filter(({ rect }) => Math.abs(rect.top - top) < 2)
+        .sort(
+          (a, b) =>
+            Math.abs(a.rect.left + a.rect.width / 2 - centre) -
+            Math.abs(b.rect.left + b.rect.width / 2 - centre),
+        )[0];
+      focusIdx = target.index;
+      refreshFocus();
+      sfx.click();
+    } else if (d < 0) levelUp();
+    return;
+  }
   const cols = gridCols();
   const next = focusIdx + d * cols;
-  if (next >= 0 && next < ids.length) {
+  if (next >= 0 && next < choices.length) {
     focusIdx = next;
     refreshFocus();
     sfx.click();
@@ -126,8 +161,8 @@ export function stepVertical(d: -1 | 1): void {
     levelUp();
   } else {
     // Past the bottom row → snap to last pill
-    if (focusIdx !== ids.length - 1) {
-      focusIdx = ids.length - 1;
+    if (focusIdx !== choices.length - 1) {
+      focusIdx = choices.length - 1;
       refreshFocus();
       sfx.click();
     }
@@ -162,9 +197,9 @@ export function stepHorizontal(d: -1 | 1): void {
   if (level === "tab") {
     tabIdx = (tabIdx + d + TAB_MODES.length) % TAB_MODES.length;
   } else {
-    const ids = modes.modeIds(modes.getMode());
-    if (ids.length === 0) return;
-    focusIdx = (focusIdx + d + ids.length) % ids.length;
+    const choices = choiceButtons();
+    if (choices.length === 0) return;
+    focusIdx = (focusIdx + d + choices.length) % choices.length;
   }
   refreshFocus();
   sfx.click();
@@ -187,6 +222,15 @@ export function levelDown(): void {
   }
 }
 
+/** All input methods keep the current experiment when its card is selected again. */
+export function selectStage(id: string): void {
+  if (!deps) return;
+  const changeStage = id !== deps.getCurrentStageId();
+  if (changeStage) onCloseOnce = null;
+  closeMenu();
+  if (changeStage) deps.loadStage(id);
+}
+
 export function confirm(): void {
   if (!deps) return;
   if (document.activeElement?.matches(".stage-menu-close")) {
@@ -201,15 +245,9 @@ export function confirm(): void {
     refreshFocus();
     sfx.click();
   } else {
-    const ids = modes.modeIds(modes.getMode());
-    const id = ids[focusIdx];
-    if (id && id !== deps.getCurrentStageId()) {
-      onCloseOnce = null; // the new stage load handles its own first visit
-      closeMenu();
-      deps.loadStage(id);
-      return;
-    }
-    closeMenu();
+    const id = choiceButtons()[focusIdx]?.dataset.stageId;
+    if (id) selectStage(id);
+    else closeMenu();
   }
 }
 
@@ -255,8 +293,8 @@ export function setupStageMenu(d: Deps): void {
   document.addEventListener("focusin", (event) => {
     if (!open || !(event.target instanceof HTMLElement)) return;
     const target = event.target;
-    const pills = [...ui.stageSelector.querySelectorAll(".stage-pill")];
-    const index = pills.indexOf(target);
+    const pills = choiceButtons();
+    const index = pills.indexOf(target as HTMLButtonElement);
     if (index >= 0) {
       level = "stage";
       focusIdx = index;

@@ -77,8 +77,9 @@ export function setupKeyboard(deps: Deps): void {
       return;
     }
 
-    // 2. Lesson modal: Enter / Space / Escape closes.
+    // 2. Lesson modal: native links/buttons retain activation; Escape closes.
     if (lessonModal.isOpen()) {
+      if (ownsNativeKey(e)) return;
       if (e.key === "Enter" || e.key === " " || e.key === "Escape") {
         e.preventDefault();
         lessonModal.dismiss(deps.getCurrentStageId());

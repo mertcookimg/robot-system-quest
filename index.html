@@ -326,7 +326,7 @@
         <h2>How to Play</h2>
         <div class="i18n-ja">
           <p class="help-note">
-            操作はステージによって変わります。現在の操作とクリア条件は「ステージガイド」と画面上のヒントで確認できます。
+            操作はステージによって変わります。Lessonでは「説明・ヒント」、Gameでは「ステージガイド」で、操作とクリア条件を確認できます。
             長い説明は、ゲームパッドの十字キー上下または左スティック上下でスクロールできます。
           </p>
           <h3>共通操作・手動走行</h3>
@@ -399,15 +399,13 @@
             Esc / 🎮
             Bで端末への入力を終えます。ゲーム画面やタッチパッドを押しても、その操作から手動入力に戻れます。メニュー・ガイド・ヘルプ・クリア画面を開いた間や、別のウィンドウに移った間はシミュレーションが一時停止します。
           </p>
-          <p class="help-note">
-            「ステージガイド」は現在の操作と目標、「学習ガイド」は各教材の概念・実験例を紹介します。
-          </p>
+          <p class="help-note">「学習ガイド」では、各教材の概念・実験例を紹介します。</p>
         </div>
         <div class="i18n-en">
           <p class="help-note">
-            Controls vary by stage. Check Stage guide and the on-screen hints for the current
-            controls and completion conditions. Scroll long explanations with the gamepad D-Pad or
-            left stick up/down.
+            Controls vary by stage. Check Help with this lesson in Lessons or Stage guide in Games
+            for the current controls and completion conditions. Scroll long explanations with the
+            gamepad D-Pad or left stick up/down.
           </p>
           <h3>Common controls / manual driving</h3>
           <table>
@@ -491,15 +489,14 @@
             dialogs pause the simulation, as does switching to another window.
           </p>
           <p class="help-note">
-            Stage guide explains the current controls and goals. Learning guide introduces the
-            concepts and experiments for each stage.
+            Learning guide introduces the concepts and experiments for each stage.
           </p>
         </div>
         <button id="help-close" class="primary">Close</button>
       </div>
     </div>
 
-    <!-- Lesson / Game intro (per stage) — opens automatically once; the LESSON button reopens it -->
+    <!-- Stage intro — reopens through Lesson support or the Game Stage guide button -->
     <div
       id="lesson-modal"
       class="lesson-modal"
@@ -515,6 +512,16 @@
         <div class="lesson-eyebrow" id="lesson-eyebrow">LESSON</div>
         <h2 class="lesson-title" id="lesson-title"></h2>
         <p class="lesson-subtitle" id="lesson-subtitle"></p>
+        <div id="lesson-terms-section" hidden>
+          <p id="lesson-intro-terms" class="learning-term-names"></p>
+        </div>
+        <a
+          id="lesson-intro-video"
+          class="lesson-video-link"
+          target="_blank"
+          rel="noopener"
+          hidden
+        ></a>
         <div class="lesson-diagram" id="lesson-diagram"></div>
         <!-- GAME mode only: pixel-art demo of the stage controls -->
         <div class="lesson-demo" aria-hidden="true">
@@ -546,8 +553,8 @@
         <button id="lesson-close" class="primary lesson-start">
           <span class="lesson-start-game i18n-ja">▶ START</span>
           <span class="lesson-start-game i18n-en">▶ START</span>
-          <span class="lesson-start-lesson i18n-ja">はじめる</span>
-          <span class="lesson-start-lesson i18n-en">Got it</span>
+          <span class="lesson-start-lesson i18n-ja">実習へ進む</span>
+          <span class="lesson-start-lesson i18n-en">Continue to Lesson</span>
         </button>
       </div>
     </div>
@@ -584,31 +591,72 @@
       <div class="lesson-brief-head">
         <span id="lesson-brief-number" class="lesson-brief-number">L--</span>
         <div class="lesson-brief-heading">
-          <span class="i18n-ja">このレッスンでやること</span>
-          <span class="i18n-en">Your lesson mission</span>
           <strong id="lesson-brief-title"></strong>
+          <span id="lesson-brief-subtitle"></span>
         </div>
-        <button id="lesson-brief-guide" class="lesson-brief-guide" type="button">
-          <span class="i18n-ja">くわしく見る</span>
-          <span class="i18n-en">Open guide</span>
+        <button
+          id="lesson-brief-guide"
+          class="lesson-brief-guide"
+          type="button"
+          aria-expanded="false"
+          aria-controls="lesson-support"
+        >
+          <span class="i18n-ja">説明・ヒント</span>
+          <span class="i18n-en">Help with this lesson</span>
         </button>
       </div>
-      <div class="lesson-brief-steps">
-        <div class="lesson-brief-step lesson-brief-step-action">
-          <span class="lesson-brief-step-no">1</span>
-          <p>
-            <b class="i18n-ja">最初の操作</b><b class="i18n-en">First action</b
-            ><span id="lesson-brief-first"></span>
-          </p>
+      <p id="lesson-observe" class="lesson-observe"></p>
+      <details id="lesson-instructions" class="learning-details">
+        <summary>
+          <span class="i18n-ja">操作とクリア条件</span
+          ><span class="i18n-en">Controls and clear condition</span>
+        </summary>
+        <div class="lesson-brief-steps">
+          <div class="lesson-brief-step lesson-brief-step-action">
+            <p>
+              <b class="i18n-ja">最初の操作</b><b class="i18n-en">First action</b
+              ><span id="lesson-brief-first"></span>
+            </p>
+          </div>
+          <div class="lesson-brief-step lesson-brief-step-goal">
+            <p>
+              <b class="i18n-ja">ここまでできたらクリア</b><b class="i18n-en">Clear condition</b
+              ><span id="lesson-brief-goal"></span>
+            </p>
+          </div>
         </div>
-        <span class="lesson-brief-arrow" aria-hidden="true">→</span>
-        <div class="lesson-brief-step lesson-brief-step-goal">
-          <span class="lesson-brief-step-no">2</span>
-          <p>
-            <b class="i18n-ja">ここまでできたらクリア</b><b class="i18n-en">Clear condition</b
-            ><span id="lesson-brief-goal"></span>
-          </p>
+      </details>
+      <div id="lesson-support" class="lesson-support" hidden>
+        <p id="lesson-current-hint" role="status"></p>
+        <div class="lesson-support-actions">
+          <button id="lesson-diagram-open" type="button">
+            <span class="i18n-ja">図で確認する</span><span class="i18n-en">See the diagram</span>
+          </button>
+          <a id="lesson-video-link" target="_blank" rel="noopener"></a>
         </div>
+        <details id="lesson-term-details" class="learning-details">
+          <summary>
+            <span class="i18n-ja">用語の意味を確認する</span
+            ><span class="i18n-en">Explain the terms</span>
+          </summary>
+          <dl id="lesson-support-terms" class="learning-terms"></dl>
+        </details>
+        <details id="lesson-question-details" class="learning-details">
+          <summary>
+            <span class="i18n-ja">予想して、確かめる（任意）</span
+            ><span class="i18n-en">Predict and check (optional)</span>
+          </summary>
+          <p id="lesson-question"></p>
+          <button
+            id="lesson-answer-toggle"
+            type="button"
+            aria-expanded="false"
+            aria-controls="lesson-answer"
+          >
+            <span class="i18n-ja">説明を見る</span><span class="i18n-en">Show explanation</span>
+          </button>
+          <p id="lesson-answer" hidden></p>
+        </details>
       </div>
     </aside>
 

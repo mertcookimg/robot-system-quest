@@ -62,6 +62,7 @@ import {
   loadNextStage,
   resetCurrent,
   getCurrentId,
+  getCurrent,
   getStages,
   isStageReady,
   whenStageReady,
@@ -180,7 +181,7 @@ setupIntro({
 });
 setupIntroRobot();
 setupHelp();
-setupLessonModal(getCurrentId, resetCurrent);
+setupLessonModal(getCurrentId, resetCurrent, getCurrent);
 setupAllClear(() => loadStage("delivery"));
 
 // 5. Stage list — generated metadata with lazily loaded implementations.

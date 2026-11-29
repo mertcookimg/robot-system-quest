@@ -660,7 +660,7 @@ export function makeRoboTennis(): Stage {
       serveTargetY = COURT.y + COURT.h / 2 + laneDirection * targetOffset;
     }
 
-    const polledP1 = twoPlayer.pollP1();
+    const polledP1 = twoPlayer.pollP1({ arrowKeys: !mode2P });
     const p1Input = pointerActionPending
       ? { ...polledP1, action: true, actionEdge: true }
       : polledP1;
@@ -980,7 +980,7 @@ export function makeRoboTennis(): Stage {
     drawBall(c);
     particles.draw(c);
     drawHud(c);
-    drawHint(c, t("robo_tennis.hint"));
+    drawHint(c, t(mode2P ? "robo_tennis.hint2p" : "robo_tennis.hint"));
   }
 
   function dispose(): void {
@@ -1083,8 +1083,8 @@ export default defineStage({
       en: "Against AI or a friend, win two games using 0, 15, 30, 40, deuce and advantage. A missed return, out, or net gives the opponent a point.",
     },
     first: {
-      ja: "2キーまたはP1のゲームパッドのYで1P/2Pを切り替えます。P1はWASDで移動し、E/Space/X/左Shiftでサーブ・スイングします。P2は矢印で移動し、Enter/右Shiftで打ちます。各ゲームパッドは左スティックで移動・A/Xで打ちます。P1はマウス／タッチで移動し、クリック／タップで打つこともできます。サーブは1バウンド後に返球し、その後はボレーも可能です。",
-      en: "Switch 1P/2P with 2 or Y on pad 1. P1 moves with WASD and serves/swings with E/Space/X/left Shift. P2 moves with arrows and hits with Enter/right Shift. Each pad uses the left stick to move and A/X to hit. P1 can also move with mouse/touch and hit with a click/tap. Return the serve after one bounce; volleys are allowed afterward.",
+      ja: "1PではWASD / 矢印キーで移動し、E/Space/X/左Shiftでサーブ・スイングします。2キーまたはP1のゲームパッドのYで1P/2Pを切り替えます。2PではP1はWASD、P2は矢印で移動します。P2はEnter/右Shiftで打ちます。各ゲームパッドは左スティックで移動・A/Xで打ちます。P1はマウス／タッチで移動し、クリック／タップで打つこともできます。サーブは1バウンド後に返球し、その後はボレーも可能です。",
+      en: "In 1P, move with WASD / arrows and serve/swing with E/Space/X/left Shift. Switch 1P/2P with 2 or Y on pad 1. In 2P, P1 moves with WASD; P2 moves with arrows and hits with Enter/right Shift. Each pad uses the left stick to move and A/X to hit. P1 can also move with mouse/touch and hit with a click/tap. Return the serve after one bounce; volleys are allowed afterward.",
     },
   },
   strings: {
@@ -1114,7 +1114,9 @@ export default defineStage({
       "overlay.normal": "Lv.2 ふつう",
       "overlay.hard": "Lv.3 つよい",
       "overlay.2p": "2P 対戦",
-      hint: "P1: WASD・PAD・マウス/タッチ + E/Space/A/X/タップ ｜ P2: 矢印・PAD2 + Enter/A/X ｜ 2・Y: 1P/2P",
+      hint: "WASD/矢印/PAD/マウス・タッチで移動 ｜ E/Space/PAD A-X/クリック・タップで打つ ｜ 2・Y: 2P",
+      hint2p:
+        "P1: WASD・PAD・マウス/タッチ + E/Space/A/X/タップ ｜ P2: 矢印・PAD2 + Enter/A/X ｜ 2・Y: 1P",
     },
     en: {
       "status.ready": "Prepare to serve — watch the ball",
@@ -1142,7 +1144,9 @@ export default defineStage({
       "overlay.hard": "Lv.3 Hard",
       "overlay.1p": "1P vs AI",
       "overlay.2p": "2P versus",
-      hint: "P1: WASD/pad/mouse/touch + E/Space/A/X/tap | P2: arrows/pad 2 + Enter/A/X | 2 or Y: 1P/2P",
+      hint: "WASD/arrows/pad/mouse/touch: move | E/Space/pad A-X/click/tap: hit | 2 or Y: 2P",
+      hint2p:
+        "P1: WASD/pad/mouse/touch + E/Space/A/X/tap | P2: arrows/pad 2 + Enter/A/X | 2 or Y: 1P",
     },
   },
   build: makeRoboTennis,

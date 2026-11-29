@@ -356,8 +356,8 @@ export default defineStage({
       en: "Joint Teleop — drive the joints directly",
     },
     learn: {
-      ja: "ロボットアームの姿勢は、肩や肘などの関節角（JointState）で決まります。関節角から手先位置を求める計算が順運動学（FK）です。根元側の関節を動かすと、その先にあるすべてのリンクが動きます。また、各関節には可動範囲があります。",
-      en: "A robot arm is defined by its joint angles (JointState). Joint angles → tip position is forward kinematics (FK). Moving a proximal joint swings everything beyond it, and every joint has a travel limit.",
+      ja: "この2関節アームでは、固定されたリンク長と肩・肘の関節角から手先位置が決まります。この計算を順運動学（FK：Forward Kinematics）と呼びます。JointStateは関節の状態を表すメッセージです。根元側の関節を動かすと先のリンクも動き、このアームでは各関節の可動範囲も制限されています。",
+      en: "For this two-joint arm, fixed link lengths and shoulder/elbow angles determine the tip position through FK (Forward Kinematics). JointState is a message describing joint states. Moving a proximal joint moves the links beyond it; each joint in this arm also has a travel limit.",
     },
     goal: {
       ja: "肩（W/S）と肘（I/K）を操作し、手先で①から⑥までのターゲットに順番に触れましょう。スマートフォンでは、肩と肘の専用ボタンを同時に押せます。",

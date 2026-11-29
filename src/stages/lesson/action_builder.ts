@@ -664,6 +664,27 @@ export function makeAction(): Stage {
   return {
     id: "action_builder",
     name: "Action Builder",
+    learningHint() {
+      if (cleared)
+        return {
+          ja: "処理が完了し、Result（結果）が返りました。実行中のFeedback（進捗）との違いを確かめましょう。",
+          en: "The action finished and returned a Result. Compare this final result with Feedback received during execution.",
+        };
+      if (allValid)
+        return {
+          ja: "この教材では接続するとGoal（目標）を送り、実行中にFeedback（進捗）が届きます。Topic Monitorのイベントを観察してください。",
+          en: "In this lesson, connecting sends a Goal and Feedback arrives during execution. Watch the events in Topic Monitor.",
+        };
+      if (dragFrom)
+        return {
+          ja: "片側の端子を選択しています。もう一方の対応する端子を選んで接続します。",
+          en: "One endpoint is selected. Choose the matching endpoint on the other node to connect it.",
+        };
+      return {
+        ja: "まずClientとServerの端子を接続します。この教材では、接続後に目標の送信と移動が始まります。",
+        en: "First connect the Client and Server endpoints. In this lesson, connection starts the goal request and motion.",
+      };
+    },
     lesson: "Action Goal",
     lessonCmd: "ros2 action list",
     ros2: {

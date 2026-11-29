@@ -97,6 +97,29 @@ Edit the stage manifests rather than the generated JSON.
 
 Controls depend on the stage. Open **Help** for common controls and **Stage guide** for the current stage's controls and completion conditions. **Learning guide** opens the separate guide with concepts and experiments.
 
+Lessons form one continuous grid, with small topic labels, a suggested numbered order and
+direct access to every topic.
+The lesson card keeps the purpose and observation cue visible; controls, contextual help,
+term definitions and an optional predict/check question open on request. The introduction
+shows full term names. Guide reuses the same definitions. Completion explains why the next
+lesson follows. No lesson is locked. **Watch video** links in the introduction and inline
+support open the current lesson's YouTube chapter in the selected language in a new tab.
+The app and Guide share the same recording IDs and chapter times; no player is loaded or
+started automatically in the lesson.
+
+Pub/Sub, Service, Action, Parameter, Behavior Tree and the four feedforward/feedback control
+lessons supply hints from their actual state. Other lessons reuse their first-action instructions.
+The four control lessons can compare the **first completed block of two runs** from the same
+start pose and motion type. The optional table distinguishes commanded values from simulated
+path length, signed turn and motion time. Interrupted or edited incomplete samples are
+excluded. Retry keeps completed samples; CLEAR or leaving the lesson removes them.
+
+Help and self-checks are optional and do not determine mastery. Questions have explanations,
+not scores. Inline support captures manual input without pausing an automatic program.
+Keyboard users use Tab/Enter and Escape. Gamepad users open Help with R3, use Left/Right
+and A to open lesson support, then D-pad Up/Down and A to select controls, the left stick
+to scroll, and B to return to the scene.
+
 | Action | Keyboard | Gamepad |
 |---|---|---|
 | Move / turn | `WASD` / arrow keys | Left stick / D-pad |
@@ -149,8 +172,11 @@ review; restarting begins another experiment.
 
 Object Detection shows classes, confidence, velocity, and simulated processing time as HTML
 text, with numbered boxes in the camera image and expandable detection JSON. On small screens,
-these results sit below the scene. Behavior Tree and TF use larger text and controls; Behavior
-Tree labels each condition and action separately.
+these results sit below the scene. Behavior Tree follows Navigation and lets learners edit two
+parent-node rules and branch order in a five-node tree. They test the same tree on clear and
+blocked passages, choosing direct movement or a detour. Step execution explains how child
+results determine the next action; tree success and the task goal are shown separately.
+TF uses larger text and controls.
 
 ### Simulated ROS 2 terminal
 
@@ -195,7 +221,8 @@ The following games support local competitive play with a shared keyboard or two
 - Robo Tennis
 
 Press `2` on the keyboard or gamepad `Y` to switch between one-player and two-player modes.
-On a keyboard, Player 1 uses `WASD` and Player 2 uses the arrow keys. Where the game provides an
+In one-player mode, movement accepts both `WASD` and the arrow keys. In two-player mode,
+Player 1 uses `WASD` and Player 2 uses the arrow keys. Where the game provides an
 action, Player 1 uses `E` and Player 2 uses `Enter`. In games with boost, Player 1 uses left
 `Shift` and Player 2 uses right `Shift`. Tennis uses those Shift keys to swing instead.
 Consult Stage guide for game-specific actions.
@@ -316,13 +343,13 @@ gamepads. Check both Japanese and English.
 | L8 | `feedback_mission` | Feedback Mission — dodge walls and reach GOAL via odom feedback |
 | L9 | `lidar_avoidance` | Reactive Control — drive forward when LiDAR shows the front is clear |
 | L10 | `tf_puzzle` | TF — describe a sensor mount with a transform |
-| L11 | `mapping_mission` | Teleop SLAM — drive and fill /map yourself |
-| L12 | `localization_mission` | AMCL — estimate your pose inside a known map |
-| L13 | `navigation` | Nav2 — click to send a goal, A* plans the path |
-| L14 | `image_processing` | Image Processing |
-| L15 | `edge_detection` | Camera + Teleop — observe Image Processing while driving |
-| L16 | `object_detection` | Simulated Object Detection |
-| L17 | `behavior_tree` | Behavior Tree — Nav2-style decision making |
+| L11 | `mapping_mission` | Mapping — build /map from known poses and LiDAR ranges |
+| L12 | `localization_mission` | MCL — estimate pose inside a known map |
+| L13 | `navigation` | Navigation — send a goal and follow an A* path |
+| L14 | `behavior_tree` | Behavior Tree |
+| L15 | `image_processing` | Image Processing |
+| L16 | `edge_detection` | Camera + Teleop — observe Image Processing while driving |
+| L17 | `object_detection` | Simulated Object Detection |
 | L18 | `joint_teleop` | JointState — jog each joint directly and watch the tip (forward kinematics) |
 | L19 | `ik_reach` | Inverse Kinematics — command the tip pose, solve back for joint angles |
 | L20 | `pick_place` | Pick & Place — grasp and transport |
@@ -337,8 +364,10 @@ These tables are generated from the `defineStage()` manifests. Do not edit conte
 The concept labels refer to the wider ROS 2 topic; each lesson implements a limited exercise.
 Action Builder covers goal acceptance, feedback, and successful completion, with no cancel
 operation. Parameter Tuner changes settings through on-screen controls, not terminal writes.
-Behavior Tree explores the priority of condition/action rules, rather than editing asynchronous
-Running states or Nav2 Recovery subtrees.
+Behavior Tree combines a passage condition with direct and detour actions. Learners edit
+Sequence/Fallback parents and branch order, then meet both scenario goals with the same tree.
+The interpreter separates decisions for visual explanation and follows two prescribed routes;
+it does not execute Nav2, plan paths, or provide a general-purpose tree editor.
 
 Navigation requires five goals that need a change of position or orientation. A goal is reached
 only within the position and heading tolerances; resending an already satisfied goal does not

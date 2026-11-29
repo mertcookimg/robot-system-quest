@@ -12,7 +12,8 @@ import { saveTime, getTopTimes } from "./rankings";
 import { saveProgress, loadProgress } from "./progress";
 import { saveCurrentAsBest, getCurrentRecordingLength } from "./ghost";
 import { toast } from "./toast";
-import { t } from "../i18n";
+import { getLang, onLangChange, t, tx } from "../i18n";
+import { getLessonLearning } from "../learning/lessons";
 import * as allclear from "./allclear";
 import type { ClearOptions, Stage } from "../types";
 import { cancelStageTimeout, setStageTimeout, type StageTimeout } from "./stage_timers";
@@ -29,6 +30,26 @@ let focusBeforeOpen: HTMLElement | null = null;
 let completionSlot: Comment | null = null;
 /** True when the open result just completed every stage for the first time. */
 let nextShowsAllClear = false;
+let nextLesson: { currentId: string; nextId: string; number: number } | null = null;
+
+function renderNextLesson(): void {
+  document.getElementById("clear-next-lesson")?.remove();
+  ui.nextBtn.removeAttribute("aria-describedby");
+  if (!nextLesson) return;
+  const learning = getLessonLearning(nextLesson.currentId, getLang());
+  const target = getLessonLearning(nextLesson.nextId, getLang());
+  if (!target || learning?.next?.id !== nextLesson.nextId) return;
+  const note = document.createElement("div");
+  note.id = "clear-next-lesson";
+  note.className = "clear-next-lesson";
+  const title = document.createElement("strong");
+  title.textContent = `${tx("次に学ぶ", "Learn next")}: L${nextLesson.number} ${target.purpose}`;
+  const reason = document.createElement("p");
+  reason.textContent = learning.next.reason;
+  note.append(title, reason);
+  ui.clearStats.append(note);
+  ui.nextBtn.setAttribute("aria-describedby", note.id);
+}
 
 export function isOpen(): boolean {
   return ui.clearOverlay.classList.contains("show");
@@ -207,6 +228,13 @@ export function show(
   const mode = modes.get(deps.current.id);
   const modeStages = deps.stages.filter((stage) => modes.get(stage.id) === mode);
   const isModeEnd = mode !== undefined && modeStages.at(-1)?.id === deps.current.id;
+  const currentIndex = modeStages.findIndex((stage) => stage.id === deps.current.id);
+  const next = modeStages[currentIndex + 1];
+  nextLesson =
+    mode === "lesson" && !completedAllNow && next
+      ? { currentId: deps.current.id, nextId: next.id, number: currentIndex + 2 }
+      : null;
+  renderNextLesson();
   const [nextJa, nextEn] = completedAllNow
     ? ["全クリアを見る", "View all clear"]
     : isModeEnd
@@ -249,6 +277,9 @@ interface WireDeps {
 }
 
 export function setupClearOverlay(deps: WireDeps): void {
+  onLangChange(() => {
+    if (isOpen()) renderNextLesson();
+  });
   ui.clearOverlay.setAttribute("role", "dialog");
   ui.clearOverlay.setAttribute("aria-modal", "true");
   const title = ui.clearOverlay.querySelector<HTMLElement>(".card-title");

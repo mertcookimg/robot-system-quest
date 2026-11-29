@@ -132,6 +132,10 @@
     border-color 140ms;
 }
 
+.app-header .hdr-btn[hidden] {
+  display: none;
+}
+
 .app-header .hdr-btn:hover {
   border-color: var(--line-soft);
   background: var(--panel-2);
@@ -258,7 +262,8 @@
 @media (max-width: 760px) {
   .header-nav {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     width: 100%;
     gap: 6px;
   }
