@@ -63,6 +63,30 @@ const prev: Record<string, boolean> = {};
 const heldSince: Record<string, number> = {};
 const lastFire: Record<string, number> = {};
 const fireCount: Record<string, number> = {};
+// UI dismissal must stay consumed even if selecting a lesson recreates the panel.
+const consumed = new Set<string>();
+
+export function consumeOverlayPadButtons(pad: Gamepad): void {
+  const ax = pad.axes[0] ?? 0;
+  const ay = pad.axes[1] ?? 0;
+  const held = {
+    up: (pad.buttons[12]?.pressed ?? false) || ay < -STICK_DEAD,
+    down: (pad.buttons[13]?.pressed ?? false) || ay > STICK_DEAD,
+    left: (pad.buttons[14]?.pressed ?? false) || ax < -STICK_DEAD,
+    right: (pad.buttons[15]?.pressed ?? false) || ax > STICK_DEAD,
+    a: pad.buttons[0]?.pressed ?? false,
+    b: pad.buttons[1]?.pressed ?? false,
+  };
+  for (const [key, pressed] of Object.entries(held)) {
+    // Track releases while another surface owns the pad, and discard old repeats.
+    prev[key] = pressed;
+    delete heldSince[key];
+    delete lastFire[key];
+    delete fireCount[key];
+    if (pressed) consumed.add(key);
+    else consumed.delete(key);
+  }
+}
 
 /**
  * Register a panel for gamepad navigation. Full-screen lesson editors capture
@@ -331,6 +355,10 @@ function adjust(el: HTMLElement, dir: -1 | 1): void {
 type FireKind = "edge" | "repeat" | null;
 
 function shouldFire(key: string, held: boolean): FireKind {
+  if (consumed.has(key)) {
+    if (held) return null;
+    consumed.delete(key);
+  }
   const wasHeld = prev[key] ?? false;
   prev[key] = held;
   if (!held) {

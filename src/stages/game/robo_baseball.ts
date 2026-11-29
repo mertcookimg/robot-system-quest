@@ -144,6 +144,7 @@ export function makeRoboBaseball(): Stage {
     g.canvas.addEventListener("pointermove", onPointerMove);
     g.canvas.addEventListener("pointerdown", onPointerDown);
     onActionKeyDown = (event) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (isStageInteractionBlocked() || ownsNativeKey(event)) return;
       if ((event.key === " " || event.key.toLowerCase() === "e") && !event.repeat) {
         pointerSwingPending = true;

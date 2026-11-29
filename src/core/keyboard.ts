@@ -44,6 +44,11 @@ const PREVENT_KEYS = [
 export function setupKeyboard(deps: Deps): void {
   setupInputGuard(releaseStageInputs);
   window.addEventListener("keydown", (e) => {
+    // Browser and OS shortcuts stay native on every screen, including menus
+    // and results (for example Alt+Left must not change the selected lesson).
+    // Shift stays allowed for reverse Tab navigation, boost and "?".
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
     // 1. Intro: ←→ pick GAME/LESSON, Space/Enter confirm.
     if (intro.isShown()) {
       if (e.key === "Tab") {
@@ -164,11 +169,6 @@ export function setupKeyboard(deps: Deps): void {
       }
       // R / Escape fall through to the global handler below (R = restart, Esc = close).
     }
-
-    // Browser and OS shortcuts (Ctrl/Cmd/Alt + key, e.g. Ctrl+R, Cmd+D) are
-    // never stage input: keep their native behavior and do not register the
-    // letter as a held drive key. Shift stays allowed for boost and "?".
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
 
     if ((clearOverlay.isOpen() || allclear.isOpen()) && e.key.toLowerCase() === "r") {
       e.preventDefault();

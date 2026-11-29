@@ -1350,7 +1350,7 @@ test("Baseball keeps pitching during terminal inspection and accepts the first r
   }
 });
 
-test("Baseball does not swing for briefing A, terminal typing or native button activation", () => {
+test("Baseball ignores briefing A, terminal typing, native buttons and browser shortcuts", () => {
   const baseball = makeBaseball();
   const publications = loadActualStage(baseball);
   baseball.update(0.8); // Advance ready -> pitch, where a swing has observable consequences.
@@ -1382,6 +1382,22 @@ test("Baseball does not swing for briefing A, terminal typing or native button a
   ui.canvas.focus();
   frame();
   assert.equal(publications.includes("/bat/swing"), false, "UI keys must not queue a later swing");
+
+  for (const modifiers of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }]) {
+    for (const value of ["e", " "]) {
+      const event = new KeyboardEvent("keydown", {
+        key: value,
+        bubbles: true,
+        cancelable: true,
+        ...modifiers,
+      });
+      ui.canvas.dispatchEvent(event);
+      assert.equal(event.defaultPrevented, false);
+      frame();
+      assert.equal(publications.includes("/bat/swing"), false, "Shortcuts must not swing the bat");
+      key(value, "keyup");
+    }
+  }
 
   for (const interruption of ["blur", "hidden"] as const) {
     key("e");
@@ -1567,4 +1583,199 @@ test("short layout survives camera-stage reparenting and repeated stage navigati
   assert.equal(ui.canvasWrap.parentElement, pad.parentElement);
   await manager.loadStage(current.id);
   assert.equal(document.querySelectorAll(".touch-play-row").length, 1);
+});
+
+test("dialog and menu dismissal cannot activate or leave the underlying gamepad panel", async () => {
+  const { registerLang } = await server.ssrLoadModule("/src/i18n/index.ts");
+  registerLang({
+    en: { "navigation.lesson.title": "Navigation guide" },
+    ja: { "navigation.lesson.title": "ナビゲーションの説明" },
+  });
+  const gamepad = await server.ssrLoadModule("/src/core/gamepad.ts");
+  const overlayPad = await server.ssrLoadModule("/src/lib/overlaypad.ts");
+  const blockpad = await server.ssrLoadModule("/src/lib/blockpad.ts");
+  blockpad.setBlockpadGamepadDisabled(true);
+  const panel = document.createElement("div");
+  panel.innerHTML = "<button>Step</button><button>Run</button>";
+  ui.stageOverlay.append(panel);
+  for (const el of [panel, ...panel.children])
+    Object.defineProperty(el, "offsetParent", { configurable: true, value: document.body });
+  let activations = 0;
+  panel.addEventListener("click", () => activations++);
+  const cases = [
+    { open: () => lesson.open(current.id), buttons: [0], closed: () => !lesson.isOpen() },
+    { open: () => help.open(), buttons: [1], closed: () => !help.isOpen() },
+    { open: () => menu.openMenu(), buttons: [8, 0, 13], closed: () => !menu.isOpen() },
+  ];
+  try {
+    for (const item of cases) {
+      overlayPad.unregisterOverlayPad();
+      overlayPad.registerOverlayPad(panel);
+      await Promise.resolve();
+      pad();
+      gamepad.poll();
+      item.open();
+      gamepad.poll();
+      pad(item.buttons);
+      gamepad.poll();
+      assert.equal(item.closed(), true);
+      for (let i = 0; i < 3; i++) gamepad.poll();
+      assert.equal(activations, 0, "A used by another UI must not execute Step or Run");
+      assert.equal(
+        overlayPad.isOverlayPadActive(),
+        true,
+        "B used to close help must not leave the panel",
+      );
+      assert.equal(
+        document.activeElement,
+        panel.firstElementChild,
+        "Held menu directions must not move panel focus",
+      );
+      pad();
+      gamepad.poll();
+    }
+    pad([0]);
+    gamepad.poll();
+    assert.equal(activations, 1, "A fresh press must still execute the selected command");
+  } finally {
+    blockpad.setBlockpadGamepadDisabled(false);
+    overlayPad.unregisterOverlayPad();
+    panel.remove();
+  }
+});
+
+test("held UI confirmation stays consumed when the lesson recreates its gamepad panel", async () => {
+  const { registerLang } = await server.ssrLoadModule("/src/i18n/index.ts");
+  registerLang({
+    en: { "navigation.lesson.title": "Navigation guide" },
+    ja: { "navigation.lesson.title": "ナビゲーションの説明" },
+  });
+  const gamepad = await server.ssrLoadModule("/src/core/gamepad.ts");
+  const overlayPad = await server.ssrLoadModule("/src/lib/overlaypad.ts");
+  const blockpad = await server.ssrLoadModule("/src/lib/blockpad.ts");
+  blockpad.setBlockpadGamepadDisabled(true);
+  const panel = document.createElement("div");
+  panel.innerHTML = "<button>Run</button>";
+  ui.stageOverlay.append(panel);
+  for (const el of [panel, ...panel.children])
+    Object.defineProperty(el, "offsetParent", { configurable: true, value: document.body });
+  let activations = 0;
+  panel.addEventListener("click", () => activations++);
+  try {
+    overlayPad.registerOverlayPad(panel);
+    await Promise.resolve();
+    pad();
+    gamepad.poll();
+    lesson.open(current.id);
+    assert.equal(lesson.isOpen(), true);
+    pad([0]);
+    gamepad.poll();
+    overlayPad.unregisterOverlayPad(panel);
+    overlayPad.registerOverlayPad(panel);
+    await Promise.resolve();
+    gamepad.poll();
+    assert.equal(activations, 0, "Recreating controls must not revive the dismissal press");
+    pad();
+    gamepad.poll();
+    pad([0]);
+    gamepad.poll();
+    assert.equal(activations, 1);
+  } finally {
+    blockpad.setBlockpadGamepadDisabled(false);
+    overlayPad.unregisterOverlayPad();
+    panel.remove();
+  }
+});
+
+test("closing help preserves the gamepad select list until a fresh cancel press", async () => {
+  const gamepad = await server.ssrLoadModule("/src/core/gamepad.ts");
+  const overlayPad = await server.ssrLoadModule("/src/lib/overlaypad.ts");
+  const blockpad = await server.ssrLoadModule("/src/lib/blockpad.ts");
+  blockpad.setBlockpadGamepadDisabled(true);
+  const panel = document.createElement("div");
+  panel.innerHTML = "<select><option>Sequence</option><option>Fallback</option></select>";
+  ui.stageOverlay.append(panel);
+  for (const el of [panel, ...panel.children])
+    Object.defineProperty(el, "offsetParent", { configurable: true, value: document.body });
+  try {
+    overlayPad.registerOverlayPad(panel);
+    await Promise.resolve();
+    pad();
+    gamepad.poll();
+    pad([0]);
+    gamepad.poll();
+    assert.equal(overlayPad.isOverlayListOpen(), true);
+    pad();
+    gamepad.poll();
+    help.open();
+    gamepad.poll();
+    pad([1]);
+    gamepad.poll();
+    gamepad.poll();
+    assert.equal(help.isOpen(), false);
+    assert.equal(
+      overlayPad.isOverlayListOpen(),
+      true,
+      "Closing help must not cancel the pending selection",
+    );
+    pad();
+    gamepad.poll();
+    pad([1]);
+    gamepad.poll();
+    assert.equal(overlayPad.isOverlayListOpen(), false);
+    assert.equal(overlayPad.isOverlayPadActive(), true);
+  } finally {
+    blockpad.setBlockpadGamepadDisabled(false);
+    overlayPad.unregisterOverlayPad();
+    panel.remove();
+  }
+});
+
+test("releasing panel inputs inside Help makes the first returning press fresh", async () => {
+  const gamepad = await server.ssrLoadModule("/src/core/gamepad.ts");
+  const overlayPad = await server.ssrLoadModule("/src/lib/overlaypad.ts");
+  const blockpad = await server.ssrLoadModule("/src/lib/blockpad.ts");
+  blockpad.setBlockpadGamepadDisabled(true);
+  const panel = document.createElement("div");
+  panel.innerHTML = "<button>Step</button><button>Run</button>";
+  ui.stageOverlay.append(panel);
+  for (const el of [panel, ...panel.children])
+    Object.defineProperty(el, "offsetParent", { configurable: true, value: document.body });
+  let activations = 0;
+  panel.addEventListener("click", () => activations++);
+  try {
+    overlayPad.registerOverlayPad(panel);
+    await Promise.resolve();
+    pad();
+    gamepad.poll();
+    for (const button of [0, 13]) {
+      pad([button]);
+      gamepad.poll();
+      if (button === 0) assert.equal(activations, 1);
+      else assert.equal(document.activeElement, panel.lastElementChild);
+      help.open();
+      gamepad.poll();
+      pad(); // The previous panel press is released while Help owns input.
+      gamepad.poll();
+      pad([1]);
+      gamepad.poll();
+      assert.equal(help.isOpen(), false);
+      pad([button]);
+      gamepad.poll();
+      if (button === 0)
+        assert.equal(activations, 2, "The first new A press must execute after release in Help");
+      else
+        assert.equal(
+          document.activeElement,
+          panel.firstElementChild,
+          "A fresh direction must not inherit its previous repeat timer",
+        );
+      pad();
+      gamepad.poll();
+    }
+  } finally {
+    blockpad.setBlockpadGamepadDisabled(false);
+    overlayPad.unregisterOverlayPad();
+    panel.remove();
+  }
 });

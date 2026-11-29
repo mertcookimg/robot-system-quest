@@ -134,18 +134,22 @@ function holdButton(label: string, key: string, className: string): HTMLButtonEl
   button.className = `touch-button ${className}`;
   button.textContent = label;
 
-  let held = false;
-  const release = () => {
-    if (!held) return;
-    held = false;
+  let activePointer: number | null = null;
+  const release = (event?: Event) => {
+    if (activePointer === null) return;
+    if (event && "pointerId" in event && event.pointerId !== activePointer) return;
+    const pointerId = activePointer;
+    activePointer = null;
+    if (button.hasPointerCapture(pointerId)) button.releasePointerCapture(pointerId);
     button.classList.remove("pressed");
     sendKey(key, false);
   };
 
   button.addEventListener("pointerdown", (event) => {
     event.preventDefault();
+    if (activePointer !== null) return;
+    activePointer = event.pointerId;
     button.setPointerCapture(event.pointerId);
-    held = true;
     button.classList.add("pressed");
     sendKey(key, true);
   });
@@ -237,6 +241,7 @@ function createJoystick(): { element: HTMLElement; release: () => void } {
   base.appendChild(knob);
 
   const held = new Set<MoveKey>();
+  let activePointer: number | null = null;
   const applyKeys = (next: Set<MoveKey>) => {
     for (const key of MOVE_KEYS) {
       if (next.has(key) === held.has(key)) continue;
@@ -265,7 +270,12 @@ function createJoystick(): { element: HTMLElement; release: () => void } {
     applyKeys(next);
   };
 
-  const release = () => {
+  const release = (event?: Event) => {
+    if (event && "pointerId" in event && event.pointerId !== activePointer) return;
+    const pointerId = activePointer;
+    activePointer = null;
+    if (pointerId !== null && base.hasPointerCapture(pointerId))
+      base.releasePointerCapture(pointerId);
     knob.style.transform = "translate(0, 0)";
     applyKeys(new Set());
     base.classList.remove("active");
@@ -273,12 +283,14 @@ function createJoystick(): { element: HTMLElement; release: () => void } {
 
   base.addEventListener("pointerdown", (event) => {
     event.preventDefault();
+    if (activePointer !== null) return;
+    activePointer = event.pointerId;
     base.setPointerCapture(event.pointerId);
     base.classList.add("active");
     update(event);
   });
   base.addEventListener("pointermove", (event) => {
-    if (base.hasPointerCapture(event.pointerId)) update(event);
+    if (event.pointerId === activePointer && base.hasPointerCapture(event.pointerId)) update(event);
   });
   base.addEventListener("pointerup", release);
   base.addEventListener("pointercancel", release);
@@ -347,6 +359,7 @@ export function setupTouchpad(): void {
   let layout = readLayout();
   const setLayout = (next: TouchLayout) => {
     layout = next;
+    releaseActiveMovement();
     joystick.release();
     root.dataset.layout = layout;
     dpadToggle.classList.toggle("active", layout === "dpad");

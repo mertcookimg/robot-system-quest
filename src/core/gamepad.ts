@@ -26,6 +26,7 @@ import {
   isOverlayPadActive,
   isOverlayPadAvailable,
   pollOverlayPad,
+  consumeOverlayPadButtons,
 } from "../lib/overlaypad";
 import * as terminalUi from "./terminal_ui";
 import { sfx } from "./audio";
@@ -131,6 +132,11 @@ function setKey(k: string, held: boolean): void {
   input.setPadKey(k, held);
 }
 
+function consumePanelButtons(pad: Gamepad): void {
+  consumeBlockpadButtons(pad);
+  consumeOverlayPadButtons(pad);
+}
+
 /** Held directions scroll long dialog content at a refresh-rate independent speed. */
 function scrollDialog(pad: Gamepad, target: HTMLElement | null, dt: number): void {
   if (!target) return;
@@ -183,7 +189,7 @@ export function poll(dt = 1 / 60): void {
     isTerminalFocused() ||
     terminalUi.isPadPaletteOpen()
   ) {
-    consumeBlockpadButtons(pad);
+    consumePanelButtons(pad);
   }
   if (isPageInactive()) {
     input.clearPad();
@@ -215,7 +221,7 @@ export function poll(dt = 1 / 60): void {
     if (bEdge || startEdge) {
       lessonModal.dismiss(getCurrentId());
     } else pollDialogActions(pad, lessonModal.lessonControls(), aEdge);
-    consumeBlockpadButtons(pad);
+    consumePanelButtons(pad);
     prevButtons = pad.buttons.map((b) => b.pressed);
     return;
   }
@@ -233,7 +239,7 @@ export function poll(dt = 1 / 60): void {
     );
     if (closeEdge) help.close();
     else pollDialogActions(pad, help.helpControls(), aEdge);
-    consumeBlockpadButtons(pad);
+    consumePanelButtons(pad);
     prevButtons = pad.buttons.map((b) => b.pressed);
     return;
   }
@@ -267,7 +273,7 @@ export function poll(dt = 1 / 60): void {
   if (selectPressed && !(prevButtons[8] ?? false) && !intro.isShown()) {
     if (stageMenu.isOpen()) {
       stageMenu.closeMenu();
-      consumeBlockpadButtons(pad);
+      consumePanelButtons(pad);
       input.clearPad();
       prevButtons = pad.buttons.map((button) => button.pressed);
       return;
@@ -276,7 +282,7 @@ export function poll(dt = 1 / 60): void {
 
   if (stageMenu.isOpen()) {
     stageMenu.pollPad(pad);
-    consumeBlockpadButtons(pad);
+    consumePanelButtons(pad);
     // Snapshot button state before returning (like every other early-return
     // path) so the Select edge-check above stays correct on the next frame —
     // otherwise prevButtons freezes and Select flickers the menu open/closed.
@@ -330,7 +336,7 @@ export function poll(dt = 1 / 60): void {
   }
 
   if (help.isOpen() || isTerminalFocused()) {
-    consumeBlockpadButtons(pad);
+    consumePanelButtons(pad);
     input.clearPad();
     if (!help.isOpen() && (pad.buttons[1]?.pressed ?? false) && !(prevButtons[1] ?? false)) {
       terminalUi.resumeStageControls();
@@ -358,7 +364,7 @@ export function poll(dt = 1 / 60): void {
       closeLearningSupport();
       terminalUi.resumeStageControls();
     } else if (aEdge) (document.activeElement as HTMLElement)?.click();
-    consumeBlockpadButtons(pad);
+    consumePanelButtons(pad);
     prevButtons = pad.buttons.map((b) => b.pressed);
     return;
   }
