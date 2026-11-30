@@ -722,15 +722,18 @@ export function makeNav2Goal(): Stage {
         "このステージは、Nav2でGoalの指定から自動走行までが行われる仕組みを単純化したものです。",
       msgTypes: ["geometry_msgs/msg/PoseStamped", "nav_msgs/msg/Path", "geometry_msgs/msg/Twist"],
       cli: ["ros2 topic echo /goal_pose", "ros2 topic echo /plan", "ros2 topic echo /cmd_vel"],
-      python: `# nav2_simple_commander で 1 行
+      python: `# Example for an already configured and localized Nav2 system.
+import rclpy
 from nav2_simple_commander.robot_navigator import BasicNavigator
 from geometry_msgs.msg import PoseStamped
 
+rclpy.init()
 nav = BasicNavigator()
 nav.waitUntilNav2Active()
 
 goal = PoseStamped()
 goal.header.frame_id = 'map'
+goal.header.stamp = nav.get_clock().now().to_msg()
 goal.pose.position.x = 2.0
 goal.pose.position.y = 1.0
 goal.pose.orientation.w = 1.0
@@ -738,8 +741,11 @@ goal.pose.orientation.w = 1.0
 nav.goToPose(goal)
 while not nav.isTaskComplete():
     feedback = nav.getFeedback()
-    print(f'distance remaining: {feedback.distance_remaining:.2f} m')
-result = nav.getResult()`,
+    if feedback is not None:
+        print(f'distance remaining: {feedback.distance_remaining:.2f} m')
+result = nav.getResult()
+nav.destroy_node()
+rclpy.shutdown()`,
       realWorld: tx(
         "実機のNav2では、地図・自己位置・Costmap・各種Serverを正しく構成すると、RVizからGoalを送れます。PlannerにはNavFn、ControllerにはDWBやRegulated Pure PursuitなどのPluginを選べます。このステージは、A*と簡略化した経路追従を組み合わせた一例です。",
         "On a physical robot, Nav2 can accept RViz goals after the map, localization, costmaps, and servers are configured. Plugins may include NavFn for planning and DWB or Regulated Pure Pursuit for control. This stage models one simplified configuration using A* and path following.",
@@ -831,8 +837,8 @@ export default defineStage({
       en: "Navigation — plan and follow a path",
     },
     learn: {
-      ja: "Goalの位置からA*で/planを計算し、経路上の先読み点へ向くように/cmd_velを更新します。到着後は目標の向きまでその場で回転します。Nav2自体は実行せず、経路計画と経路追従の役割を簡略モデルで学びます。",
-      en: "A* computes /plan from the goal position. A simplified controller updates /cmd_vel toward a lookahead point, then rotates to the goal heading after arrival. This model teaches planning and path-following roles; it does not run Nav2.",
+      ja: "目的地を決めると、ロボットは壁を避ける経路を求め、その経路に沿って走ります。経路を「考える処理」と、実際に「動かす処理」の役割を見比べましょう。このLessonは両者を簡略化したもので、ROS 2のNav2そのものは実行しません。",
+      en: "Choose a destination and the robot plans a path around walls, then follows it. Compare finding a path with controlling motion along it. This lesson simplifies both roles; it does not run ROS 2 Nav2 itself.",
     },
     goal: {
       ja: "位置と向きを指定し、移動または回転が必要なゴールを5回達成しましょう。すでに満たしているゴールは数えません。",
@@ -841,6 +847,10 @@ export default defineStage({
     first: {
       ja: "マウス：目標位置をクリックし、ドラッグで向きを決めて離すと送信します。\nキーボード：矢印で目標位置へ移動し、EnterまたはSpaceを押しながら矢印で向きを決め、Enter／Spaceを離すと送信します。\nゲームパッド：左スティック／十字で位置を決め、Aを押しながら向きを決めて離すと送信します。向きの指定中はEsc／Bで取り消せます。",
       en: "Mouse: click the goal position, drag to choose its heading, then release to send.\nKeyboard: move the cursor with arrows, hold Enter or Space while using arrows to set the heading, then release Enter/Space to send.\nGamepad: position the cursor with the left stick/D-pad, hold A while setting the heading, then release A to send. Esc/B cancels while choosing the heading.",
+    },
+    details: {
+      ja: "経路を探す処理にはA*（A-star search）を使い、経路は/planとして表します。走行中は経路上の少し先の点を目指す速度指令（/cmd_vel）を更新し、到着後に指定の向きへ回転します。実際のナビゲーションでは、地図や自己位置の誤差、動く障害物なども考慮する必要があります。",
+      en: "A* (A-star search) finds a path, represented as /plan. During motion, velocity commands on /cmd_vel guide the robot toward a point slightly ahead on that path; after arrival it rotates to the requested heading. Real navigation also needs to account for map and localization errors, moving obstacles and other conditions.",
     },
   },
   strings: {

@@ -598,9 +598,9 @@ export function makeLocalizationMission(): Stage {
       g.publish("/cmd_vel", fmtCanvasTwist(cmd.v / PX_PER_M, cmd.w));
       g.publish(
         "/amcl_pose",
-        `geometry_msgs/msg/PoseWithCovarianceStamped ` +
+        `geometry_msgs/msg/PoseWithCovarianceStamped summary ` +
           `x:${(estX / PX_PER_M).toFixed(2)} y:${(estY / PX_PER_M).toFixed(2)} ` +
-          `θ:${estTheta.toFixed(2)} cov:${(spread / PX_PER_M).toFixed(2)}m`,
+          `θ:${estTheta.toFixed(2)} spread:${(spread / PX_PER_M).toFixed(2)}m`,
       );
       g.publish(
         "/particle_cloud",
@@ -989,10 +989,13 @@ export function makeLocalizationMission(): Stage {
     lesson: "Monte Carlo Localization / Particle Filter",
     lessonCmd: "ros2 topic echo /amcl_pose",
     ros2: {
-      title: tx("MCL — 既知の地図の中で姿勢を推定する", "MCL — estimate pose inside a known map"),
+      title: tx(
+        "MCL — 既知の地図の中で位置と向きを推定する",
+        "MCL — estimate pose inside a known map",
+      ),
       summary: tx(
-        "このLessonはMCL（Monte Carlo Localization）を600粒子で実行します。移動による予測、LiDAR観測との照合、再サンプリングを繰り返して姿勢の不確かさを更新します。Nav2のAMCL（Adaptive Monte Carlo Localization）のような粒子数の適応的調整は行いません。Gでは粒子だけを全域へ配置し直し、機体は動かしません。クリア判定には、このシミュレーションだけが知る真の姿勢との誤差も使います。",
-        "This lesson runs MCL (Monte Carlo Localization) with 600 fixed particles, updating pose uncertainty through motion prediction, LiDAR weighting and resampling. It does not adapt particle count like Nav2's AMCL (Adaptive Monte Carlo Localization). G redistributes only the particles, not the robot. The clear check also uses pose error against ground truth available to this simulation.",
+        "このLessonはMCL（Monte Carlo Localization）を600粒子で実行します。移動による予測、LiDAR観測との照合、再サンプリングを繰り返して位置と向きの不確かさを更新します。Nav2のAMCL（Adaptive Monte Carlo Localization）のような粒子数の適応的調整は行いません。Gでは粒子だけを全域へ配置し直し、機体は動かしません。クリア判定には、このシミュレーションだけが知る真の位置との距離も使います。端末のspreadは粒子の位置の広がりを示す距離で、共分散行列ではありません。",
+        "This lesson runs MCL (Monte Carlo Localization) with 600 fixed particles, updating pose uncertainty through motion prediction, LiDAR weighting and resampling. It does not adapt particle count like Nav2's AMCL (Adaptive Monte Carlo Localization). G redistributes only the particles, not the robot. The clear check also uses position error against ground truth available to this simulation. Terminal spread is a distance describing particle-position dispersion, not a covariance matrix.",
       ),
       msgTypes: [
         "geometry_msgs/msg/PoseWithCovarianceStamped",
@@ -1036,7 +1039,7 @@ class ParticleFilter:
         self.p = self.p[idx]
         self.w = np.full(len(self.p), 1.0 / len(self.p))`,
       realWorld: tx(
-        "実機ではNav2のamcl Nodeが、既知の地図（/map）、LiDAR（/scan）、Odometry（TF odom → base_link）を入力として姿勢を推定します。/initialposeで初期姿勢を与え、`/reinitialize_global_localization`で地図全域に仮説を配置し直せます。SLAMはMappingとLocalizationを別々に実行するのではなく、地図と姿勢を互いに関連付けて推定します。",
+        "実機ではNav2のamcl Nodeが、既知の地図（/map）、LiDAR（/scan）、Odometry（TF odom → base_link）を入力として位置と向きを推定します。/initialposeで初期の位置・向きを与え、`/reinitialize_global_localization`で地図全域に仮説を配置し直せます。SLAMはMappingとLocalizationを別々に実行するのではなく、地図と位置・向きを互いに関連付けて推定します。",
         "On a real robot, Nav2's AMCL node estimates pose from a known /map, LiDAR /scan, and odometry (tf odom→base_link). You can provide an initial pose through /initialpose or redistribute hypotheses globally with `/reinitialize_global_localization`. SLAM does more than run separate mapping and localization processes at the same time: it estimates map and pose as a coupled problem.",
       ),
       state: {
@@ -1133,16 +1136,20 @@ export default defineStage({
       en: "Localization — Particle Filter (MCL)",
     },
     learn: {
-      ja: "MCL（Monte Carlo Localization）は、位置と向きの候補を粒子で表す自己位置推定です。移動に合わせて候補を予測し、地図から予測した壁までの距離とLiDAR観測が合う候補に大きな重みを与えて再サンプリングします。似た形の場所では複数の候補が残るため、形の違いを観測できる場所へ移動しましょう。ここでは600粒子で固定し、Nav2のAMCL（Adaptive Monte Carlo Localization）による粒子数の調整は再現しません。",
-      en: "MCL (Monte Carlo Localization) represents position and heading hypotheses as particles. Motion predicts each hypothesis; matching map-predicted wall distances to LiDAR observations sets its weight before resampling. Similar geometry can leave multiple candidates, so move where different wall shapes become observable. This model fixes the count at 600 particles, without the particle-count adaptation of Nav2's AMCL (Adaptive Monte Carlo Localization).",
+      ja: "似た形の部屋では、ロボットが今どちらにいるかを見分けにくくなります。青い点は「ここにいるかもしれない」という位置と向きの候補です。特徴のある壁へ近づき、測った距離と地図が合う候補へ絞られていく様子を見ましょう。",
+      en: "In similar-looking rooms, it can be difficult to tell where the robot is. Blue particles represent possible positions and orientations. Approach a distinctive wall and watch the candidates narrow as measured distances agree with the map.",
     },
     goal: {
-      ja: "よく似た2つの部屋に残る候補を、壁までの距離の違いから絞りましょう。★は右側にだけある特徴的な壁を示す目印です。WASD / 矢印キーで、その壁が観測できる場所へ移動します。フィルタが認識するのは★の記号ではなく距離の違いです。LOCALIZEメーターが満タンでクリア。Gは粒子の全域再配置で、機体はその場に残ります。星の数は所要時間で決まります。",
-      en: "Distinguish the candidates in two similar rooms using differences in wall distances. The ★ marks a distinctive wall present only on the right. Drive with WASD / arrows where that geometry can be observed; the filter compares ranges, not the star symbol. Fill LOCALIZE to clear. G redistributes particles globally while the robot stays in place. Stars depend on total time.",
+      ja: "WASD / 矢印キーで★の壁を観測できる場所へ移動し、LOCALIZEメーターを満タンにします。★は特徴のある壁の目印で、ロボットが使うのは記号ではなく壁までの距離です。星の数は所要時間で決まります。",
+      en: "Use WASD / arrows to reach a place where the wall marked ★ can be observed, and fill the LOCALIZE meter. The star marks distinctive geometry; the robot uses wall distances, not the symbol. Stars depend on total time.",
     },
     first: {
-      ja: "まず2つの「?」リングと青い粒子を確認します。紫の◆（EST）は推定位置、黄色い機体は実際の位置です。★で示す壁の付近へ移動し、距離観測が変わると「残り候補」と粒子の広がりがどう変わるか見ましょう。",
-      en: "First inspect the two '?' rings and blue particles. The purple diamond (EST) is the estimate; the yellow robot is the true pose. Drive near the wall marked ★ and watch how changing range observations affect the remaining candidates and particle spread.",
+      ja: "まず2つの「?」リングと青い点を見ます。紫の◆（EST）は推定した場所、黄色い機体は実際の場所です。★の壁へ近づき、候補が集まる場所と広がりを比べましょう。Gで機体を動かさず候補を全体に置き直せます。",
+      en: "Inspect the two ? rings and blue particles. The purple diamond (EST) shows the estimated location; the yellow robot shows the actual location. Approach the ★ wall and compare where candidates cluster and how widely they spread. G redistributes candidates without moving the robot.",
+    },
+    details: {
+      ja: "MCL（Monte Carlo Localization）は、位置と向きの候補を多数の粒子で表す方法です。移動に合わせて候補を動かし、観測と地図が合う候補ほど大きな重みを付け、重みに応じて候補を選び直します（再サンプリング）。ここでは600粒子に固定し、Nav2のAMCL（Adaptive Monte Carlo Localization）が行う粒子数の調整は再現しません。粒子が集中しても、観測が紛らわしい場合などは正しい場所とは限りません。",
+      en: "MCL (Monte Carlo Localization) represents possible poses with many particles. Motion moves each candidate; agreement between observations and the map gives it a higher weight. Candidates are then selected again according to those weights (resampling). This lesson fixes the count at 600, without the particle-count adaptation in Nav2 AMCL (Adaptive Monte Carlo Localization). A concentrated cloud can still be wrong when observations are ambiguous.",
     },
   },
   strings: {

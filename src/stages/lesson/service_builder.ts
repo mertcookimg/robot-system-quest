@@ -718,7 +718,7 @@ export function makeService(): Stage {
       summary:
         "ROS 2のServiceは、必要なときに呼び出すRequest/Response形式の通信です。" +
         "通常、1つのService名に1つのServerを用意し、複数のClientから呼び出せます。" +
-        "継続的にデータを配信するPub/Subとは異なり、処理を要求して結果を受け取る用途に適しています（例：lamp on/off、take_picture、reset_odom）。" +
+        "要求ごとに応答を受け取る用途に適しています（例：lamp on/off、take_picture、reset_odom）。一方、Pub/Subでは要求への応答とは独立して、周期的なデータや出来事を配信します。" +
         "接続するにはService名とsrv型の両方が一致している必要があります。",
       msgTypes: ["std_srvs/srv/Trigger", "std_msgs/msg/String"],
       cli: [
@@ -733,7 +733,7 @@ export function makeService(): Stage {
       },
       realWorld: tx(
         "実機のROS 2では、ros2 service listで利用可能なServiceを確認し、ros2 service callで動作を試せます。LifecycleやParameterなどの機能でも、内部でServiceが利用されています。",
-        "Real ROS2: list available services with ros2 service list, then test them via ros2 service call. Most of Lifecycle, Param, and the various tools rely on Service under the hood.",
+        "In real ROS 2, list available services with ros2 service list and try requests with ros2 service call. Features such as lifecycle transitions and parameter access also use services internally.",
       ),
     },
     init,
@@ -792,16 +792,20 @@ export default defineStage({
       en: "Service — request/response, one call at a time",
     },
     learn: {
-      ja: "ServiceはROS 2のRequest/Response通信です。通常、1つのService名に1つのServerを用意し、複数のClientからRequestを送れます。Serverが利用可能で処理が完了すればResponseが返りますが、Client側では未接続やタイムアウトも考慮します。通信にはService名とsrv型の一致が必要です。Nodeの中から呼び出す場合はExecutorとCallbackの構成に注意し、必要に応じてcall_async（非同期呼び出し）を使います。",
-      en: "A Service is ROS 2 request/response communication. Normally one server owns a service name, while multiple clients may send requests. A server returns a response when it is available and completes the request, so clients must still handle unavailability and timeouts. Service name and srv type must match. Inside a node, consider the executor and callback arrangement and use an asynchronous call when appropriate.",
+      ja: "Serviceは、処理を頼んで、その返事を受け取る通信です。依頼する側をClient、処理して応答する側をServerと呼びます。接続しただけでは動かず、CALLを押すたびに要求と応答が1往復する様子を確かめます。",
+      en: "A Service sends a request and receives a response. The Client makes the request and the Server handles it and replies. Connecting alone does not move the robot: each press of CALL creates one request–response exchange.",
     },
     goal: {
-      ja: "Client NodeとServer Nodeを正しいService名とsrv型でつなぎ、CALLを繰り返してロボットをGOALまで進めましょう。1回につき1組のRequest/Responseが発生し、8回のCALLで到達します。",
-      en: "Wire the Client and Server with a matching service name and srv type, then repeat CALL to move the robot to the GOAL. Each call performs one request/response exchange; eight calls reach the goal.",
+      ja: "ClientとServerを、同じService名とデータ形式（srv型）でつなぎます。CALLを8回繰り返し、ロボットをGOALまで進めましょう。",
+      en: "Connect the Client and Server with matching service names and data formats (srv types). Press CALL eight times to move the robot to GOAL.",
     },
     first: {
-      ja: "左右どちらかのポートをタップしてから、もう一方をタップします。接続後は画面下のCALLを押すたびに、1組のRequest/Responseが発生します。",
-      en: "Tap either port, then tap the other one. Once connected, each press of CALL below the canvas performs one request/response exchange.",
+      ja: "左右のポートを順にタップして接続します。次に画面下のCALLを1回押し、要求（Request）と応答（Response）が流れる様子を見ましょう。",
+      en: "Tap the left and right ports in turn to connect them. Then press CALL once below the canvas and watch the Request and Response travel between them.",
+    },
+    details: {
+      ja: "実際のROS 2では通常、1つのService名に1つのServerを用意し、複数のClientが要求できます。応答が来ない場合に備え、待ち時間の上限（タイムアウト）も考えます。Node内から呼び出す場合は、出来事に応じて実行するCallbackと、その実行を管理するExecutorの構成を確認します。応答を待つ間も他の処理を進めるため、非同期呼び出し（call_async）と処理の配置を検討します。",
+      en: "In real ROS 2, one server normally owns a service name and multiple clients can make requests. Clients also need a time limit (timeout) if no response arrives. A callback is a function invoked for an event; an executor schedules such functions. For calls made inside a node, consider asynchronous calls such as call_async and the callback arrangement so other work can proceed while awaiting a reply.",
     },
   },
   strings: {

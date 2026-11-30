@@ -365,8 +365,8 @@ for (const language of ["ja", "en"] as const) {
     )!.name;
     assert.equal(topic, "/robot/lidar/scan");
     assert.ok(document.getElementById("be-palette-hint")!.textContent!.includes(topic));
-    assert.ok(t("lidar_avoidance.lesson.learn").includes(topic));
-    assert.ok(guideCopyFor(stage).overview.includes(topic));
+    assert.ok(t("lidar_avoidance.lesson.details").includes(topic));
+    assert.ok(guideCopyFor(stage).details?.some((paragraph) => paragraph.includes(topic)));
   });
 
   for (const name of ["L5", "L7"] as const) {
@@ -394,7 +394,11 @@ for (const language of ["ja", "en"] as const) {
       if (language === "en") assert.doesNotMatch(toggle.title, /[ぁ-んァ-ヶ一-龯]/);
       if (name === "L7") {
         assert.ok(toggle.title.includes("/robot/odometry/odometry"));
-        assert.ok(guideCopyFor(stage).overview.includes("/robot/odometry/odometry"));
+        assert.ok(
+          guideCopyFor(stage).details?.some((paragraph) =>
+            paragraph.includes("/robot/odometry/odometry"),
+          ),
+        );
       }
     });
   }

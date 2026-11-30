@@ -298,12 +298,12 @@ export function makeIkReach(): Stage {
     ros2: {
       title: tx(
         "Inverse Kinematics — 手先の目標位置から関節角を逆算する",
-        "Inverse Kinematics — command the tip pose, solve back for joint angles",
+        "Inverse Kinematics — command the tip position, solve back for joint angles",
       ),
       summary:
         "手先（tip）の目標位置を動かすと、アームが逆運動学（IK）で関節角を逆算して追従します。" +
-        "IKにはelbow-up / elbow-downの2つの解があり、到達できるのはアームの作業領域内だけです。" +
-        "腕が伸び切る特異点付近では、わずかな手先の移動でも大きな関節角の変化が必要になります。HUDのmanip（|sin(q2)|）は、この姿勢に近づくと0へ近づきます。",
+        "この平面2関節アームでは通常、肘を曲げる向きが異なる2つの位置解があり、関節制限によって選べない解もあります。手先の向きは独立には指定しません。" +
+        "腕が伸び切る特異点付近では、動かす方向によっては、わずかな手先の移動に大きな関節角の変化が必要になります。HUDのmanipは|sin(q2)|を滑らかに表示する簡易指標で、伸び切る姿勢に近づくと0へ近づきます。",
       msgTypes: ["geometry_msgs/msg/PoseStamped", "sensor_msgs/msg/JointState"],
       cli: [
         "ros2 topic echo /tip_target",
@@ -326,8 +326,8 @@ def ik(x, y, L1, L2, elbow_up=True):
     q1 = math.atan2(y, x) - math.atan2(L2*math.sin(q2), L1 + L2*math.cos(q2))
     return q1, q2`,
       realWorld: tx(
-        "実機では、MoveIt 2やmoveit_servoがCartesian Jog（手先の速度・位置指令）をIKで関節指令に変換し、joint_trajectory_controllerへ渡します。このステージのTopicとPoseStampedは、その入力部分を表しています。",
-        "On real hardware MoveIt 2 / moveit_servo turns a Cartesian jog (tip velocity/pose) into joint commands via IK and hands them to joint_trajectory_controller — PoseStamped here is that entry point.",
+        "実機のMoveIt Servoでは、手先の速度や位置・向きの指令から、ヤコビ行列やIKソルバーを使って関節指令を求めます。出力先と形式は使用するコントローラーに合わせて設定します。この教材はPoseStampedの位置だけを2次元の目標として扱い、手先の向きは独立には指定しません。",
+        "MoveIt Servo computes joint commands from end-effector velocity or pose commands using Jacobian calculations or an IK solver. The output format and destination are configured for the chosen controller. This lesson uses only the position in PoseStamped as a 2D target; end-effector orientation is not independently commanded.",
       ),
       state: {
         nodes: ["/ik_reach", "/robot_state_publisher"],
@@ -381,7 +381,7 @@ export default defineStage({
   <line x1="218" y1="52" x2="226" y2="52" stroke="light-dark(#925b00, #fbbf24)" stroke-width="1.5"/>
   <line x1="238" y1="52" x2="246" y2="52" stroke="light-dark(#925b00, #fbbf24)" stroke-width="1.5"/>
   <!-- flow: cursor → IK → joints -->
-  <text x="300" y="40" fill="light-dark(#925b00, #fbbf24)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">tip pose</text>
+  <text x="300" y="40" fill="light-dark(#925b00, #fbbf24)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">tip position</text>
   <line x1="300" y1="48" x2="300" y2="64" stroke="light-dark(#087764, #5eead4)" stroke-width="2" marker-end="url(#ld-ik_reach-arrow)"/>
   <text x="300" y="80" fill="light-dark(#087764, #5eead4)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">IK</text>
   <line x1="300" y1="86" x2="300" y2="100" stroke="light-dark(#087764, #5eead4)" stroke-width="2" marker-end="url(#ld-ik_reach-arrow)"/>
@@ -394,8 +394,8 @@ export default defineStage({
       en: "IK Reach — command the tip directly",
     },
     learn: {
-      ja: "逆運動学（IK：Inverse Kinematics）は、手先の目標から関節角を求めます。この平面2関節アームでは通常、肘の向きによる2つの解がありますが、作業領域や関節制限で届かない位置もあります。腕が伸び切る特異点付近では、小さな手先移動に大きな関節角の変化が必要になることがあります。Joint Teleopと操作を比べましょう。",
-      en: "IK (Inverse Kinematics) finds joint angles for a tip goal. This planar two-joint arm generally has two elbow configurations, subject to workspace and joint limits. Near full extension, a singularity, small tip movements can require large joint-angle changes. Compare tip control with Joint Teleop.",
+      ja: "今度は関節を1つずつ動かす代わりに、手先を置きたい場所を指定します。その目標に必要な関節角を求める計算が逆運動学です。目標を動かし、腕の形が変わる様子や、届かない場所を確かめましょう。",
+      en: "Instead of moving each joint yourself, choose where you want the arm tip to be. Inverse kinematics computes the joint angles needed for that target. Move the target and observe changing arm shapes and places the arm cannot reach.",
     },
     goal: {
       ja: "カーソル（マウス / 矢印キー）で手先の目標位置を動かし、①から⑥まで順番に触れましょう。届かない位置では作業領域の境界が赤く光ります。Eで肘の向きを切り替えられます。",
@@ -404,6 +404,10 @@ export default defineStage({
     first: {
       ja: "まずカーソルをターゲット①に重ねましょう。アームがIKによって自動的に追従します。次にEで肘の向きを反転し、腕の形が変わる様子を確認してください。",
       en: "Just hover the cursor over target ①; the arm follows via IK. Then press E to flip the elbow and watch the arm change shape.",
+    },
+    details: {
+      ja: "逆運動学（IK：Inverse Kinematics）では、同じ手先位置に複数の関節角の組が対応することがあります。この平面2関節アームでは、通常、肘を曲げる向きの違う2つの解があります。リンク長や関節制限によって解がない目標もあります。腕が伸び切る特異点付近では、小さな手先移動に大きな関節角の変化が必要になることがあります。",
+      en: "Inverse Kinematics (IK) can have several sets of joint angles for one tip position. This planar two-joint arm normally has two elbow configurations; link lengths and joint limits also make some targets unreachable. Near a fully extended configuration, a singularity, a small tip movement can require a large change in joint angles.",
     },
   },
   strings: {

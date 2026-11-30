@@ -650,16 +650,20 @@ export default defineStage({
       en: "Behavior Tree — build a tree that chooses a route",
     },
     learn: {
-      ja: "Behavior Tree（BT）は、条件や行動が返す結果を、親ノードの規則でつなぐ仕組みです。Sequenceは成功なら次の子へ、Fallbackは失敗なら次の子へ進みます。どちらもRUNNING（実行中）の子の完了を待ちます。",
-      en: "A Behavior Tree (BT) combines condition and action results through parent-node rules. Sequence advances on SUCCESS; Fallback advances on FAILURE. Both wait while a child is RUNNING.",
+      ja: "通路が空いていれば直進し、ふさがっていれば迂回する。このような条件と行動を木の形につなぐ仕組みがBehavior Treeです。条件が成立したことと、ロボットが目的地に着いたことを区別して、次にどの枝へ進むかを追いましょう。",
+      en: "Go straight when a passage is open, or take a detour when it is blocked. A Behavior Tree connects conditions and actions in a tree. Follow which branch runs next, distinguishing a true condition from the robot reaching its destination.",
     },
     goal: {
       ja: "同じ木で、通路が空いていれば直進し、塞がっていれば直進を試さず迂回してください。2つの場面で条件を満たすとクリアです。",
       en: "Use one tree to go direct on a clear passage and to detour without trying a blocked direct route. Meet both scenarios to clear.",
     },
     first: {
-      ja: "「1ステップ」で初期の木を追います。条件の結果が親へ返ると、どの子が選ばれるでしょうか。木の中の2つの選択欄を変え、両方の場面を試してください。",
-      en: "Use Step to follow the starting tree. Which child runs after a result returns to its parent? Change the two selectors inside the tree, then test both scenarios.",
+      ja: "まず「1ステップ」で、どの枝が選ばれるか見ます。Sequenceは成功したら次へ、Fallbackは失敗したら別の枝へ進む規則です。木の中の2つの選択欄や枝の順序を変え、通路が空いた場面とふさがった場面を試しましょう。",
+      en: "First select Step to see which branch runs. Sequence advances after success; Fallback tries another branch after failure. Change the two selectors or branch order in the tree, then test both the open and blocked passage.",
+    },
+    details: {
+      ja: "各ノードはSUCCESS（成功）・FAILURE（失敗）・RUNNING（実行中）を親へ返します。Sequenceは子が成功すると次へ進み、失敗すると止まります。Fallbackは子が失敗すると次を試し、成功するとそこで終わります。この教材では実行中の子を続け、前の条件は評価し直しません。条件を繰り返し評価するReactive Sequenceなどの種類もあります。条件のSUCCESSは「条件が成立した」という意味なので、木全体がSUCCESSでも課題を達成したとは限りません。",
+      en: "Nodes return SUCCESS, FAILURE or RUNNING to their parent. A Sequence advances after a child succeeds and stops on failure. A Fallback tries the next child after failure and stops on success. This lesson continues a running child without rechecking earlier conditions; variants such as Reactive Sequence can recheck them. A condition returning SUCCESS means it is true, so even tree SUCCESS does not necessarily mean the task was accomplished.",
     },
   },
   strings: {

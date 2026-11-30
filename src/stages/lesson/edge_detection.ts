@@ -5,10 +5,8 @@ import { theme, withA } from "../../core/theme";
 
 import { stageColor } from "../../lib/stage_colors";
 
-// edge_detection: Camera Line Follower
-// Connects the blur → canny pipeline learned in image_processing to a
-// pseudo-onboard camera and drives a line follower that steers on the
-// centroid of the canny mask. Builds on lesson 7.
+// edge_detection: brightness edges after the grayscale/smoothing lesson.
+// A manually driven camera mission with optional fixed-frame comparisons.
 //
 // The teleop + pseudo-camera plumbing (map, walls, camera capture,
 // projection, physics, top-down rendering) lives in lib/camera_mission —
@@ -17,8 +15,11 @@ import { type Stage, type GameContext } from "../../types";
 import { defineStage } from "../../core/stage_def";
 import { drawHint, COLORS, clearBackground } from "../../lib/draw";
 import { rosAngularFromCanvas } from "../../lib/control_math";
-import { toGray, gaussianBlur, cannyEdges, GAUSSIAN_SIGMA_MAX } from "../../lib/imgproc";
-import { setupBlockProgram, type BlockProgramHandle } from "../../lib/block_program";
+import { toGray, gaussianBlur, cannyEdges } from "../../lib/imgproc";
+import { mountEdgeControls, type EdgeSettings } from "../../lib/edge_controls";
+import { isOverlayPadActive } from "../../lib/overlaypad";
+import { isStageInteractionBlocked, isTypingTarget } from "../../lib/input_guard";
+import "../../styles/33-edge-controls.css";
 import {
   createCameraMission,
   type CameraTarget,
@@ -29,7 +30,7 @@ import {
   FOCAL_LEN,
 } from "../../lib/camera_mission";
 import { formatPose } from "../../lib/hud";
-import { t, tx } from "../../i18n";
+import { t, tx, onLangChange } from "../../i18n";
 
 const TOPIC_CMD = "/cmd_vel";
 const TOPIC_IMG = "/image_raw";
@@ -53,23 +54,21 @@ const TARGETS: CameraTarget[] = [
   { x: 280, y: 100, r: 12, color: "#86efac", label: "GREEN" },
 ];
 
-type Block =
-  { kind: "gaussian_blur"; sigma: number } | { kind: "canny"; low: number; high: number };
-
-function defaultBlock(kind: Block["kind"]): Block {
-  if (kind === "gaussian_blur") return { kind, sigma: 1.0 };
-  return { kind: "canny", low: 50, high: 120 };
-}
-
 export function makeCameraMission(): Stage {
   let g!: GameContext;
-  const mission = createCameraMission({ targets: TARGETS, linePath: LINE_PATH });
+  const mission = createCameraMission({
+    targets: TARGETS,
+    linePath: LINE_PATH,
+    gamepadControls: "panel",
+  });
   const { robot, particles, captured } = mission;
-  let program: Block[] = [];
+  const settings: EdgeSettings = { sigma: 1, low: 35, high: 90 };
+  let frozen = false;
+  let waitingForDriveRelease = false;
+  let frameId = 0;
   let isRunning = false;
   let elapsed = 0;
   let pubAcc = 0;
-  let runCount = 0;
   let cleared = false;
 
   // Last pipeline result.
@@ -84,153 +83,91 @@ export function makeCameraMission(): Stage {
   let lastPipelineMs = 0;
 
   let editorEl: HTMLElement | null = null;
-  let statusBadgeEl: HTMLElement | null = null;
-  let bp: BlockProgramHandle | null = null;
+  let controls: ReturnType<typeof mountEdgeControls> | null = null;
+  let canvasWrap: HTMLElement | null = null;
+  let canvasDisplay = "";
+  let offLanguage = () => {};
 
-  function setStatusBadge(text: string, kind: "" | "running" | "success" | "error") {
-    if (!statusBadgeEl) return;
-    statusBadgeEl.textContent = text;
-    statusBadgeEl.classList.remove("running", "success", "error");
-    if (kind) statusBadgeEl.classList.add(kind);
+  function refreshStatus() {
+    if (cleared) return;
+    g.setStatus(
+      frozen
+        ? tx("同じ画像で設定を比較中", "Comparing settings on the same frame")
+        : t(isRunning ? "edge_detection.run_msg2" : "edge_detection.tip"),
+      "",
+    );
+  }
+
+  function captureFrame() {
+    camRgba = mission.captureCamera();
+    frameId++;
   }
 
   function reset() {
     mission.reset();
-    elapsed = 0;
-    pubAcc = 0;
-    cleared = false;
-    isRunning = false;
+    elapsed = pubAcc = 0;
+    cleared = isRunning = frozen = false;
+    waitingForDriveRelease = false;
     lastV = lastW = 0;
     targetSeen.length = 0;
+    if (canvasWrap) canvasWrap.style.display = canvasDisplay;
     g.ghost.startRecording();
-    setStatusBadge("idle", "");
     g.setStatus(t("edge_detection.tip"), "");
-    refreshProgramUI();
+    captureFrame();
+    runImagePipeline(false);
+    controls?.refresh();
+  }
+
+  function toggleFreeze() {
+    frozen = !frozen;
+    waitingForDriveRelease = true;
+    lastV = lastW = 0;
+    // Capture at the current pose before pausing; projection and image stay aligned.
+    captureFrame();
+    if (canvasWrap) canvasWrap.style.display = frozen ? "none" : canvasDisplay;
+    runImagePipeline(false);
+    controls?.refresh();
+    refreshStatus();
   }
 
   function init(ctx: GameContext) {
     g = ctx;
     editorEl = document.getElementById("block-editor");
-    statusBadgeEl = document.getElementById("be-status");
-    if (editorEl) editorEl.style.display = "";
+    if (editorEl) editorEl.style.display = "none";
+    canvasWrap = g.canvas.closest<HTMLElement>(".canvas-wrap");
+    canvasDisplay = canvasWrap?.style.display ?? "";
     mission.enter(ctx);
-
-    if (program.length === 0 && runCount === 0) {
-      // Default sample: slightly low σ → noisy but tunable to a working state.
-      program = [
-        { kind: "gaussian_blur", sigma: 0.6 },
-        { kind: "canny", low: 35, high: 90 },
-      ];
-    }
-
-    bp = setupBlockProgram<Block>({
-      program,
-      paletteHint: t("edge_detection.palette_hint"),
-      blockKinds: [
-        {
-          kind: "gaussian_blur",
-          label: "gaussian_blur",
-          args: "sigma",
-          defaults: () => defaultBlock("gaussian_blur"),
-          params: (b) =>
-            b.kind === "gaussian_blur"
-              ? [
-                  {
-                    key: "sigma",
-                    value: b.sigma,
-                    step: 0.1,
-                    min: 0,
-                    max: GAUSSIAN_SIGMA_MAX,
-                    unit: "σ",
-                  },
-                ]
-              : [],
-        },
-        {
-          kind: "canny",
-          label: "canny",
-          args: "low, high",
-          defaults: () => defaultBlock("canny"),
-          params: (b) =>
-            b.kind === "canny"
-              ? [
-                  { key: "low", value: b.low, step: 5, unit: "low" },
-                  { key: "high", value: b.high, step: 5, unit: "high" },
-                ]
-              : [],
-        },
-      ],
-      isRunning: () => isRunning,
-      activeWhenRunning: true,
-      liveStructureEditing: true,
-      onRun: () => onRun(),
-      onStop: () => onStop(),
-      onClear: () => {
-        onStop();
-        program.length = 0;
-      },
+    controls = mountEdgeControls({
+      settings,
+      frozen: () => frozen,
+      onFreeze: toggleFreeze,
+      onChange: () => runImagePipeline(false),
+      canvas: g.canvas,
+      width: IMG_W,
+      height: IMG_H,
     });
-
     reset();
-    mission.captureCamera();
+    offLanguage = onLangChange(refreshStatus);
   }
 
   function dispose() {
-    if (editorEl) editorEl.style.display = "none";
-    bp?.dispose();
-    bp = null;
+    offLanguage();
+    controls?.dispose();
+    controls = null;
+    if (canvasWrap) canvasWrap.style.display = canvasDisplay;
     mission.leave();
-  }
-
-  function refreshProgramUI() {
-    bp?.refresh();
-  }
-
-  // RUN/STOP exist as no-ops in teleop mode (used for timer reset).
-  function onRun() {
-    runCount++;
-    mission.resetRun();
-    elapsed = 0;
-    pubAcc = 0;
-    cleared = false;
-    isRunning = true;
-    lastV = lastW = 0;
-    g.ghost.startRecording();
-    setStatusBadge("running", "running");
-    g.setStatus(t("edge_detection.run_msg"), "var(--accent)");
-    refreshProgramUI();
-  }
-
-  function onStop() {
-    if (!isRunning) return;
-    isRunning = false;
-    lastV = 0;
-    lastW = 0;
-    setStatusBadge("stopped", "");
-    g.setStatus(t("edge_detection.stop"), "var(--warn)");
-    refreshProgramUI();
   }
 
   // ====================================================================
   // Update each frame: capture → image processing → manual cmd_vel → physics.
   // ====================================================================
-  function runImagePipeline() {
-    camRgba = mission.captureCamera();
+  function runImagePipeline(allowCapture = true) {
     const t0 = performance.now();
-    let gray = toGray(camRgba, IMG_W, IMG_H);
-    detected.fill(0);
-    for (const block of program) {
-      if (block.kind === "gaussian_blur") {
-        gray = gaussianBlur(gray, IMG_W, IMG_H, block.sigma);
-      } else if (block.kind === "canny") {
-        const low = Math.max(0, Math.min(block.low, block.high));
-        const high = Math.max(low, block.high);
-        detected = cannyEdges(gray, IMG_W, IMG_H, low, high);
-      }
-    }
+    const gray = gaussianBlur(toGray(camRgba, IMG_W, IMG_H), IMG_W, IMG_H, settings.sigma);
+    detected = cannyEdges(gray, IMG_W, IMG_H, settings.low, settings.high);
     lastPipelineMs = performance.now() - t0;
-    // For each target: project to camera and capture if canny mask shows edges.
-    updateTargetCapture();
+    updateTargetCapture(allowCapture && !frozen);
+    if (frozen) controls?.drawPreview(gray, detected);
   }
 
   // Circle detection score:
@@ -292,7 +229,7 @@ export function makeCameraMission(): Stage {
   const CAPTURE_THRESHOLD = 0.4; // 40% ring match captures the target
   const MIN_PROJ_R = 5;
 
-  function updateTargetCapture() {
+  function updateTargetCapture(allowCapture: boolean) {
     targetSeen.length = 0;
     for (let i = 0; i < TARGETS.length; i++) {
       if (captured[i]) continue;
@@ -304,7 +241,7 @@ export function makeCameraMission(): Stage {
       if (projR < MIN_PROJ_R) continue;
       const score = captureScore(proj.xi, proj.yi, projR);
       targetSeen.push({ idx: i, xi: proj.xi, yi: proj.yi, r: projR, score });
-      if (score >= CAPTURE_THRESHOLD) {
+      if (allowCapture && score >= CAPTURE_THRESHOLD) {
         captured[i] = true;
         g.shake(0.18);
         particles.burst(t.x, t.y, t.color, 18, 180);
@@ -321,23 +258,31 @@ export function makeCameraMission(): Stage {
     particles.update(dt);
     if (cleared) return;
     mission.decayBump(dt);
-    mission.pollTuneToggle();
-
-    const { v, w } = mission.readDrive();
+    const drive = mission.readDrive();
+    if (drive.v === 0 && drive.w === 0) waitingForDriveRelease = false;
+    const inputBlocked =
+      frozen ||
+      waitingForDriveRelease ||
+      isOverlayPadActive() ||
+      isStageInteractionBlocked() ||
+      isTypingTarget(document.activeElement);
+    const { v, w } = inputBlocked ? { v: 0, w: 0 } : drive;
     lastV = v;
     lastW = w;
 
     // Only count as "running" when moving — idle doesn't advance the timer.
     if (!isRunning && (v !== 0 || w !== 0)) {
       isRunning = true;
-      setStatusBadge("running", "running");
       g.setStatus(t("edge_detection.run_msg2"), "var(--accent)");
     }
-    if (isRunning) elapsed += dt;
+    if (isRunning && !frozen && !isOverlayPadActive()) elapsed += dt;
     g.ghost.recordPose(elapsed, robot.x, robot.y, robot.theta);
 
-    // Image processing pipeline (every frame — edge map updates live).
-    runImagePipeline();
+    // Pausing preserves the camera noise too; setting changes recompute on demand.
+    if (!frozen) {
+      captureFrame();
+      runImagePipeline();
+    }
 
     // Pseudo-publish /cmd_vel and /image_raw messages.
     pubAcc += dt;
@@ -349,7 +294,7 @@ export function makeCameraMission(): Stage {
       );
       g.publish(
         TOPIC_IMG,
-        `sensor_msgs/msg/Image ${IMG_W}x${IMG_H} bgr8 (pipeline ${lastPipelineMs.toFixed(1)}ms)`,
+        `sensor_msgs/msg/Image ${IMG_W}x${IMG_H} rgba8 frame:${frameId} frozen:${frozen} sigma:${settings.sigma} low:${settings.low} high:${settings.high} (pipeline ${lastPipelineMs.toFixed(1)}ms)`,
       );
     }
 
@@ -360,11 +305,10 @@ export function makeCameraMission(): Stage {
     }
 
     // Goal: enter the GOAL zone with all targets captured.
-    if (mission.goalReached()) {
+    if (!frozen && mission.goalReached()) {
       if (mission.allCaptured()) {
         isRunning = false;
         cleared = true;
-        setStatusBadge("success", "success");
         g.shake(0.4);
         particles.burst(robot.x, robot.y, COLORS.OK, 36);
         const stars = elapsed < 30 ? 3 : elapsed < 50 ? 2 : 1;
@@ -385,7 +329,9 @@ export function makeCameraMission(): Stage {
     }
 
     g.setHud([
-      `mode:     teleop + image processing`,
+      `mode:     ${frozen ? "fixed-frame comparison" : "teleop + image processing"}`,
+      `settings: sigma=${settings.sigma.toFixed(1)} low=${settings.low} high=${settings.high}`,
+      `time:     ${elapsed.toFixed(2)} s`,
       `pose:     ${formatPose(robot, { pxPerM: PX_PER_M })}`,
       `targets:  ${mission.capturedCount()} / ${TARGETS.length} captured`,
       `cmd_vel:  v=${v.toFixed(2)} m/s  w=${w.toFixed(2)} rad/s`,
@@ -416,10 +362,10 @@ export function makeCameraMission(): Stage {
     c.fillStyle = stageColor("#075f93");
     c.font = "700 12px ui-monospace, monospace";
     c.textAlign = "left";
-    c.fillText("CAMERA", x0, 22);
+    c.fillText(tx("カメラ画像", "CAMERA IMAGE"), x0, 22);
     c.fillStyle = stageColor("#586a82");
     c.font = "9px ui-monospace, monospace";
-    c.fillText(`${IMG_W}×${IMG_H} bgr8`, x0 + 80, 22);
+    c.fillText(`${IMG_W}×${IMG_H}`, x0 + 80, 22);
 
     // Input camera image.
     c.drawImage(mission.camCanvas, x0, 32);
@@ -475,7 +421,7 @@ export function makeCameraMission(): Stage {
     // DETECTED label.
     c.fillStyle = stageColor("#075f93");
     c.font = "700 12px ui-monospace, monospace";
-    c.fillText("DETECTED (canny)", x0, 32 + IMG_H + 26);
+    c.fillText(tx("明るさの境目（エッジ）", "BRIGHTNESS EDGES"), x0, 32 + IMG_H + 26);
 
     // canny mask
     drawEdgeMask(c, x0, 32 + IMG_H + 36, detected, IMG_W, IMG_H);
@@ -538,16 +484,12 @@ export function makeCameraMission(): Stage {
     lesson: "Image Processing Mission",
     lessonCmd: "ros2 topic echo /image_raw",
     ros2: {
-      title: tx(
-        "Camera + Teleop — 走行しながら画像処理を観察する",
-        "Camera + Teleop — observe Image Processing while driving",
-      ),
+      title: tx("明るさの変化からエッジを取り出す", "Extract edges from brightness changes"),
       summary:
-        "Image Processingで学んだGaussianBlurとCannyを、走行中の疑似カメラ画像に適用するステージです。WASD・矢印キー・ゲームパッドで遠隔操作しながら、" +
-        "/image_raw相当の疑似カメラ画像にGaussianBlurとCannyを適用し続けます。" +
-        "床のライン・色付きターゲット・壁を見る視点、距離、角度を変えることで、" +
-        "エッジ画像がどう変化するかを直感的に理解できます。" +
-        "ぼかしと閾値を調整して5色すべての輪郭を十分に検出し、GOALへ到達するとクリアです。",
+        "L15で学んだグレースケール化・ガウシアン平滑化に続けて、明るさの変化が大きい場所をエッジとして取り出します。" +
+        "簡略版Canny（キャニー法）の検出基準をプリセットで比較し、必要ならlowとhighを個別に調整できます。" +
+        "画像を固定している間は走行・新たな対象の捕捉・計時を止め、同じノイズを含む画像で比較します。" +
+        "標準設定のまま走行も可能です。5対象の輪郭を捕捉してGOALへ到達するとクリアです。",
       msgTypes: ["sensor_msgs/msg/Image", "geometry_msgs/msg/Twist", "std_msgs/msg/String"],
       cli: ["ros2 topic hz /image_raw", "ros2 topic echo /cmd_vel", "ros2 topic info /image_raw"],
       state: {
@@ -575,10 +517,10 @@ bridge = CvBridge()
 # /image_raw を subscribe しつつ /cmd_vel は teleop_twist_keyboard などから出す。
 # このノードは「Canny の出力を画面表示する」だけのオブザーバ。
 def image_cb(self, msg):
-    img  = bridge.imgmsg_to_cv2(msg, "bgr8")
-    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    rgb = bridge.imgmsg_to_cv2(msg, "rgb8")  # RGB: Red, Green, Blue
+    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
     blur = cv2.GaussianBlur(gray, (5, 5), sigmaX=1.0)
-    edges = cv2.Canny(blur, 50, 120)
+    edges = cv2.Canny(blur, 35, 90)
     cv2.imshow("edges", edges)
     cv2.waitKey(1)`,
       realWorld: tx(
@@ -625,40 +567,42 @@ export default defineStage({
 `,
   lessonModal: {
     title: {
-      ja: "カメラミッション — 走行しながら5つの対象の輪郭を捉える",
-      en: "Camera mission — capture five target contours while driving",
+      ja: "エッジ検出 — 明るさの境目を比べる",
+      en: "Edge detection — compare boundaries in brightness",
     },
     learn: {
-      ja: "走行しながら、グレースケール画像をblur → cannyの順で処理し、5つのターゲットの輪郭を捉えます。Cannyは明るさの変化を抽出する処理で、色を分類しません。この教材では既知の対象位置付近に輪郭が出ているかで捕捉を判定します。",
-      en: "Drive while processing grayscale images with blur → canny, and capture five target contours. Canny extracts brightness changes rather than colour classes. This lesson checks for edges near known target positions to judge capture.",
+      ja: "L15では、画像を明るさの値に変え、ざらつきを減らしました。次は、近くの画素どうしで明るさが大きく変わる場所（エッジ）を取り出します。物の外周に加えて、模様や影の境目も現れます。色そのものを見分ける処理ではありません。",
+      en: "In L15, you converted images to brightness values and reduced speckles. Now extract edges: places where brightness changes sharply between nearby pixels. Patterns and shadows can appear as well as object outlines. This does not classify colours.",
     },
     goal: {
       ja: "5つすべてのターゲットの輪郭を捕捉し、GOALに到達しましょう。",
-      en: "Capture all 5 color targets with canny edges and reach GOAL.",
+      en: "Capture the contours of all five targets and reach GOAL.",
     },
     first: {
-      ja: "WASD / 矢印キーで走行し、ブロックの数値欄でblurのsigmaとcannyのlow / highを調整しましょう。ゲームパッドではYでDRIVE / TUNEを切り替えます。",
-      en: "Drive with WASD / arrows and edit blur sigma and canny low / high in the block fields. On a gamepad, Y switches between DRIVE and TUNE.",
+      ja: "標準の設定で、そのまま走行できます。調整したいときは「画像を固定して比べる」で検出基準を切り替え、次になめらかさだけを変えましょう。「走行に戻る」で再開し、WASD / 矢印キー・画面の方向ボタンで移動します。ゲームパッドはAで設定、Bで走行操作に戻ります。",
+      en: "You can drive with Standard settings immediately. To compare adjustments, choose Freeze image to compare, change the detection preset, then vary only smoothing. Choose Back to driving and use WASD/arrows or the on-screen directional controls. On a gamepad, A opens settings and B returns to driving controls.",
+    },
+    details: {
+      ja: "Canny（キャニー法）は明るさの変化からエッジを検出する手法です。high以上の反応を強いエッジとし、low以上・high未満の候補は強いエッジにつながる部分を残します。閾値は画素の明るさ自体ではなく、Sobelフィルタで求めた明るさの勾配の大きさに対する基準です。この教材は対象位置を既知として輪郭付近の反応で捕捉を判定し、未知の物体を認識するものではありません。簡略版では、非最大値抑制（NMS：Non-Maximum Suppression）による細線化を省き、弱いエッジの連結も画像の2回の走査に限定しています。",
+      en: "Canny detects edges from brightness changes. Responses at or above high are strong edges; candidates from low up to high are kept where they connect to strong edges. These thresholds apply to Sobel gradient magnitudes, not pixel brightness itself. Target positions are known, and capture checks nearby edge responses; this does not recognise unknown objects. The simplified implementation omits Non-Maximum Suppression (NMS) thinning and limits weak-edge linking to two image sweeps.",
     },
   },
   strings: {
     ja: {
       hint: "各ターゲットをカメラに収め、輪郭を捕捉 → すべて集めてGOALへ",
-      palette_hint: "WASD / 矢印キーで走行。右パネルにblur → cannyの結果をリアルタイム表示",
       remaining: "残り{n}個 — 各ターゲットの輪郭を捉えてください",
       run_msg: "遠隔操作中 — WASD / 矢印キー / ゲームパッドでGOALを目指してください",
       run_msg2: "遠隔操作中 — GOALを目指してください",
       stop: "停止",
-      tip: "各ターゲットの輪郭を捕捉 → すべて集めたらGOALへ",
+      tip: "明るさの変化からエッジを取り出す。標準で走行・画像を固定して比較できます。",
     },
     en: {
-      hint: "Frame each color target in the camera and let canny detect its edges → capture all → GOAL",
-      palette_hint: "Drive with WASD/arrows. The right panel shows the live blur → canny edge map",
-      remaining: "{n} target(s) left — capture with canny edges",
+      hint: "Frame each target and capture its boundary → collect all five → GOAL",
+      remaining: "{n} target(s) left — bring their boundaries into view",
       run_msg: "Teleop active — drive with WASD/arrows/pad to GOAL",
       run_msg2: "Teleop active — head for GOAL",
       stop: "Stopped",
-      tip: "Capture each target's contour → capture all → GOAL",
+      tip: "Extract brightness edges. Drive with Standard settings, or freeze the image to compare.",
     },
   },
   build: makeCameraMission,

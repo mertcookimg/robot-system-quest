@@ -15,7 +15,8 @@ const support = () => $("lesson-support");
 
 /** Share full term names and optional definitions with the introduction and Guide. */
 export function renderLessonTerms(target: HTMLElement, id: string, namesOnly = false): void {
-  const terms = getLessonLearning(id, getLang())?.terms ?? [];
+  const learning = getLessonLearning(id, getLang());
+  const terms = (namesOnly ? (learning?.introTerms ?? learning?.terms) : learning?.terms) ?? [];
   target.replaceChildren();
   for (const key of terms) {
     const term = getGlossaryTerm(key, getLang());
@@ -97,6 +98,12 @@ export function renderLearningSupport(id: string): void {
   }
   stageId = id;
   const learning = getLessonLearning(id, getLang());
+  const detailsKey = `${id}.lesson.details`;
+  const detailsText = t(detailsKey);
+  const deepening = $<HTMLDetailsElement>("lesson-deepening");
+  deepening.hidden = !learning || !detailsText || detailsText === detailsKey;
+  if (deepening.hidden) deepening.open = false;
+  $("lesson-deepening-text").textContent = deepening.hidden ? "" : detailsText;
   if (returnFocus) {
     const target = learning && !ui.lessonBrief.hidden ? ui.lessonBriefGuide : ui.canvas;
     if (target === ui.canvas) target.tabIndex = -1;

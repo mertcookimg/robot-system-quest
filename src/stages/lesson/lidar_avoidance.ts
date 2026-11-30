@@ -666,16 +666,20 @@ export default defineStage({
       en: "Reactive control — switching from LiDAR data",
     },
     learn: {
-      ja: "/robot/lidar/scanの各セクターの最小距離を順番に判定します。①前方がthresholdより大きければ前進。②それ以外で右がthreshold未満なら左旋回。③さらに左がthreshold未満なら右旋回。④どれにも当てはまらなければ停止します。左右とも近い場合は左旋回を優先します。前方が閾値と同じ場合も②以降を判定します。",
-      en: "Check sector minima from /robot/lidar/scan in order: (1) drive forward if front > threshold; (2) otherwise turn left if right < threshold; (3) otherwise turn right if left < threshold; (4) otherwise stop. If both sides are close, the left turn takes priority. Front exactly at the threshold also proceeds to checks (2)–(4).",
+      ja: "LiDARは光を使って周囲までの距離を測るセンサーです。このLessonでは前方・左右の距離を調べ、決められた規則で前進・旋回・停止を選びます。切り替えの基準となる距離（threshold、閾値）を変え、動きの違いを確かめましょう。",
+      en: "LiDAR measures distances to the surroundings using light. This lesson checks the front, left and right ranges and follows rules to move forward, turn or stop. Change threshold, the distance used to switch between behaviors, and compare the motion.",
     },
     goal: {
-      ja: "threshold / fwd_speed / turn_speedを調整し、衝突せずにGOALへ到達しましょう。",
-      en: "Tune threshold / fwd_speed / turn_speed so the robot reaches GOAL without colliding.",
+      ja: "threshold（切り替えの距離）、fwd_speed（前進速度）、turn_speed（回る速さ）を調整し、衝突せずにGOALへ到達しましょう。",
+      en: "Adjust threshold (switching distance), fwd_speed (forward speed) and turn_speed (turning speed) to reach GOAL without colliding.",
     },
     first: {
-      ja: "まずは初期値（threshold 1.0、fwd_speed 0.2、turn_speed 0.5）のまま▶ RUNを押します。衝突する場合はthresholdを上げるか、fwd_speedを下げましょう。",
-      en: "Press ▶ RUN with the defaults (threshold 1.0, fwd_speed 0.2, turn_speed 0.5). If it crashes, raise threshold or lower fwd_speed.",
+      ja: "まず初期値のまま▶ RUNを押します。衝突する場合はthresholdを少し上げ、前進から旋回へ変わる場所を比べましょう。前進が速すぎる場合はfwd_speedを下げます。",
+      en: "First press ▶ RUN with the defaults. If the robot crashes, slightly raise threshold and compare where it switches from moving forward to turning. Lower fwd_speed if forward motion is too fast.",
+    },
+    details: {
+      ja: "距離の観測はTopic /robot/lidar/scanに流れ、角度ごとの距離をまとめるsensor_msgs/msg/LaserScan形式で表します。規則は順に調べます。前方の最小距離がthresholdより大きければ前進し、そうでなければ、右がthreshold未満なら左旋回、次に左がthreshold未満なら右旋回します。どれも成立しなければ停止します。左右とも近い場合は左旋回を優先します。現在の観測に反応する方法なので、障害物を避けられても目的地へ着けるとは限りません。",
+      en: "The Topic /robot/lidar/scan carries sensor_msgs/msg/LaserScan, which groups distance measurements by angle. Rules are checked in order: move forward if the minimum front range is greater than threshold. Otherwise turn left if the right range is below threshold; otherwise turn right if the left range is below threshold. Stop if none applies. Left turning takes priority when both sides are close. Reacting to current observations can avoid obstacles without guaranteeing arrival at the goal.",
     },
   },
   strings: {

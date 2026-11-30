@@ -529,16 +529,20 @@ export default defineStage({
       en: "Feedforward Controller — draw a triangle by time",
     },
     learn: {
-      ja: "現在位置を確認せず、linear・angular・durationだけで動かします。1辺1.4mの正三角形を描くには、「直進 → 左へ120°旋回」を3回組み合わせます。",
-      en: "Move without reading pose, using only linear, angular, and duration. Build a 1.4 m equilateral triangle by repeating drive straight, then turn left 120°, three times.",
+      ja: "「どの速さで、何秒動くか」を先に決めて、三角形を描きます。linearは直進する速さ、angularは回る速さ、durationは動かす時間です。ここでは現在位置を確かめず、決めた時間で動作を終えます。",
+      en: "Plan how fast and for how long to move, then draw a triangle. linear is straight-line speed, angular is turning speed, and duration is time. Each motion ends after its set time without checking the current position.",
     },
     goal: {
-      ja: "「距離＝速度×時間」と「回転角＝角速度×時間」を使い、三角形のガイドに沿った軌跡を描いて始点へ戻りましょう。",
-      en: "Use distance = velocity × time and angle = angular velocity × time. Match the guide and return to the start.",
+      ja: "1.4m直進して左へ120°回る動作を3回繰り返し、三角形のガイドに沿って始点へ戻りましょう。「距離＝速度×時間」を使って直進の時間を決めます。",
+      en: "Repeat a 1.4 m straight move and a 120° left turn three times, following the triangle guide back to the start. Use distance = speed × time to find the straight-motion duration.",
     },
     first: {
-      ja: "最初の2ブロックは未完成です。「時間＝距離÷速度」と「時間＝回転角÷角速度」で値を修正し、同じ組み合わせを3辺分に増やしましょう。",
-      en: "The first two blocks are incomplete. Correct them with time = distance ÷ speed and time = angle ÷ angular speed, then expand the pair to all three sides.",
+      ja: "最初の2ブロックの時間を修正します。直進は「1.4÷linear」秒、左旋回は「約2.09÷angular」秒が目安です。回転の単位radでは120°が約2.09radに当たります。この組を3辺分に増やして▶ RUNで確かめましょう。",
+      en: "Correct the first two durations: about 1.4 ÷ linear seconds for the straight move and 2.09 ÷ angular seconds for the left turn. The turning unit is radians (rad): 120° is about 2.09 rad. Expand this pair to three sides and check with ▶ RUN.",
+    },
+    details: {
+      ja: "rad（ラジアン）も角度の単位で、一周360°が2π radです。この教材のangularは1秒に回る角度（rad/s）なので、回転時間は「回転角[rad]÷angular」で求めます。速度と時間から必要な指令を決める考え方を使っていますが、実機では滑りや加減速によって計算どおりに進むとは限りません。",
+      en: "A radian (rad) is an angle unit: a full turn, 360°, equals 2π rad. angular measures radians per second, so turn duration = angle in radians ÷ angular. This lesson calculates commands from a motion model; slip and acceleration on a real robot can make the outcome differ from that calculation.",
     },
   },
   build: makeFeedforwardController,

@@ -25,6 +25,8 @@ export interface LessonModalContent {
   learn: Bilingual;
   goal: Bilingual;
   first: Bilingual;
+  /** Optional explanation shown inside the Lesson's on-demand support. */
+  details?: Bilingual;
 }
 
 export interface StageDefinition {
@@ -84,6 +86,8 @@ export function defineStage(def: StageDefinition): StageDefinition {
       ja[`${id}.lesson.${k}`] = def.lessonModal[k].ja;
       en[`${id}.lesson.${k}`] = def.lessonModal[k].en;
     }
+    ja[`${id}.lesson.details`] = def.lessonModal.details?.ja ?? "";
+    en[`${id}.lesson.details`] = def.lessonModal.details?.en ?? "";
   }
   if (def.strings) {
     for (const [k, v] of Object.entries(def.strings.ja)) ja[`${id}.${k}`] = v;

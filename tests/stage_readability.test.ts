@@ -21,6 +21,7 @@ let messages: Array<{ topic: string; message: string }> = [];
 let scheduled: Array<() => void> = [];
 let clears: Array<{ stars: number; text: string }> = [];
 let hud: string[] = [];
+const edgePreviewPixels = new WeakMap<HTMLCanvasElement, Uint8ClampedArray>();
 function canvasContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
   const pixels = (width: number, height: number) => ({
     width,
@@ -35,6 +36,11 @@ function canvasContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
         if (key === "getImageData")
           return (_x: number, _y: number, w: number, h: number) => pixels(w, h);
         if (key === "createImageData") return pixels;
+        if (key === "putImageData")
+          return (image: ImageData) => {
+            if (canvas.hasAttribute("data-edge-preview"))
+              edgePreviewPixels.set(canvas, new Uint8ClampedArray(image.data));
+          };
         if (key === "measureText") return (text: string) => ({ width: text.length * 7 });
         if (String(key).endsWith("Gradient")) return () => ({ addColorStop() {} });
         return () => {};
@@ -103,7 +109,13 @@ before(async () => {
     server: { middlewareMode: true, watch: null, ws: false },
     optimizeDeps: { noDiscovery: true, include: [] },
   });
-  for (const id of ["object_detection", "behavior_tree", "tf_puzzle", "image_processing"]) {
+  for (const id of [
+    "object_detection",
+    "behavior_tree",
+    "tf_puzzle",
+    "image_processing",
+    "edge_detection",
+  ]) {
     factories.set(id, (await server.ssrLoadModule(`/src/stages/lesson/${id}.ts`)).default.build);
   }
   setLang = (await server.ssrLoadModule("/src/i18n/index.ts")).setLang;
@@ -578,19 +590,522 @@ test("TF controls retain labels, update values and localize their instructions",
   assert.equal(sliders[0].value, "0");
 });
 
-test("a long image-processing pipeline retains every block in flowing text and is cleaned up", () => {
+function imagePanel(): HTMLElement {
+  const panel = document.getElementById("image-basics-lab");
+  assert.ok(panel);
+  return panel;
+}
+
+function imageMode(mode: "pixels" | "rgb" | "gray" | "noise"): void {
+  imagePanel().querySelector<HTMLButtonElement>(`[data-mode="${mode}"]`)!.click();
+}
+
+function imageStrength(strength: number): void {
+  imagePanel().querySelector<HTMLButtonElement>(`[data-strength="${strength}"]`)!.click();
+}
+
+function latestImageResult(): {
+  mode: string;
+  sigma: number;
+  pixel: [number, number];
+  before: number[];
+  after: number[];
+  compared: { weak: boolean; strong: boolean };
+} {
+  const message = messages.findLast((entry) => entry.topic === "/image_processing/result")!.message;
+  const payload = JSON.parse(message.replace(/^std_msgs\/msg\/String\s+data:\s*/, ""));
+  return typeof payload === "string" ? JSON.parse(payload) : payload;
+}
+
+test("image basics introduces pixels before RGB, localizes and restores the normal stage layout", () => {
+  const wrap = document.getElementById("canvas-wrap")!;
+  const oldDisplay = wrap.style.display;
+  const parent = wrap.parentElement;
   const current = load("image_processing");
-  const addBlur = document.querySelector<HTMLButtonElement>('[data-add="gaussian_blur"]')!;
-  assert.ok(addBlur);
-  for (let i = 0; i < 12; i++) addBlur.click();
-  current.draw();
-  const summary = document.querySelector<HTMLElement>(".image-processing-pipeline")!;
-  assert.equal(summary.textContent!.match(/gaussian_blur\(/g)?.length, 13);
-  assert.match(summary.textContent!, /canny\(low=15, high=45\)/);
-  assert.equal(summary.style.whiteSpace, "pre-wrap");
-  assert.equal(summary.style.overflowWrap, "anywhere");
-  assert.ok(!document.getElementById("canvas-wrap")!.contains(summary));
+  assert.equal(wrap.style.display, "none");
+  assert.equal(document.getElementById("block-editor")!.style.display, "none");
+  assert.equal(imagePanel().querySelectorAll("[data-mode]").length, 4);
+  assert.match(imagePanel().textContent!, /pixel/i);
+  const introduction = () =>
+    [...imagePanel().querySelectorAll(".ib-intro, .ib-explanation")]
+      .map((element) => element.textContent)
+      .join(" ");
+  assert.doesNotMatch(introduction(), /RGB|Red.*Green.*Blue/);
+  assert.doesNotMatch(imagePanel().textContent!, /F1|Canny/);
+  assert.ok(
+    !wrap.contains(imagePanel()),
+    "The lesson controls must remain visible outside the hidden canvas",
+  );
+  setLang("ja");
+  assert.match(imagePanel().textContent!, /画素/);
+  assert.doesNotMatch(introduction(), /RGB/);
+  setLang("en");
+  assert.match(imagePanel().textContent!, /pixel/i);
+  assert.equal(document.querySelectorAll("#image-basics-lab").length, 1);
   current.dispose();
   stage = undefined;
-  assert.equal(document.querySelector(".image-processing-pipeline"), null);
+  assert.equal(document.getElementById("image-basics-lab"), null);
+  assert.equal(wrap.style.display, oldDisplay);
+  assert.equal(wrap.parentElement, parent);
+  setLang("ja");
+  assert.equal(
+    document.getElementById("image-basics-lab"),
+    null,
+    "Disposed listeners must not recreate the lesson",
+  );
+});
+
+test("RGB sliders and colour presets change the created colour without rewriting the source", () => {
+  load("image_processing");
+  imageMode("rgb");
+  assert.match(imagePanel().textContent!, /RGB/);
+  assert.match(imagePanel().textContent!, /Red/);
+  assert.match(imagePanel().textContent!, /Green/);
+  assert.match(imagePanel().textContent!, /Blue/);
+  const source = latestImageResult().before;
+  const channels = ["r", "g", "b"].map((channel) =>
+    imagePanel().querySelector<HTMLInputElement>(`#image-${channel}`)!,
+  );
+  for (const slider of channels) {
+    assert.ok(slider);
+    assert.equal(slider.type, "range");
+    assert.equal(slider.min, "0");
+    assert.equal(slider.max, "255");
+    assert.equal(slider.step, "1");
+    assert.ok(imagePanel().querySelector(`label[for="${slider.id}"]`));
+  }
+  const preset = (name: string) =>
+    imagePanel().querySelector<HTMLButtonElement>(`[data-color="${name}"]`)!.click();
+  preset("black");
+  assert.deepEqual(latestImageResult().after, [0, 0, 0]);
+  channels[0].value = "255";
+  channels[0].dispatchEvent(new Event("input", { bubbles: true }));
+  assert.deepEqual(latestImageResult().after, [255, 0, 0]);
+  channels[1].value = "255";
+  channels[1].dispatchEvent(new Event("input", { bubbles: true }));
+  assert.deepEqual(latestImageResult().after, [255, 255, 0]);
+  preset("white");
+  assert.deepEqual(latestImageResult().after, [255, 255, 255]);
+  assert.deepEqual(
+    channels.map((slider) => slider.valueAsNumber),
+    [255, 255, 255],
+  );
+  preset("yellow");
+  assert.deepEqual(latestImageResult().after, [255, 255, 0]);
+  assert.deepEqual(latestImageResult().before, source);
+  imageMode("gray");
+  assert.equal(imagePanel().querySelector<HTMLElement>(".ib-gray-example")!.hidden, false);
+  assert.match(imagePanel().querySelector("[data-made-gray-value]")!.textContent!, /225/);
+  assert.equal(
+    imagePanel()
+      .querySelector<HTMLElement>("[data-made-colour]")!
+      .style.background.replace(/\s/g, ""),
+    "rgb(255,255,0)",
+  );
+  assert.equal(
+    imagePanel()
+      .querySelector<HTMLElement>("[data-made-gray]")!
+      .style.background.replace(/\s/g, ""),
+    "rgb(225,225,225)",
+  );
+  imageMode("pixels");
+  assert.deepEqual(latestImageResult().before, source);
+  assert.deepEqual(latestImageResult().after, source);
+});
+
+test("created RGB colour and focused control survive language changes and returning from grayscale", () => {
+  load("image_processing");
+  imageMode("rgb");
+  for (const [channel, value] of [
+    ["r", 35],
+    ["g", 128],
+    ["b", 220],
+  ] as const) {
+    const slider = imagePanel().querySelector<HTMLInputElement>(`#image-${channel}`)!;
+    slider.value = String(value);
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  imagePanel().querySelector<HTMLInputElement>("#image-g")!.focus();
+  const sample = latestImageResult();
+  setLang("ja");
+  assert.equal(imagePanel().dataset.mode, "rgb");
+  assert.equal(document.activeElement?.id, "image-g");
+  assert.match(imagePanel().textContent!, /赤/);
+  for (const [channel, value] of [
+    ["r", 35],
+    ["g", 128],
+    ["b", 220],
+  ] as const) {
+    assert.equal(
+      imagePanel().querySelector<HTMLInputElement>(`#image-${channel}`)!.valueAsNumber,
+      value,
+    );
+  }
+  imageMode("gray");
+  imageMode("rgb");
+  assert.deepEqual(latestImageResult().before, sample.before);
+  assert.deepEqual(latestImageResult().after, [35, 128, 220]);
+  setLang("en");
+  assert.equal(imagePanel().querySelector<HTMLInputElement>("#image-b")!.valueAsNumber, 220);
+  assert.equal(document.querySelectorAll("#image-basics-lab").length, 1);
+});
+
+test("image basics compares smoothing strengths against a fixed input and keeps the slider in sync", () => {
+  const current = load("image_processing");
+  imageMode("noise");
+  const slider = imagePanel().querySelector<HTMLInputElement>("#image-smoothing")!;
+  assert.equal(slider.min, "0");
+  assert.equal(slider.max, "3");
+  assert.equal(slider.step, "0.1");
+  imageStrength(0);
+  const unfiltered = latestImageResult();
+  assert.equal(unfiltered.mode, "noise");
+  assert.deepEqual(unfiltered.before, unfiltered.after);
+  imageStrength(1);
+  assert.equal(slider.valueAsNumber, 1);
+  const weak = latestImageResult();
+  imageStrength(3);
+  assert.equal(slider.valueAsNumber, 3);
+  const strong = latestImageResult();
+  assert.deepEqual(weak.before, unfiltered.before);
+  assert.deepEqual(strong.before, unfiltered.before);
+  assert.equal(strong.sigma, 3);
+  assert.deepEqual(strong.compared, { weak: true, strong: true });
+  imageStrength(1);
+  assert.deepEqual(latestImageResult().after, weak.after);
+  slider.value = "1.7";
+  slider.dispatchEvent(new Event("input", { bubbles: true }));
+  assert.equal(latestImageResult().sigma, 1.7);
+  current.draw();
+  current.dispose();
+  stage = undefined;
+  current.init(context);
+  stage = current;
+  imageMode("noise");
+  imageStrength(0);
+  assert.deepEqual(latestImageResult().before, unfiltered.before);
+});
+
+test("image basics requires all four views and both smoothing comparisons before finishing", () => {
+  const current = load("image_processing");
+  const finish = () => imagePanel().querySelector<HTMLButtonElement>("#image-finish")!;
+  assert.equal(finish().disabled, true);
+  imageMode("noise");
+  imageStrength(1);
+  imageStrength(3);
+  assert.equal(finish().disabled, true, "A noise comparison alone does not cover grayscale");
+  imageMode("gray");
+  imageMode("noise");
+  assert.equal(finish().disabled, true, "The RGB introduction must also have been visited");
+  imageMode("rgb");
+  imageMode("noise");
+  assert.equal(finish().disabled, false);
+  finish().click();
+  finish().click();
+  for (const callback of scheduled.splice(0)) callback();
+  assert.equal(clears.length, 1);
+  assert.doesNotMatch(clears[0].text, /F1|Canny/);
+  current.reset();
+  assert.equal(finish().disabled, true);
+  assert.deepEqual(latestImageResult().compared, { weak: false, strong: false });
+});
+
+test("image basics supports keyboard pixel inspection without moving to another view", () => {
+  const current = load("image_processing");
+  const canvas = imagePanel().querySelector<HTMLCanvasElement>('canvas[data-image="before"]')!;
+  assert.ok(canvas);
+  canvas.focus();
+  const before = latestImageResult();
+  canvas.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
+  );
+  current.update(0.1);
+  assert.equal(latestImageResult().pixel[0], before.pixel[0] + 1);
+  assert.equal(latestImageResult().pixel[1], before.pixel[1]);
+  assert.equal(latestImageResult().mode, "pixels");
+  canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true, cancelable: true }));
+  current.update(0.1);
+  assert.deepEqual(latestImageResult().pixel, before.pixel);
+});
+
+test("image basics maps touch positions and the magnified grid to the selected pixel", () => {
+  load("image_processing");
+  const before = imagePanel().querySelector<HTMLCanvasElement>('canvas[data-image="before"]')!;
+  const after = imagePanel().querySelector<HTMLCanvasElement>('canvas[data-image="after"]')!;
+  for (const canvas of [before, after]) {
+    canvas.getBoundingClientRect = () => new DOMRect(0, 0, 220, 160);
+  }
+  before.dispatchEvent(
+    new browser.PointerEvent("pointerdown", {
+      pointerType: "touch",
+      clientX: 40,
+      clientY: 60,
+      bubbles: true,
+    }),
+  );
+  assert.deepEqual(latestImageResult().pixel, [40, 60]);
+  // The view is scaled to half its drawing dimensions; this is the next cell to the right.
+  after.dispatchEvent(
+    new browser.PointerEvent("pointerdown", {
+      pointerType: "touch",
+      clientX: 125,
+      clientY: 80,
+      bubbles: true,
+    }),
+  );
+  assert.deepEqual(latestImageResult().pixel, [41, 60]);
+  before.dispatchEvent(
+    new browser.PointerEvent("pointerdown", {
+      pointerType: "touch",
+      clientX: 0,
+      clientY: 0,
+      bubbles: true,
+    }),
+  );
+  before.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+  assert.deepEqual(latestImageResult().pixel, [0, 0], "Pixel inspection stays inside the image");
+});
+
+test("image basics permits gamepad pixel inspection while its controls remain navigable", () => {
+  const current = load("image_processing");
+  const pad = {
+    id: "image-basics-test-pad",
+    index: 0,
+    connected: true,
+    mapping: "standard",
+    axes: [0, 0, 1, -1],
+    buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+  } as unknown as Gamepad;
+  Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => [pad] });
+  try {
+    const before = latestImageResult();
+    current.update(0.1);
+    assert.deepEqual(latestImageResult().pixel, [before.pixel[0] + 1, before.pixel[1] - 1]);
+    assert.equal(overlayPad.isOverlayPadActive(), true);
+  } finally {
+    Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => [] });
+  }
+});
+
+function edgePanel(): HTMLElement {
+  const panel = document.getElementById("edge-controls");
+  assert.ok(panel);
+  return panel;
+}
+
+function edgeControl<T extends HTMLElement = HTMLButtonElement>(selector: string): T {
+  const control = edgePanel().querySelector<T>(selector);
+  assert.ok(control, selector);
+  return control;
+}
+
+function edgeImageSummary(): {
+  frame: number;
+  frozen: boolean;
+  sigma: number;
+  low: number;
+  high: number;
+} {
+  const message = messages.findLast((entry) => entry.topic === "/image_raw")?.message;
+  assert.ok(message);
+  const match = /frame:(\d+) frozen:(true|false) sigma:([\d.]+) low:(\d+) high:(\d+)/.exec(message);
+  assert.ok(match, message);
+  return {
+    frame: Number(match[1]),
+    frozen: match[2] === "true",
+    sigma: Number(match[3]),
+    low: Number(match[4]),
+    high: Number(match[5]),
+  };
+}
+
+function edgeVelocity(): string {
+  const message = messages.findLast((entry) => entry.topic === "/cmd_vel")?.message;
+  assert.ok(message);
+  return message;
+}
+
+function edgeObservation(): string[] {
+  return hud.filter((line) => /^(time|pose|targets):/.test(line));
+}
+
+test("edge lesson introduces brightness changes with usable defaults and optional numeric controls", () => {
+  const current = load("edge_detection");
+  assert.equal(document.getElementById("block-editor")!.style.display, "none");
+  assert.equal(edgePanel().querySelectorAll("[data-edge-preset]").length, 3);
+  assert.equal(edgeControl('[data-edge-preset="standard"]').getAttribute("aria-pressed"), "true");
+  assert.equal(edgeControl("#edge-details").hidden, true);
+  assert.equal(edgeControl("#edge-details-toggle").getAttribute("aria-expanded"), "false");
+  assert.match(edgeControl(".ec-connection").textContent!, /L15/);
+  assert.match(edgeControl(".ec-connection").textContent!, /brightness.*edges/i);
+  assert.doesNotMatch(edgeControl(".ec-connection").textContent!, /Canny|low|high/);
+  assert.equal(overlayPad.isOverlayPadAvailable(), true);
+  assert.equal(overlayPad.isOverlayPadActive(), false);
+  context.keys.add("w");
+  current.update(0.11);
+  assert.match(edgeVelocity(), /linear\.x:0\.55/);
+  assert.deepEqual(
+    { ...edgeImageSummary(), frame: 0 },
+    { frame: 0, frozen: false, sigma: 1, low: 35, high: 90 },
+  );
+});
+
+test("edge presets compare the same frozen image without changing smoothing", () => {
+  const current = load("edge_detection");
+  const slider = edgeControl<HTMLInputElement>("#edge-sigma");
+  slider.value = "1.7";
+  slider.dispatchEvent(new Event("input", { bubbles: true }));
+  edgeControl("#edge-freeze").click();
+  current.update(0.11);
+  const frame = edgeImageSummary().frame;
+  const canvas = edgeControl<HTMLCanvasElement>('[data-edge-preview="input"]');
+  const pixels = edgePreviewPixels.get(canvas);
+  assert.ok(pixels && pixels.some((value, index) => index % 4 !== 3 && value > 0));
+  assert.equal(edgeControl(".ec-preview").hidden, false);
+  assert.equal(document.getElementById("canvas-wrap")!.style.display, "none");
+  for (const [preset, low, high] of [
+    ["fine", 15, 35],
+    ["selective", 100, 220],
+    ["standard", 35, 90],
+  ] as const) {
+    edgeControl(`[data-edge-preset="${preset}"]`).click();
+    current.update(0.11);
+    assert.deepEqual(edgeImageSummary(), { frame, frozen: true, sigma: 1.7, low, high });
+    assert.equal(slider.valueAsNumber, 1.7);
+    assert.equal(edgeControl<HTMLInputElement>("#edge-low").valueAsNumber, low);
+    assert.equal(edgeControl<HTMLInputElement>("#edge-high").valueAsNumber, high);
+    assert.deepEqual(
+      edgePreviewPixels.get(canvas),
+      pixels,
+      "Only the detection criterion changes, not the camera frame or preprocessing",
+    );
+    assert.equal(edgePanel().querySelectorAll('[data-edge-preset][aria-pressed="true"]').length, 1);
+  }
+});
+
+test("fixed-frame comparison pauses movement, mission time and target capture until released", () => {
+  const current = load("edge_detection");
+  context.keys.add("w");
+  current.update(0.11);
+  edgeControl("#edge-freeze").click();
+  current.update(0.11);
+  const frozenFrame = edgeImageSummary().frame;
+  const observation = edgeObservation();
+  assert.equal(observation.length, 3);
+  const captures = messages.filter((entry) => entry.topic === "/scan_target").length;
+  for (const preset of ["fine", "selective", "standard"]) {
+    edgeControl(`[data-edge-preset="${preset}"]`).click();
+    current.update(0.5);
+    assert.equal(edgeImageSummary().frame, frozenFrame);
+    assert.deepEqual(edgeObservation(), observation);
+    assert.match(edgeVelocity(), /linear\.x:0\.00 angular\.z:0\.00/);
+    assert.equal(messages.filter((entry) => entry.topic === "/scan_target").length, captures);
+  }
+  edgeControl("#edge-freeze").click();
+  current.update(0.11);
+  assert.equal(edgeImageSummary().frozen, false);
+  assert.ok(edgeImageSummary().frame > frozenFrame);
+  assert.match(
+    edgeVelocity(),
+    /linear\.x:0\.00/,
+    "Holding a drive key while unfreezing must not launch the robot",
+  );
+  context.keys.clear();
+  current.update(0.11);
+  context.keys.add("w");
+  current.update(0.11);
+  assert.match(edgeVelocity(), /linear\.x:0\.55/);
+});
+
+test("edge detail sliders retain valid threshold ordering and controls survive language changes", () => {
+  const current = load("edge_detection");
+  const panel = edgePanel();
+  edgeControl("#edge-details-toggle").click();
+  const low = edgeControl<HTMLInputElement>("#edge-low");
+  const high = edgeControl<HTMLInputElement>("#edge-high");
+  assert.equal(low.type, "range");
+  assert.equal(high.type, "range");
+  low.value = "1000";
+  low.dispatchEvent(new Event("input", { bubbles: true }));
+  assert.equal(low.valueAsNumber, 89);
+  high.value = "1";
+  high.dispatchEvent(new Event("input", { bubbles: true }));
+  assert.equal(high.valueAsNumber, 90);
+  assert.equal(low.max, String(high.valueAsNumber - 1));
+  assert.equal(high.min, String(low.valueAsNumber + 1));
+  assert.equal(edgePanel().querySelectorAll('[data-edge-preset][aria-pressed="true"]').length, 0);
+  edgeControl("#edge-freeze").click();
+  low.focus();
+  setLang("ja");
+  assert.equal(edgePanel(), panel, "Language refresh must not recreate controls or lose focus");
+  assert.equal(document.activeElement, low);
+  assert.equal(edgeControl("#edge-details").hidden, false);
+  assert.equal(edgeControl("#edge-details-toggle").getAttribute("aria-expanded"), "true");
+  assert.match(edgeControl("#edge-freeze").textContent!, /走行に戻る/);
+  assert.match(edgeControl(".ec-threshold-explanation").textContent!, /明るさ自体ではなく/);
+  current.update(0.11);
+  assert.deepEqual(
+    { ...edgeImageSummary(), frame: 0 },
+    { frame: 0, frozen: true, sigma: 1, low: 89, high: 90 },
+  );
+  setLang("en");
+  assert.match(
+    edgeControl(".ec-threshold-explanation").textContent!,
+    /not to pixel brightness itself/,
+  );
+});
+
+test("edge settings capture keyboard and gamepad adjustment without driving", () => {
+  const current = load("edge_detection");
+  context.keys.add("w");
+  edgeControl<HTMLInputElement>("#edge-sigma").focus();
+  current.update(0.11);
+  assert.match(edgeVelocity(), /linear\.x:0\.00/);
+  (document.activeElement as HTMLElement).blur();
+  overlayPad.activateOverlayPad();
+  assert.equal(overlayPad.isOverlayPadActive(), true);
+  current.update(0.11);
+  assert.match(edgeVelocity(), /linear\.x:0\.00/);
+  overlayPad.deactivateOverlayPad();
+  current.update(0.11);
+  assert.match(edgeVelocity(), /linear\.x:0\.55/);
+});
+
+test("edge reset resumes live comparison with settings retained and disposal restores layout", () => {
+  const wrap = document.getElementById("canvas-wrap")!;
+  const oldDisplay = wrap.style.display;
+  const current = load("edge_detection");
+  edgeControl('[data-edge-preset="selective"]').click();
+  const sigma = edgeControl<HTMLInputElement>("#edge-sigma");
+  sigma.value = "2.3";
+  sigma.dispatchEvent(new Event("input", { bubbles: true }));
+  edgeControl("#edge-freeze").click();
+  current.reset();
+  current.update(0.11);
+  assert.equal(wrap.style.display, oldDisplay);
+  assert.equal(edgeControl(".ec-preview").hidden, true);
+  assert.deepEqual(
+    { ...edgeImageSummary(), frame: 0 },
+    { frame: 0, frozen: false, sigma: 2.3, low: 100, high: 220 },
+  );
+  assert.match(
+    hud.find((line) => line.startsWith("time:"))!,
+    /0\.00 s/,
+  );
+  edgeControl("#edge-freeze").click();
+  const oldPanel = edgePanel();
+  const oldTitle = oldPanel.querySelector("h3")!.textContent;
+  overlayPad.activateOverlayPad();
+  current.dispose();
+  stage = undefined;
+  assert.equal(wrap.style.display, oldDisplay);
+  assert.equal(document.getElementById("edge-controls"), null);
+  assert.equal(overlayPad.isOverlayPadActive(), false);
+  assert.equal(overlayPad.isOverlayPadAvailable(), false);
+  setLang("ja");
+  assert.equal(
+    oldPanel.querySelector("h3")!.textContent,
+    oldTitle,
+    "Disposed language listeners must not update detached controls",
+  );
 });

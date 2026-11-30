@@ -551,11 +551,11 @@ export function makeMappingMission(): Stage {
     lessonCmd: "ros2 topic echo /map",
     ros2: {
       title: tx(
-        "Mapping — 既知の姿勢とLiDAR観測から/mapを作る",
+        "Mapping — 既知の位置・向きとLiDAR観測から/mapを作る",
         "Mapping — build /map from known poses and LiDAR ranges",
       ),
       summary:
-        "LiDARの/scanからOccupancy Gridを組み立てる処理が、SLAMの地図作成に当たります。このステージではロボットのPoseが既知であると仮定し、自己位置推定を省略して地図だけを作ります。scan_rangeをスライダーで調整しながらWASD / 矢印キーでロボットを走らせ、未知のタイルを埋めていきましょう。本来のSLAMでは、地図作成と自己位置推定（Localization）を同時に行います。",
+        "LiDARの/scanからOccupancy Gridを組み立てる処理が、SLAMの地図作成に当たります。このステージではロボットの位置と向き（Pose）が既知であると仮定し、自己位置推定を省略して地図だけを作ります。scan_rangeをスライダーで調整しながらWASD / 矢印キーでロボットを走らせ、未知のタイルを埋めていきましょう。本来のSLAMでは、地図作成と自己位置推定（Localization）を同時に行います。",
       msgTypes: [
         "sensor_msgs/msg/LaserScan",
         "nav_msgs/msg/OccupancyGrid",
@@ -576,7 +576,7 @@ class MapBuilder(Node):
                 self.grid[row, col] = 100 if hit else 0
         self.pub.publish(occupancy_grid_msg(self.grid))`,
       realWorld: tx(
-        "slam_toolboxなどの実機のSLAMでは、スキャンと移動情報から地図と姿勢を関連付けて推定します。このLessonは姿勢を既知として、スキャンを地図へ投影する部分を扱います。scan_rangeはセンサー設定を考えるための例で、実機の観測距離は機器の性能や環境にも制約されます。",
+        "slam_toolboxなどの実機のSLAMでは、スキャンと移動情報から地図とロボットの位置・向きを関連付けて推定します。このLessonは位置・向きを既知として、スキャンを地図へ投影する部分を扱います。scan_rangeはセンサー設定を考えるための例で、実機の観測距離は機器の性能や環境にも制約されます。",
         "Real SLAM systems such as slam_toolbox use scans and motion information to jointly estimate pose and map. This lesson illustrates projecting scans into a grid while assuming pose is known. Adjusting scan_range is a conceptual example of sensor configuration; a physical sensor's range is also constrained by its hardware and environment.",
       ),
       state: {
@@ -684,20 +684,24 @@ export default defineStage({
 `,
   lessonModal: {
     title: {
-      ja: "Mapping — 既知の姿勢から地図を作る",
+      ja: "Mapping — 既知の位置・向きから地図を作る",
       en: "Mapping — build a map from a known pose",
     },
     learn: {
-      ja: "SLAM（Simultaneous Localization and Mapping）は、地図と自己位置を関連付けて同時に推定します。このLessonは地図作成に絞り、位置と向きを既知としてLiDARの/scanから/mapを更新します。scan_rangeで観測距離を調整し、WASD / 矢印キーで走行して、未知のセルを空き・障害物へ変えていきましょう。",
-      en: "SLAM (Simultaneous Localization and Mapping) jointly estimates map and pose. This lesson focuses on mapping: position and orientation are known, and LiDAR /scan readings update /map. Tune scan_range and drive with WASD / arrows to change unknown cells into free or occupied cells.",
+      ja: "周囲までの距離を測り、何もない場所と壁の場所を地図に書き込みます。移動すると見える範囲が変わり、未知のマスが埋まっていきます。このLessonではロボットの位置と向きは分かっているものとして、地図作成だけを試します。",
+      en: "Measure nearby distances and mark empty spaces and walls on a map. Moving changes what the sensor can see, filling previously unknown cells. This lesson assumes the robot position and orientation are known and explores mapping only.",
     },
     goal: {
-      ja: "scan_rangeをスライダーで調整し、WASD / 矢印キーで探索可能なすべてのセル（到達可能な床と隣接する壁）を観測して、地図を100%完成させましょう。70秒未満で★★★、70秒以上100秒未満で★★、制限時間は120秒です。",
-      en: "Adjust scan_range with the slider, then teleop with WASD / arrows to map 100% of the explorable cells (every reachable free tile + adjacent walls). ★★★ under 70 s; ★★ from 70 s to under 100 s; time limit 120 s.",
+      ja: "到達できる床と、その周りの壁を観測し、地図を100%にしましょう。制限時間は120秒です。70秒未満で星3つ、70秒以上100秒未満で星2つになります。",
+      en: "Observe every reachable floor cell and its neighboring walls to complete 100% of the map. The time limit is 120 seconds: under 70 seconds earns three stars; 70 to under 100 seconds earns two.",
     },
     first: {
-      ja: "ステージを開始すると、すぐにタイマーが動きます。WASD / 矢印キーでロボットを動かすとLiDARが壁を捉え、右側のOCCUPANCY GRIDへ地図が書き込まれていきます。",
-      en: "The timer starts immediately when the stage opens. Drive with WASD / arrows; the LiDAR rays catch walls and the OCCUPANCY GRID on the right fills in.",
+      ja: "開始するとタイマーが動きます。WASD / 矢印キーで移動し、右側の地図（OCCUPANCY GRID）が埋まる様子を見ましょう。scan_rangeのスライダーで、距離を測れる範囲を変えられます。",
+      en: "The timer starts when the stage begins. Move with WASD / arrows and watch the map on the right (OCCUPANCY GRID) fill in. The scan_range slider changes how far the sensor can measure.",
+    },
+    details: {
+      ja: "この地図は小さなマスに分けた占有格子地図で、未知・空き・障害物を区別します。位置と向きを使って、センサーが測った点を地図上へ置きます。自己位置推定と地図作成を同時に行う方法をSLAM（Simultaneous Localization and Mapping）と呼びますが、このLessonは自己位置を推定しないためSLAM全体ではありません。",
+      en: "An occupancy grid divides space into cells marked unknown, free or occupied. The robot pose places measured sensor points on the map. SLAM (Simultaneous Localization and Mapping) jointly estimates location and a map. Since this lesson does not estimate location, it is not a complete SLAM system.",
     },
   },
   strings: {

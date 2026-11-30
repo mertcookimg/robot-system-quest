@@ -1424,8 +1424,8 @@ export function makeImitationLearning(): Stage {
     );
     const metricMeaning = document.createElement("p");
     metricMeaning.textContent = tx(
-      "操作誤差（MSE）は「予測−記録」の二乗の平均。小さいほど操作が近く、0なら全件で一致します。成功率ではありません。",
-      "Action MSE is the mean squared prediction error. Smaller means closer actions; zero means all targets match exactly. It is not a success rate.",
+      "操作誤差（MSE：Mean Squared Error、平均二乗誤差）は「予測−記録」の二乗の平均。小さいほど操作が近く、0なら全件で一致します。成功率ではありません。",
+      "Action MSE (Mean Squared Error) is the average squared difference between predicted and recorded actions. Smaller means closer actions; zero means all targets match exactly. It is not a success rate.",
     );
     details.append(
       probe,
@@ -2374,8 +2374,8 @@ export default defineStage({
       en: "Imitation Learning Mini Lab",
     },
     learn: {
-      ja: "自分でロボットを操作し、「状況→操作」の記録からAIを学習させます（Behavior Cloning）。失敗した操作も学習対象です。学習前後を同じ3条件で比べます。",
-      en: "Drive the robot yourself, then train the AI on your recorded situation–action pairs through Behavior Cloning. Mistakes are learned too. Compare before and after training in the same 3 conditions.",
+      ja: "自分でロボットを操作し、「そのときの状況」と「選んだ操作」を記録します。模倣学習は、この記録をお手本にして操作を選ぶ方法を学ぶ仕組みです。学習前後を同じ条件で走らせ、記録をまねることと、うまく走れることを分けて確かめます。",
+      en: "Drive the robot and record each situation together with the action you chose. Imitation learning uses these examples to learn how to choose actions. Compare driving before and after training under the same conditions, distinguishing matching your examples from driving successfully.",
     },
     goal: {
       ja: "学習前後を3条件で比べ、走り方の変化を確かめる。",
@@ -2384,6 +2384,10 @@ export default defineStage({
     first: {
       ja: "「操作データを集める」で上下の操作を確認し、記録を始めます。",
       en: "Select Record your driving, review the up/down controls, then start recording.",
+    },
+    details: {
+      ja: "このLessonは模倣学習の一種、Behavioral Cloning（行動模倣）です。入力した状況から記録中の操作を予測するよう、ニューラルネットの係数（重み）を調整します。失敗した操作もお手本に含まれます。記録上の操作との差が小さくなっても、走行中に記録と違う状況へ入ると失敗する場合があります。",
+      en: "This lesson uses Behavioral Cloning, a form of imitation learning. It adjusts a neural network’s weights so observed situations predict recorded actions. Recorded mistakes are examples too. Even a close match to the recorded actions can fail during driving when the robot enters situations absent from those records.",
     },
   },
   diagram: `<svg viewBox="0 0 420 100" role="img" aria-label="自分で操作を記録、AIを学習、3条件で走らせて比較 / Record your actions, train the AI, compare driving in 3 conditions"><g fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#075f93, #7dd3fc)"><rect x="5" y="15" width="110" height="65" rx="8"/><rect x="155" y="15" width="110" height="65" rx="8"/><rect x="305" y="15" width="110" height="65" rx="8"/></g><g fill="light-dark(#172b4d, #edf3ff)" font-family="system-ui" font-size="11" text-anchor="middle"><text x="60" y="42">① 自分で記録</text><text x="60" y="62">Record actions</text><text x="135" y="52">→</text><text x="210" y="42">② AIを学習</text><text x="210" y="62">Train the AI</text><text x="285" y="52">→</text><text x="360" y="42">③ 走らせて比較</text><text x="360" y="62">Test 3 conditions</text></g></svg>`,

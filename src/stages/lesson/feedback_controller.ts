@@ -681,16 +681,20 @@ export default defineStage({
       en: "Feedback Controller — draw a triangle from measured pose",
     },
     learn: {
-      ja: "Odometryの移動距離と回転角を使い、目標値に達したら各動作を止めます。このLessonではシミュレーションの姿勢を誤差のないOdometryとして扱います。フィードバックは終了判定に使い、位置誤差に応じて速度を連続調整する処理は行いません。",
-      en: "Use distance and rotation from odometry to stop each motion at its target. Here the simulator's pose acts as error-free odometry. Feedback determines when a motion ends; the controller does not continuously adjust speed from position error.",
+      ja: "今度は「何秒動いたか」ではなく、「どれだけ進み、回ったか」を使って動作を終えます。移動の情報から位置や向きの変化を推定する方法をOdometry（オドメトリ）と呼びます。同じ距離を指定して速度を変えると、動作時間がどう変わるか見ましょう。",
+      en: "Now end a move using how far the robot has travelled or turned, rather than how many seconds have passed. Odometry provides an estimate of that movement. Keep distance fixed and see how changing speed affects the time taken.",
     },
     goal: {
       ja: "go_straight（1.4m）とturn_left（120°）を3回ずつ組み合わせ、三角形のガイドに沿って始点へ戻りましょう。",
       en: "Combine go_straight(1.4 m) and turn_left(120°) three times each, follow the guide, and return to the start.",
     },
     first: {
-      ja: "最初の2ブロックは未完成です。ガイドの辺の長さと外角を読み取り、distanceとangleを修正してから3辺分に増やしましょう。",
-      en: "The first two blocks are incomplete. Read the side length and exterior angle from the guide, correct distance and angle, then expand the pair to all three sides.",
+      ja: "最初の2ブロックを、go_straightのdistance（距離）1.4m、turn_leftのangle（曲がる角度）120°に直します。この直進と左旋回の組を3回分に増やし、▶ RUNで三角形のガイドと比べましょう。",
+      en: "Set distance in go_straight to 1.4 m and angle in turn_left to 120°. Repeat this straight-and-left-turn pair three times, then press ▶ RUN and compare the trail with the triangle guide.",
+    },
+    details: {
+      ja: "結果を制御へ戻す考え方をフィードバックと呼びます。この教材では、目標の移動量に達したかを判定して止めます。ずれに応じて速度を連続的に調整する処理はありません。また、シミュレーション内の正確な位置・向きをOdometryとして使いますが、実機のOdometryには車輪の滑りなどによる誤差がたまります。",
+      en: "Feedback uses an observed or estimated result in control. Here it stops a move when estimated displacement reaches the target; it does not continuously adjust speed from the remaining error. The simulator supplies exact pose as odometry, whereas real odometry accumulates errors from effects such as wheel slip.",
     },
   },
   build: makeFeedbackController,

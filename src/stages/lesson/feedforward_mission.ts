@@ -537,16 +537,20 @@ export default defineStage({
       en: "Feedforward mission — dodging walls by time",
     },
     learn: {
-      ja: "速度と時間から直進・旋回の順序をあらかじめ計算し、壁を避けてGOALを目指します。このLessonは外乱のない理想的な動きを使い、測定した位置に応じて指令を修正することはありません。",
-      en: "Plan a sequence of forward moves and turns using velocity and duration to avoid the walls and reach GOAL. This lesson uses ideal motion without added disturbances; the controller does not correct its commands from measured pose.",
+      ja: "壁のあるコースで、直進と旋回の順序を組み立てます。各動作は設定した時間で終わるため、曲がる場所は速度と時間の組み合わせで変わります。予定した経路と実際の軌跡を見比べましょう。",
+      en: "Build a sequence of straight moves and turns through a course with walls. Each move ends after its set time, so speed and duration determine where the robot turns. Compare your intended route with its actual trail.",
     },
     goal: {
-      ja: "cmd_velブロックにdurationを設定して並べ、壁を避けながらGOALに到達しましょう。",
-      en: "Stack cmd_vel blocks with the right durations to dodge the walls and reach GOAL.",
+      ja: "速度を指定するcmd_velブロックを並べ、duration（時間）を調整して、壁に当たらずGOALまで進めましょう。",
+      en: "Arrange cmd_vel blocks, which set motion speeds, and adjust duration (time) to reach GOAL without hitting walls.",
     },
     first: {
-      ja: "linear / angular / durationを調整したブロックを並べ、▶ RUNで実行します。位置がずれたらRでリセットしてやり直しましょう。",
-      en: "Tune linear / angular / duration on each block and press ▶ RUN. Press R to reset position if you drift off.",
+      ja: "linear（直進速度）・angular（回る速さ）・duration（時間）を設定して▶ RUNを押します。まず最初の直進の時間だけを変え、曲がり始める位置を比べます。Rで位置をリセットできます。",
+      en: "Set linear (straight speed), angular (turning speed) and duration (time), then press ▶ RUN. First change only the initial straight-move duration and compare where turning begins. R resets the position.",
+    },
+    details: {
+      ja: "この教材は測定した位置を指令へ戻さない開ループの動きです。直進距離は速度×時間、回転角は角速度×時間で求めます。angularの単位はrad/sで、一周360°は2π radです。外からの影響を加えない理想的な動きであり、実機で滑った場合などに経路のずれを自動で補正する仕組みはありません。",
+      en: "The lesson uses open-loop motion: measured position is not fed back into commands. Distance = speed × time, and turn angle = angular speed × time. angular is in rad/s; 360° equals 2π rad. Motion is idealized without added disturbances, so this method does not automatically correct route errors caused by real-world effects such as slip.",
     },
   },
   build: makeFeedforwardMission,

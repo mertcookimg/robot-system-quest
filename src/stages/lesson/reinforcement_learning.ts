@@ -105,11 +105,11 @@ export function makeReinforcementLearning(): Stage {
     root.className = "reinforcement-lab";
     root.setAttribute("aria-label", tx("強化学習ミニラボ", "Reinforcement Learning Mini Lab"));
     root.innerHTML = `
-      <ol class="rl-workflow" aria-label="${tx("実験の進み方", "Experiment steps")}"><li>1 ${tx("ごほうび", "Reward")}</li><li>2 ${tx("学習", "Learn")}</li><li>3 ${tx("動きを見る", "Watch")}</li></ol>
-      <h3>${tx("ごほうびで、ロボットにゴールを教えよう", "Teach the robot to reach the goal with rewards")}</h3>
-      <p class="rl-intro">${tx("ロボットは自分で動いて、点数がもらえる行動を覚えます。この「ごほうび」を使った学び方が強化学習です。", "The robot tries moving and learns which actions earn points. Learning from these rewards is called reinforcement learning.")}</p>
+      <ol class="rl-workflow" aria-label="${tx("実験の進み方", "Experiment steps")}"><li>1 ${tx("報酬", "Reward")}</li><li>2 ${tx("学習", "Learn")}</li><li>3 ${tx("動きを見る", "Watch")}</li></ol>
+      <h3>${tx("報酬と行動の関係を確かめる", "Teach the robot to reach the goal with rewards")}</h3>
+      <p class="rl-intro">${tx("ロボットが動きを試し、行動の結果につく点数を手掛かりに学習します。この点数を報酬と呼び、報酬から行動の選び方を学ぶ方法が強化学習です。", "The robot tries moving and learns which actions earn points. Learning from these rewards is called reinforcement learning.")}</p>
       <div data-rl="settings" class="rl-section">
-        <h4>${tx("どこでごほうびをあげる？", "Where should it earn rewards?")}</h4>
+        <h4>${tx("報酬を与える条件", "Where should it earn rewards?")}</h4>
         <div class="rl-choice" role="group" aria-label="${tx("報酬の設定", "Reward setting")}">
           ${button("goal", `<strong>${tx("ゴールで +10", "+10 at the goal")}</strong><span>${tx("まずはこちら", "Start here")}</span>`)}${button("bonus", `<strong>${tx("★ の寄り道にも +2", "+2 at the star, too")}</strong><span>${tx("何度でももらえる", "Every visit earns points")}</span>`)}
         </div>
@@ -136,8 +136,8 @@ export function makeReinforcementLearning(): Stage {
         <p class="rl-muted">${tx("同じ3つのスタート位置で確認した結果です。", "Results from the same three starting positions.")}</p>
         <div data-rl="cards" class="rl-results"></div>
         <p data-rl="result-note" class="rl-callout"></p>
-        <p class="rl-muted">${tx("ここで基本Lessonは完了です。発展：ごほうびを変えて、もう一度比べられます。", "The core lesson is complete here. Optional: change the reward and compare again.")}</p>
-        <div class="rl-actions">${button("finish", tx("Lessonを完了", "Complete lesson"), true)}${button("change", tx("発展：★にもごほうび", "Optional: reward the star"))}</div>
+        <p class="rl-muted">${tx("ここで基本Lessonは完了です。発展：報酬を変えて、もう一度比べられます。", "The core lesson is complete here. Optional: change the reward and compare again.")}</p>
+        <div class="rl-actions">${button("finish", tx("Lessonを完了", "Complete lesson"), true)}${button("change", tx("発展：★にも報酬", "Optional: reward the star"))}</div>
       </div>
       <div class="rl-utilities">${button("details", tx("詳しく見る", "More details"))}${button("reset", tx("やり直す", "Reset experiment"))}${button("undo", tx("リセットを取り消す", "Undo reset"))}</div>
       <div data-rl="details" id="rl-details" class="rl-section" hidden>
@@ -165,7 +165,7 @@ export function makeReinforcementLearning(): Stage {
         </div>
         </div>
         <p>${tx("毎回すべてのQ値を0に戻し、同じ乱数seedから学習します。学習前の比較では、全行動が同じ値なので同点ルールで「上」を選びます。", "Every fit resets all Q values to zero and uses the same random seed. Before training, equal Q values use a fixed tie rule that selects Up.")}</p>
-        <p>${tx("状況はマスの位置、行動は上下左右。Q値は、その行動から先にもらえる割引累積報酬の見積もりです。表形式のQ学習なので、ニューラルネットや正解の操作列は使いません。", "The state is the grid position and actions are four directions. Q estimates discounted future rewards from an action. This is tabular Q-learning: no neural network or correct action sequence is supplied.")}</p>
+        <p>${tx("状況はマスの位置、行動は上下左右。Q学習では、その行動の後に最善の行動を選び続けた場合の報酬の合計を見積もります。将来の報酬ほど重みを小さくする、この合計を割引累積報酬と呼びます。表形式のQ学習なので、ニューラルネットや正解の操作列は使いません。", "The state is the grid position and actions are four directions. Q-learning estimates the return from taking an action and then acting optimally. This discounted return weights rewards less the farther into the future they occur. This is tabular Q-learning: no neural network or correct action sequence is supplied.")}</p>
         <p class="rl-formula">Q(s,a) ← Q(s,a) + ${RL_ALPHA} [r + ${RL_GAMMA} max Q(s′,a′) − Q(s,a)]</p>
         <p>${tx("ゴール到達後の将来価値は0。80手の打切りはゴールとは区別します。報酬合計の表示は割引なしで、Q値そのものではありません。600回で最適な行動を保証するものでもありません。", "Future value is zero after reaching the goal. The 80-move cutoff is separate from a goal terminal. Displayed reward totals are undiscounted, not Q values. 600 trials do not guarantee an optimal policy.")}</p>
         <p data-rl="q-update"></p>
@@ -201,13 +201,10 @@ export function makeReinforcementLearning(): Stage {
     el("rule").textContent =
       selected === "bonus"
         ? tx(
-            "ゴールに加えて、★へ行くたびにもごほうび。どんな動きになるでしょう？",
+            "ゴールに加えて、★へ行くたびにも報酬。どんな動きになるでしょう？",
             "Reward the star on every visit as well as the goal. What will the robot do?",
           )
-        : tx(
-            "旗のゴールに着いたら、ごほうびをあげます。",
-            "Give a reward when it reaches the flag.",
-          );
+        : tx("旗のゴールに着いたら、報酬をあげます。", "Give a reward when it reaches the flag.");
     const status = cleared
       ? tx(
           "Lesson完了。結果を見返すか、「やり直す」で再開できます。",
@@ -225,7 +222,7 @@ export function makeReinforcementLearning(): Stage {
               )
             : "") ||
         (mode === "training"
-          ? tx("ごほうびがもらえる動きを練習中…", "Practicing moves that earn rewards…")
+          ? tx("報酬を手掛かりに学習中…", "Learning from rewards…")
           : mode === "compare"
             ? tx(
                 "動きを短く再生しています。3地点の結果は下に表示済みです。",
@@ -233,7 +230,7 @@ export function makeReinforcementLearning(): Stage {
               )
             : dirty()
               ? tx(
-                  "ごほうびを変えました。もう一度「学習する」を押しましょう。",
+                  "報酬を変えました。もう一度「学習する」を押しましょう。",
                   "Reward changed. Press Learn to try it.",
                 )
               : current && !evaluated
@@ -243,7 +240,7 @@ export function makeReinforcementLearning(): Stage {
                   )
                 : evaluated
                   ? tx(
-                      "結果が出ました。ごほうびを変える実験もできます。",
+                      "結果が出ました。報酬を変える実験もできます。",
                       "Results are ready. You can also try changing the reward.",
                     )
                   : tx(
@@ -257,7 +254,7 @@ export function makeReinforcementLearning(): Stage {
     el("progress-area").hidden = mode !== "training";
     el<HTMLProgressElement>("progress").value = trainer?.episode ?? 0;
     el("progress-label").textContent = tx(
-      `練習中 ${Math.round((100 * (trainer?.episode ?? 0)) / RL_EPISODES)}%`,
+      `学習中 ${Math.round((100 * (trainer?.episode ?? 0)) / RL_EPISODES)}%`,
       `Practicing ${Math.round((100 * (trainer?.episode ?? 0)) / RL_EPISODES)}%`,
     );
     el("speed-control").hidden = mode !== "compare";
@@ -317,7 +314,7 @@ export function makeReinforcementLearning(): Stage {
     root.querySelector<HTMLButtonElement>('[data-action="change"]')!.textContent =
       current?.policy.preset === "bonus"
         ? tx("発展：ゴールだけに戻す", "Optional: reward only the goal")
-        : tx("発展：★にもごほうび", "Optional: reward the star");
+        : tx("発展：★にも報酬", "Optional: reward the star");
     el("results").hidden = !hasResults;
     el("learning").hidden = !current && !trainer;
     el("details").hidden = !details;
@@ -469,16 +466,16 @@ export function makeReinforcementLearning(): Stage {
     const reached = comparison.runs[1].filter((r) => r.success).length;
     el("result-note").textContent = loops
       ? tx(
-          "★を行ったり来たりして、ごほうびを集めました。点数がもらえても、ゴールへ行くとは限らないんですね。",
+          "★への移動を繰り返して報酬を得ています。報酬が高くても、ゴールに到達するとは限りません。",
           "It went back and forth to the star to collect rewards. Earning points does not always mean reaching the goal.",
         )
       : reached === RL_STARTS.length
         ? tx(
-            "3つのスタートからゴールに着けました！ 次は★にもごほうびをあげると、どう変わるでしょう？",
+            "3つの開始地点からゴールに到達しました。次に★にも報酬を与えると、どう変わるでしょうか。",
             "It reached the goal from all 3 starts! What happens if the star gives rewards too?",
           )
         : tx(
-            `${reached}/3地点からゴールに着けました。ごほうびの付け方を変えて、動きを比べてみましょう。`,
+            `${reached}/3地点からゴールに着けました。報酬の付け方を変えて、動きを比べてみましょう。`,
             `It reached the goal from ${reached}/3 starts. Try another reward and compare the behavior.`,
           );
     renderReflection();
@@ -1010,17 +1007,21 @@ export default defineStage({
       en: "Reinforcement Learning Mini Lab",
     },
     learn: {
-      ja: "強化学習（Reinforcement Learning）では、行動の結果として得る報酬を手掛かりに行動の選び方を学びます。ここではQ学習を使い、位置ごとの上下左右の行動価値を表に記録・更新します。学習前後を同じ3地点から比べましょう。",
-      en: "Reinforcement Learning uses rewards from action outcomes to learn how to choose actions. Here Q-learning updates a table of action values for four directions at each position. Compare behavior before and after training from the same three starts.",
+      ja: "強化学習では、行動の結果につけた点数（報酬）を手掛かりに、行動の選び方を学びます。ここではロボットが移動を試し、報酬を得る行動を学習します。点数が高いことと、目的地に着くことが同じになるかも確かめましょう。",
+      en: "Reinforcement learning uses scores assigned to action outcomes, called rewards, to learn how to choose actions. Here the robot tries moves and learns behavior that earns rewards. Also check whether earning a high score means reaching the intended destination.",
     },
     goal: {
-      ja: "学習前と学習後の動きを3地点で比較します。ごほうびの変更は発展実験です。",
-      en: "Compare behavior before and after training at three starts. Changing rewards is an optional extension.",
+      ja: "学習前と学習後の動きを、同じ3地点から比較します。報酬の与え方を変える実験は、必要に応じて試せます。",
+      en: "Compare behavior before and after training from the same three starting positions. Changing how rewards are assigned is an optional extension.",
     },
     first: {
       ja: "「学習する（約2秒）」を押して、次に「動きを見る」を押します。",
       en: "Press Learn (about 2 sec), then Watch the robots.",
     },
+    details: {
+      ja: "ここではQ学習を使い、各位置である行動を選び、その後も最善の行動を選んだ場合の報酬の合計を見積もります。将来の報酬ほど重みを小さくする合計（割引累積報酬）を表に学習します。画面の報酬合計は割引なしで、表のQ値とは異なります。学習中は行動を試す探索を行い、比較中は探索と表の更新を止めます。同じ3地点での結果は、未知の場所での成功を保証しません。",
+      en: "Here Q-learning estimates the return from taking an action at a position and then acting optimally. Its table learns discounted returns, weighting rewards less the farther into the future they occur. Displayed reward totals are undiscounted and differ from Q values. Training explores actions; comparison stops exploration and table updates. Results from the same three starts do not guarantee success in unfamiliar places.",
+    },
   },
-  diagram: `<svg viewBox="0 0 420 100" role="img" aria-label="ごほうびを選ぶ、学習する、動きを見る / Choose reward, learn, watch"><g fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#075f93, #7dd3fc)"><rect x="5" y="15" width="115" height="65" rx="8"/><rect x="152" y="15" width="115" height="65" rx="8"/><rect x="300" y="15" width="115" height="65" rx="8"/></g><g fill="light-dark(#172b4d, #edf3ff)" font-family="system-ui" font-size="12" text-anchor="middle"><text x="62" y="43">① ごほうび</text><text x="62" y="64">Reward +10</text><text x="136" y="53">→</text><text x="210" y="43">② 学習する</text><text x="210" y="64">Learn · ~2 sec</text><text x="284" y="53">→</text><text x="357" y="43">③ 動きを見る</text><text x="357" y="64">Watch the robot</text></g></svg>`,
+  diagram: `<svg viewBox="0 0 420 100" role="img" aria-label="報酬を選ぶ、学習する、動きを見る / Choose reward, learn, watch"><g fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#075f93, #7dd3fc)"><rect x="5" y="15" width="115" height="65" rx="8"/><rect x="152" y="15" width="115" height="65" rx="8"/><rect x="300" y="15" width="115" height="65" rx="8"/></g><g fill="light-dark(#172b4d, #edf3ff)" font-family="system-ui" font-size="12" text-anchor="middle"><text x="62" y="43">① 報酬</text><text x="62" y="64">Reward +10</text><text x="136" y="53">→</text><text x="210" y="43">② 学習する</text><text x="210" y="64">Learn · ~2 sec</text><text x="284" y="53">→</text><text x="357" y="43">③ 動きを見る</text><text x="357" y="64">Watch the robot</text></g></svg>`,
 });

@@ -491,8 +491,8 @@ export function makeParamTuner(): Stage {
       ),
       summary:
         "ROS 2のNodeは、max_speedのような設定値をParameterとして持ちます。" +
-        "コードを書き換えずに、ros2 param setを使って実行中に変更できます。" +
-        "変更は/parameter_eventsへ流れ、Node側はset_parameters Callbackで受け取ります。" +
+        "実行中に変更できる設定値では、ros2 param setからNodeのServiceへ変更を要求できます。" +
+        "Nodeが変更を検証して反映すると、/parameter_eventsへ変更通知が配信されます。" +
         "実機でも、ゲインや速度制限などの調整にParameterを利用できます。",
       msgTypes: ["rcl_interfaces/msg/ParameterEvent", "geometry_msgs/msg/Twist"],
       cli: [
@@ -513,13 +513,13 @@ class WaypointDriver(Node):
         self.declare_parameter('max_speed', 0.4)
         self.declare_parameter('turn_gain', 2.0)
         self.pub = self.create_publisher(Twist, '/cmd_vel', 10)
-        # 2) accept live changes from "ros2 param set"
+        # 2) inspect proposed changes before accepting them
         self.add_on_set_parameters_callback(self.on_params)
         self.create_timer(0.1, self.control)
 
     def on_params(self, params):
         for p in params:
-            self.get_logger().info(f'{p.name} -> {p.value}')
+            self.get_logger().info(f'requested: {p.name} -> {p.value}')
         return SetParametersResult(successful=True)
 
     def control(self):
@@ -530,8 +530,8 @@ class WaypointDriver(Node):
         msg.angular.z = gain * 0.0       # gain * heading_error
         self.pub.publish(msg)`,
       realWorld: tx(
-        "Nav2でもParameterを使って、最高速度やCostmapのInflation Radiusなどを設定します。設定はYAML Fileで共有でき、必要に応じてros2 param setを使って実行中に調整できます。",
-        "Nav2 works exactly this way: max velocity, inflation radius and more are all Parameters, distributed as YAML and tuned in the field with ros2 param set.",
+        "Nav2でもParameterで最高速度やCostmapのInflation Radius（障害物の周囲にコストを広げる半径）などを設定します。設定はYAML形式のファイルで共有できます。実行中にros2 param setで変更できるか、いつ動作に反映されるかは、Nodeやプラグインの実装によります。",
+        "Nav2 uses parameters for settings such as maximum velocity and costmap inflation radius, which sets how far costs extend around obstacles. Settings can be shared in YAML files. Whether ros2 param set can change a value at runtime, and when behavior reflects it, depend on the node or plugin implementation.",
       ),
       state: {
         nodes: ["/waypoint_driver", "/robot_node"],
@@ -615,16 +615,20 @@ export default defineStage({
       en: "Parameters — tune live motion with the block's values",
     },
     learn: {
-      ja: "Parameterを使うと、コードを書き換えずに実行中のNodeの設定値を変更できます。このLessonではdrive_paramsブロックのmax_speed / turn_gain / accelを編集し、変更内容を/parameter_eventsで観察します。実機のros2 param setによる調整を模した操作です。概念端末は観察用で、値の変更はブロックから行います。",
-      en: "Parameters let you reconfigure a running node without changing its code. Here, edit max_speed / turn_gain / accel in the drive_params block and observe changes on /parameter_events. This simulates live tuning with ros2 param set on a real robot. The conceptual terminal is read-only; change values in the block.",
+      ja: "同じ動かし方でも、速度の上限や曲がり方の設定によって走行は変わります。このような設定値をParameter（パラメータ）と呼びます。値を1つずつ変え、速さと曲がりやすさの関係を比べましょう。",
+      en: "The same driving behavior changes when you adjust settings such as its speed limit or turning response. These settings are called parameters. Change one value at a time and compare speed with the ability to turn.",
     },
     goal: {
       ja: "コーンに当たらずスラロームを走破し、GOALを目指しましょう。速いほど獲得する星が増えます（24秒未満で★3）。速すぎるとカーブで外側へ膨らみ、コーンに衝突します。",
       en: "Complete the slalom to GOAL without hitting a cone. Faster runs earn more stars (under 24 s = ★3) — but too fast and the robot drifts wide into a cone!",
     },
     first: {
-      ja: "まずは初期値（max_speed 0.4）のまま▶ RUNで完走を確認します。次のRUNでは走行中にブロックのmax_speedを少し上げ、動きと/parameter_eventsの変化を観察しましょう。",
-      en: "First RUN with the defaults (max_speed 0.4) and watch it finish. On the next RUN, slightly increase max_speed in the block while driving and observe the motion and /parameter_events.",
+      ja: "まず初期値のまま▶ RUNを押して走行を見ます。次のRUNでは、drive_paramsブロックのmax_speed（速度上限）を0.4から少し上げ、曲がる場所での動きを比べましょう。",
+      en: "First press ▶ RUN with the default values and watch the route. On the next run, slightly raise max_speed, the speed limit, from 0.4 in the drive_params block. Compare what happens at turns.",
+    },
+    details: {
+      ja: "この教材のmax_speedは速度の上限、turn_gainは進む向きの修正の強さ、accelは速度の変わる速さを決めます。実際のROS 2ではParameterはNodeが持つ設定値で、実行中に変更できるかはNodeの実装によります。この教材ではブロックの値を変更し、/parameter_eventsで変更内容を観察できます。疑似ターミナルからの値の変更は行いません。",
+      en: "Here max_speed limits speed, turn_gain controls heading correction strength, and accel controls how quickly speed changes. In real ROS 2, parameters are node settings; whether they can change during execution depends on the node. Edit block values in this lesson and inspect changes on /parameter_events. The simulated terminal does not change these values.",
     },
   },
   strings: {

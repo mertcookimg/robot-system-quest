@@ -153,9 +153,7 @@
               <em>実機へつなげる。</em>
             </h1>
             <p>
-              Robot System Questのゲームとレッスンを入口に、ROS
-              2の通信・制御・認識・ナビゲーションから、
-              ロボット学習まで段階的に理解するためのガイドです。
+              自分で動かし、変化を観察しながら、ロボットシステムの仕組みを学ぶガイドです。通信・制御・認識・学習のつながりを、操作と結果の比較から確かめます。
             </p>
             <div class="hero-learn-tags" aria-label="学べる分野">
               <span><i>01</i> ROS 2通信</span>
@@ -215,7 +213,14 @@
               <h2>ロボットシステムについて</h2>
             </div>
             <p>
-              ロボットシステムは、機構・電源・通信・安全・学習など、多様な要素で成り立ちます。この教材では、その働きを理解するために、認識・判断／計画・制御という多様な視点から学びます。これらは固定された順序ではなく、互いに関わりながら実世界の変化に応答します。
+              ロボットシステムは、目的や用途に応じて、機械工学、電気・電子工学、制御工学、情報工学、通信工学、材料工学などの知見を統合して構築されます。数学・物理学・統計学を基礎に、人工知能、機械学習、画像処理・画像認識、音声処理、自然言語処理なども関わります。
+            </p>
+            <p>
+              人と関わるロボットでは、認知科学、認知心理学、感情心理学、社会心理学、発達心理学、人間工学、言語学、社会学、デザイン学、倫理学などの視点も重要です。人がロボットをどう理解し、信頼し、安心や親しみを感じるか、どのように意図や情報を伝え合い協働するかも、HRI（Human–Robot
+              Interaction：人とロボットの相互作用）の研究対象です。
+            </p>
+            <p>
+              この教材では、こうした学際的な広がりを背景に、認識・判断／計画・制御の仕組みと相互の関係を学びます。
             </p>
           </div>
 
@@ -308,8 +313,10 @@
                   <span class="robot-function-icon" aria-hidden="true">⌁</span>
                   <small>CONTROL</small>
                 </div>
-                <h3>フィードバックで狙った動きを実現する</h3>
-                <p>目標値と現在値を比較し、車輪や関節が安定して動くように指令を調整します。</p>
+                <h3>指令を調整して狙った動きを目指す</h3>
+                <p>
+                  動き方のモデルから指令を決めたり、測定・推定した結果を使って指令を調整したりします。
+                </p>
                 <span>速度・関節・フィードバック</span>
               </article>
             </div>
@@ -330,7 +337,7 @@
               <p>ノード同士がデータや要求を交換する、ROS 2の基本構造を組み立てます。</p>
               <div class="skill-can">
                 <span>できるようになること</span>
-                <strong>Topic・Service・Actionの概要と使い分けを理解できる</strong>
+                <strong>データの配信・要求と応答・途中経過の通知を見分けられる</strong>
               </div>
               <div class="skill-chips">
                 <span>Pub/Sub</span><span>Service</span><span>Action</span>
@@ -344,10 +351,10 @@
               </div>
               <small>CONTROL</small>
               <h3>動きを制御する</h3>
-              <p>目標値と現在値から指令を作り、ロボットを安定して動かします。</p>
+              <p>速度と時間から動きを決める方法と、移動量の推定を使って止める方法を比べます。</p>
               <div class="skill-can">
                 <span>できるようになること</span>
-                <strong>Feedforward・Feedback・Parameterの概要と役割を理解できる</strong>
+                <strong>時間で動かす方法と、移動量を見て止める方法を比べられる</strong>
               </div>
               <div class="skill-chips">
                 <span>Feedforward</span><span>Feedback</span><span>Parameter</span>
@@ -364,7 +371,7 @@
               <p>LiDARとカメラのデータを処理し、ロボットが利用できる情報に変換します。</p>
               <div class="skill-can">
                 <span>できるようになること</span>
-                <strong>LiDAR・画像処理・物体検出の概要を理解できる</strong>
+                <strong>距離や画像から、動くための情報を得る役割を説明できる</strong>
               </div>
               <div class="skill-chips">
                 <span>LiDAR</span><span>Image</span><span>Object Detection</span>
@@ -378,10 +385,10 @@
               </div>
               <small>LOCALIZATION &amp; MAP</small>
               <h3>位置と地図を理解する</h3>
-              <p>座標変換、地図作成、確率的な自己位置推定をひとつの流れで学びます。</p>
+              <p>位置を表す基準を確かめ、地図を作り、観測から居場所の候補を絞ります。</p>
               <div class="skill-can">
                 <span>できるようになること</span>
-                <strong>TF・SLAM・AMCLの概要と役割を理解できる</strong>
+                <strong>位置の表し方・地図作成・自己位置推定の役割を見分けられる</strong>
               </div>
               <div class="skill-chips"><span>TF</span><span>SLAM</span><span>AMCL</span></div>
             </article>
@@ -392,11 +399,11 @@
                 <b>05</b>
               </div>
               <small>AUTONOMY &amp; NAVIGATION</small>
-              <h3>自分で考えて移動する</h3>
-              <p>Goalを基に経路を作り、障害物を避けながら目的地まで走る仕組みを理解します。</p>
+              <h3>経路と行動を選ぶ</h3>
+              <p>目的地までの道筋を決め、状況に応じて実行する動きを選ぶしくみを確かめます。</p>
               <div class="skill-can">
                 <span>できるようになること</span>
-                <strong>Nav2・Path・Behavior Treeの概要を理解できる</strong>
+                <strong>経路を決めることと、条件に応じて行動を選ぶことを区別できる</strong>
               </div>
               <div class="skill-chips">
                 <span>Nav2</span><span>Path</span><span>Behavior Tree</span>
@@ -410,10 +417,10 @@
               </div>
               <small>MANIPULATION</small>
               <h3>アームで作業する</h3>
-              <p>関節角、手先位置、把持動作をつなぎ、物をつかんで運ぶ作業を完成させます。</p>
+              <p>関節の角度と先端の位置を比べ、つかむ・運ぶ・放す操作を組み合わせます。</p>
               <div class="skill-can">
                 <span>できるようになること</span>
-                <strong>JointState・IK・Pick &amp; Placeの概要と流れを理解できる</strong>
+                <strong>関節を動かす操作と、先端の行き先を指定する操作を比べられる</strong>
               </div>
               <div class="skill-chips">
                 <span>JointState</span><span>IK</span><span>Pick &amp; Place</span>
@@ -581,7 +588,7 @@
               <h2>仕組みを組み立てる</h2>
             </div>
             <p>
-              初めてならL01から番号順に。関心のあるLessonから始め、必要な説明や動画だけ確認することもできます。
+              初めてならL01から番号順に。必要な計算や用語は各Lessonで確かめられます。「もう少し詳しく」は、しくみや実機との違いを知りたいときに開いてください。
             </p>
           </div>
           <div class="catalogue-toolbar">

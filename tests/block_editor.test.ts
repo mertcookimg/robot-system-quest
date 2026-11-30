@@ -5,18 +5,15 @@ import test, { after, afterEach, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { Window } from "happy-dom";
 import { setupPalette } from "../src/lib/block_editor.ts";
+import { setupBlockProgram, type BlockProgramHandle } from "../src/lib/block_program.ts";
 import { GAUSSIAN_SIGMA_MAX } from "../src/lib/imgproc.ts";
 import { setLang } from "../src/i18n/index.ts";
-import type { GameContext, Stage } from "../src/types";
 
 let browser: Window;
-let context: GameContext;
-let current: Stage | undefined;
-let makeImageProcessing: () => Stage;
-let makeEdgeDetection: () => Stage;
+let current: BlockProgramHandle | undefined;
 const descriptors = new Map<string, PropertyDescriptor | undefined>();
 
-before(async () => {
+before(() => {
   browser = new Window({ url: "http://localhost/" });
   for (const key of ["window", "document", "navigator", "localStorage", "HTMLElement", "Event"]) {
     descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
@@ -25,51 +22,16 @@ before(async () => {
       value: key === "window" ? browser : Reflect.get(browser, key),
     });
   }
-  browser.HTMLCanvasElement.prototype.getContext = function () {
-    const pixels = (width: number, height: number) => ({
-      width,
-      height,
-      data: new Uint8ClampedArray(width * height * 4),
-    });
-    return new Proxy(
-      {},
-      {
-        get: (_target, key) => {
-          if (key === "getImageData")
-            return (_x: number, _y: number, w: number, h: number) => pixels(w, h);
-          if (key === "createImageData") return pixels;
-          if (String(key).endsWith("Gradient")) return () => ({ addColorStop() {} });
-          return () => {};
-        },
-      },
-    );
-  } as typeof browser.HTMLCanvasElement.prototype.getContext;
-  makeImageProcessing = (await import("../src/stages/lesson/image_processing.ts"))
-    .makeImageProcessing;
-  makeEdgeDetection = (await import("../src/stages/lesson/edge_detection.ts")).makeCameraMission;
 });
 
 beforeEach(() => {
   document.body.innerHTML = `
-    <canvas width="800" height="500"></canvas><div id="overlay"></div>
     <div id="block-editor">
       <div class="be-palette"><p id="be-palette-hint"></p></div>
       <ol id="be-program"></ol><p id="be-status"></p><p id="be-program-hint"></p>
       <button id="be-run"></button><button id="be-stop"></button><button id="be-clear"></button>
     </div>`;
   setLang("en");
-  const noop = () => {};
-  context = {
-    canvas: document.querySelector("canvas")!,
-    ctx: {},
-    overlay: document.getElementById("overlay")!,
-    keys: new Set<string>(),
-    setStatus: noop,
-    setHud: noop,
-    publish: noop,
-    sfx: new Proxy({}, { get: () => noop }),
-    ghost: new Proxy({}, { get: () => noop }),
-  } as unknown as GameContext;
 });
 
 afterEach(() => {
@@ -85,10 +47,22 @@ after(async () => {
   }
 });
 
-function load(make: () => Stage): Stage {
+function load(): BlockProgramHandle {
   current?.dispose();
-  current = make();
-  current.init(context);
+  current = setupBlockProgram<{ kind: "gaussian_blur"; sigma: number }>({
+    program: [{ kind: "gaussian_blur", sigma: 1 }],
+    blockKinds: [
+      {
+        kind: "gaussian_blur",
+        label: "gaussian_blur",
+        args: "sigma",
+        defaults: () => ({ kind: "gaussian_blur", sigma: 1 }),
+        params: (block) => [
+          { key: "sigma", value: block.sigma, min: 0, max: GAUSSIAN_SIGMA_MAX, step: 0.1 },
+        ],
+      },
+    ],
+  });
   return current;
 }
 
@@ -96,57 +70,65 @@ const sigmaInput = () => document.querySelector<HTMLInputElement>('input[aria-la
 const paletteButton = () =>
   document.querySelector<HTMLButtonElement>('.be-palette-block[data-add="gaussian_blur"]')!;
 
-test("both image lessons constrain typed and stepped sigma and retain the bounded value on reset", () => {
-  for (const make of [makeEdgeDetection, makeImageProcessing]) {
-    const stage = load(make);
-    assert.equal(sigmaInput().min, "0");
-    assert.equal(sigmaInput().max, String(GAUSSIAN_SIGMA_MAX));
-    for (const [typed, expected] of [
-      ["1000", GAUSSIAN_SIGMA_MAX],
-      ["1e308", GAUSSIAN_SIGMA_MAX],
-      ["-5", 0],
-    ] as const) {
-      const input = sigmaInput();
-      input.value = typed;
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-      assert.equal(input.valueAsNumber, expected);
-      stage.reset();
-      assert.equal(
-        sigmaInput().valueAsNumber,
-        expected,
-        "The program must retain the bounded value",
-      );
-    }
-    sigmaInput().closest("label")!.querySelector<HTMLButtonElement>("button")!.click();
-    assert.equal(sigmaInput().valueAsNumber, 0);
-    sigmaInput().value = String(GAUSSIAN_SIGMA_MAX);
-    sigmaInput().dispatchEvent(new Event("input", { bubbles: true }));
-    sigmaInput().closest("label")!.querySelectorAll<HTMLButtonElement>("button")[1].click();
-    assert.equal(sigmaInput().valueAsNumber, GAUSSIAN_SIGMA_MAX);
+test("shared block parameters constrain typed and stepped values and retain bounds on refresh", () => {
+  const editor = load();
+  assert.equal(sigmaInput().min, "0");
+  assert.equal(sigmaInput().max, String(GAUSSIAN_SIGMA_MAX));
+  for (const [typed, expected] of [
+    ["1000", GAUSSIAN_SIGMA_MAX],
+    ["1e308", GAUSSIAN_SIGMA_MAX],
+    ["-5", 0],
+  ] as const) {
+    const input = sigmaInput();
+    input.value = typed;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    assert.equal(input.valueAsNumber, expected);
+    editor.refresh();
+    assert.equal(sigmaInput().valueAsNumber, expected, "The program must retain the bounded value");
   }
+  sigmaInput().closest("label")!.querySelector<HTMLButtonElement>("button")!.click();
+  assert.equal(sigmaInput().valueAsNumber, 0);
+  sigmaInput().value = String(GAUSSIAN_SIGMA_MAX);
+  sigmaInput().dispatchEvent(new Event("input", { bubbles: true }));
+  sigmaInput().closest("label")!.querySelectorAll<HTMLButtonElement>("button")[1].click();
+  assert.equal(sigmaInput().valueAsNumber, GAUSSIAN_SIGMA_MAX);
 });
 
-test("L15 to L14 and language reinitialization refresh the shared palette labels and arguments", () => {
-  load(makeEdgeDetection);
+test("reinitializing a block program replaces stale shared palette labels and callbacks", () => {
+  load();
   assert.equal(paletteButton().querySelector(".bp-name")!.textContent, "gaussian_blur");
   assert.equal(paletteButton().querySelector(".bp-args")!.textContent, "sigma");
-  const imageStage = load(makeImageProcessing);
-  assert.equal(paletteButton().querySelector(".bp-name")!.textContent, "① reduce noise");
-  assert.equal(paletteButton().querySelector(".bp-args")!.textContent, "gaussian_blur / sigma");
   for (const [language, label] of [
-    ["ja", "① ノイズを減らす"],
-    ["en", "① reduce noise"],
+    ["ja", "別の教材の処理"],
+    ["en", "another lesson's operation"],
   ] as const) {
-    imageStage.dispose();
-    setLang(language);
-    imageStage.init(context);
+    current?.dispose();
+    current = undefined;
+    let staleCalls = 0;
+    setupPalette(
+      [
+        {
+          id: "gaussian_blur",
+          name: label,
+          args: "different arguments",
+          onAdd: () => staleCalls++,
+        },
+      ],
+      "",
+    );
     assert.equal(paletteButton().querySelector(".bp-name")!.textContent, label);
+    assert.equal(paletteButton().querySelector(".bp-args")!.textContent, "different arguments");
+    setLang(language);
+    load();
+    assert.equal(paletteButton().querySelector(".bp-name")!.textContent, "gaussian_blur");
+    assert.equal(paletteButton().querySelector(".bp-args")!.textContent, "sigma");
     const before = document.querySelectorAll("#be-program > li").length;
     paletteButton().click();
     assert.equal(document.querySelectorAll("#be-program > li").length, before + 1);
     assert.equal(document.querySelectorAll('[data-add="gaussian_blur"]').length, 1);
+    assert.equal(staleCalls, 0);
   }
-  load(makeEdgeDetection);
+  load();
   assert.equal(paletteButton().querySelector(".bp-name")!.textContent, "gaussian_blur");
   assert.equal(paletteButton().querySelector(".bp-args")!.textContent, "sigma");
 });

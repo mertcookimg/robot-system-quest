@@ -169,6 +169,11 @@ body.stage-menu-open .stage-selector {
   text-shadow: none;
   backdrop-filter: blur(4px);
 }
+/* Keep the edge/detection diagrams and labels unobstructed. */
+.stage-pill:is([data-stage-id="edge_detection"], [data-stage-id="object_detection"])
+  .stage-card-icon {
+  display: none;
+}
 .stage-pill-meta {
   display: flex;
   align-items: center;

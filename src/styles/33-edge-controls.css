@@ -1,0 +1,150 @@
+/* Copyright 2026 Masato Kobayashi */
+/* SPDX-License-Identifier: Apache-2.0 */
+#edge-controls {
+  width: min(800px, 100%);
+  box-sizing: border-box;
+  padding: clamp(14px, 2.5vw, 22px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--fg);
+  font: 14px/1.7 var(--sans);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+#edge-controls [hidden] {
+  display: none !important;
+}
+#edge-controls h3,
+#edge-controls p,
+#edge-controls figure {
+  margin: 0;
+}
+#edge-controls h3 {
+  font-size: 17px;
+  line-height: 1.5;
+}
+#edge-controls p {
+  color: var(--fg-mid);
+}
+#edge-controls button {
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 8px 12px;
+  background: var(--panel);
+  color: var(--fg);
+  font: 600 13px/1.4 var(--sans);
+  cursor: pointer;
+  text-wrap: balance;
+}
+#edge-controls button[aria-pressed="true"],
+#edge-controls button:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+}
+#edge-controls :focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.ec-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+#edge-controls .ec-connection {
+  margin-top: 12px;
+}
+#edge-frame-state {
+  margin-top: 10px !important;
+  font-size: 12px;
+}
+#edge-controls fieldset {
+  padding: 0;
+  border: 0;
+  margin: 20px 0 16px;
+  min-width: 0;
+}
+#edge-controls legend {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.ec-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+#edge-criterion-help,
+#edge-sigma-help {
+  margin-top: 8px !important;
+  font-size: 13px;
+}
+.ec-smoothing,
+.ec-threshold {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+}
+#edge-controls input[type="range"] {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
+  min-width: 0;
+  height: 36px;
+  accent-color: var(--accent);
+}
+#edge-controls output {
+  font-variant-numeric: tabular-nums;
+}
+.ec-smoothing p {
+  grid-column: 1 / -1;
+}
+#edge-details-toggle {
+  margin-top: 16px;
+}
+#edge-details {
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+  padding-top: 14px;
+}
+.ec-threshold {
+  margin-top: 14px;
+}
+#edge-controls .ec-sigma-explanation {
+  margin-top: 10px;
+  font-size: 12px;
+}
+.ec-preview {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+.ec-preview figcaption {
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.ec-preview canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  box-sizing: border-box;
+}
+@media (max-width: 520px) {
+  #edge-controls .ec-presets button {
+    padding: 8px 5px;
+    font-size: 12px;
+  }
+  .ec-presets,
+  .ec-preview {
+    gap: 6px;
+  }
+  .ec-heading > button {
+    width: 100%;
+  }
+}

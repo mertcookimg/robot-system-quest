@@ -508,8 +508,8 @@ export default defineStage({
       en: "Pick & Place — sort parcels on the move",
     },
     learn: {
-      ja: "この2D課題では、接近・把持・搬送・解放を組み合わせます。荷物が動くため、手先の位置に加えてタイミングも必要です。実機で必要となる高さ方向の持ち上げや、衝突を避ける経路計画は、このモデルには含めていません。",
-      en: "This 2D task combines approach, grasp, carry and release. Moving parcels make timing as important as tip position. Lifting in height and collision-aware motion planning, needed for physical manipulation, are outside this model.",
+      ja: "物を運ぶには、手先を近づけ、つかみ、運び、放す動作を組み合わせます。荷物が流れてくるので、手先の場所だけでなく、つかむタイミングも合わせましょう。このLessonでは平面上の作業を試します。",
+      en: "Moving an object combines approaching, grasping, carrying and releasing. Since parcels arrive on a conveyor, match both the arm-tip position and the time to grasp. This lesson explores the task in a plane.",
     },
     goal: {
       ja: "コンベア上の6個の荷物をつかみ、同じ文字と色が付いたA・B・Cいずれかのドックへ運びましょう。取り逃したり誤配したりすると、2秒のペナルティーが加算されます。",
@@ -518,6 +518,10 @@ export default defineStage({
     first: {
       ja: "マウスまたは矢印キーで手先を荷物に合わせ、左クリック・Enter・ゲームパッドのAでつかみます。同じ文字のドックへ移動し、もう一度押して放します。ゲームパッドではRBで肘の向きを切り替えられます。",
       en: "Move the tip onto a parcel with the mouse or arrows and click, press Enter, or use pad A to grab. Move to its matching dock and press again to release. Pad RB flips the elbow.",
+    },
+    details: {
+      ja: "ロボットによる物の操作をマニピュレーションと呼びます。実機では、手先が届くことに加え、安定してつかめる姿勢、持ち上げる高さ、周囲と衝突しない経路なども必要です。この2Dモデルは把持を簡略化し、高さ方向の持ち上げや衝突回避の経路計画は扱いません。",
+      en: "Robot manipulation means handling objects. On a physical robot, reaching alone is not enough: a stable grasp, lifting height and collision-free paths also matter. This 2D model simplifies grasping and does not include lifting in height or collision-aware path planning.",
     },
   },
   strings: {

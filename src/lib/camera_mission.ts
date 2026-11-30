@@ -27,6 +27,7 @@ import { Trail } from "./trail";
 import { Particles } from "./particles";
 import { readStageGamepads } from "./stage_gamepads";
 import { setBlockpadGamepadDisabled } from "./blockpad";
+import { isOverlayPadActive } from "./overlaypad";
 import { registerLang, t } from "../i18n";
 
 export const PX_PER_M = 100;
@@ -97,6 +98,8 @@ export interface CameraMissionOpts {
   targets: CameraTarget[];
   /** Optional yellow guide line painted on the floor (edge_detection). */
   linePath?: { x: number; y: number }[];
+  /** Panel controls use the shell's A/B routing; block controls use Y to toggle. */
+  gamepadControls?: "blocks" | "panel";
 }
 
 export type CameraMission = ReturnType<typeof createCameraMission>;
@@ -383,6 +386,7 @@ export function createCameraMission(opts: CameraMissionOpts) {
 
   /** Pad Y button toggles DRIVE ↔ TUNE. Call once per update. */
   function pollTuneToggle() {
+    if (opts.gamepadControls === "panel") return;
     const pads = readStageGamepads();
     let pad: Gamepad | null = null;
     for (const p of pads) {
@@ -562,17 +566,30 @@ export function createCameraMission(opts: CameraMissionOpts) {
 
     // Mode badge (top-left): which input the pad is driving right now.
     c.save();
-    const badgeColor = tuneMode ? "#6d42b5" : "#075f93";
-    const badgeBg = tuneMode ? "rgba(109, 66, 181, 0.18)" : "rgba(7, 95, 147, 0.15)";
+    const panelControls = opts.gamepadControls === "panel";
+    const tuning = panelControls ? isOverlayPadActive() : tuneMode;
+    const badgeWidth = panelControls ? 196 : 156;
+    const badgeColor = tuning ? "#6d42b5" : "#075f93";
+    const badgeBg = tuning ? "rgba(109, 66, 181, 0.18)" : "rgba(7, 95, 147, 0.15)";
     c.fillStyle = stageColor(badgeBg);
     c.strokeStyle = stageColor(badgeColor);
-    c.fillRect(12, 12, 156, 26);
-    c.strokeRect(12, 12, 156, 26);
+    c.fillRect(12, 12, badgeWidth, 26);
+    c.strokeRect(12, 12, badgeWidth, 26);
     c.fillStyle = stageColor(badgeColor);
     c.font = "700 11px ui-monospace, monospace";
     c.textAlign = "left";
     c.textBaseline = "middle";
-    c.fillText(tuneMode ? "🎮 TUNE  (Y → DRIVE)" : "🎮 DRIVE  (Y → TUNE)", 20, 25);
+    c.fillText(
+      panelControls
+        ? tuning
+          ? "🎮 SETTINGS (B → DRIVE)"
+          : "🎮 DRIVE (A → SETTINGS)"
+        : tuning
+          ? "🎮 TUNE  (Y → DRIVE)"
+          : "🎮 DRIVE  (Y → TUNE)",
+      20,
+      25,
+    );
     c.restore();
   }
 
@@ -611,7 +628,7 @@ export function createCameraMission(opts: CameraMissionOpts) {
     capturedCount,
     goalReached,
     get tuneMode() {
-      return tuneMode;
+      return opts.gamepadControls === "panel" ? isOverlayPadActive() : tuneMode;
     },
   };
 }

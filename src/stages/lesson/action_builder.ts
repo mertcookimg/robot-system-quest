@@ -694,7 +694,7 @@ export function makeAction(): Stage {
       ),
       summary:
         "ROS 2のActionは、ナビゲーション・把持・移動など、完了まで時間のかかる処理に適した仕組みです。" +
-        "ClientがGoalを送るとServerが処理を始め、実行中は必要に応じてFeedbackを返し、完了時にResultを返します。" +
+        "ClientがGoalを送り、Serverが受け付けた場合に処理を実行します。実行中は必要に応じてFeedbackを返し、終了時にResultを返します。" +
         "Serviceと異なり、途中経過の通知とキャンセル要求を扱えます。" +
         "接続するにはAction名とAction型の両方が一致している必要があります。" +
         "この教材の/action_builder/eventsは進行状況を観察するための要約ログで、ROS 2内部のAction通信そのものではありません。",
@@ -720,7 +720,7 @@ export function makeAction(): Stage {
       },
       realWorld: tx(
         "Nav2やMoveIt 2では、完了まで時間のかかる処理にActionが使われます。Goalの受付、途中経過のFeedback、完了時のResult、キャンセル要求を扱える点がServiceとの大きな違いです。",
-        "Nav2 and MoveIt 2 use Actions for tasks that take time to finish. Compared with Services, Actions add goal handling, progress feedback, a final result, and cancellation requests.",
+        "Nav2 and MoveIt 2 use Actions for tasks that take time to finish. Actions separate goal acceptance from the final result and support progress feedback and cancellation requests during execution.",
       ),
     },
     init,
@@ -789,16 +789,20 @@ export default defineStage({
       en: "Action — Goal / Feedback / Result",
     },
     learn: {
-      ja: "Actionは時間のかかる処理に適した通信方式です。ClientがGoalを送り、Serverは実行中に必要に応じてFeedbackを返します。完了時にはResultとGoal Statusが返り、途中でキャンセルを要求することもできます。",
-      en: "Actions are for long-running tasks. A Client sends a Goal, and the Server may provide Feedback as needed during execution. Completion provides a Result and Goal Status, and the Client may request cancellation.",
+      ja: "目的地までの移動など、完了まで時間がかかる依頼にはActionが使えます。目標（Goal）を送り、必要に応じて実行中の途中経過（Feedback）、終わったときに結果（Result）を受け取ります。途中経過が届いたことと、処理が完了したことを区別して見ましょう。",
+      en: "An Action can handle requests that take time, such as travelling to a destination. It sends a Goal, may report progress as Feedback, and returns a Result when finished. Distinguish receiving progress from completing the task.",
     },
     goal: {
-      ja: "ClientとServerをAction名と型でつなぎ、Goal → Feedback（必要に応じて）→ Result / Goal Statusの流れを完成させましょう。",
-      en: "Wire the Client and Server with a matching action name and type so the Goal → optional Feedback → Result / Goal Status flow runs.",
+      ja: "依頼するClientと、実行するServerを、同じAction名と型でつなぎます。目標を送り、途中経過を受け取り、最後に結果が返る流れを完成させましょう。",
+      en: "Connect the requesting Client and executing Server with matching action names and types. Complete the flow from sending a goal through progress updates to receiving the final result.",
     },
     first: {
-      ja: "左右どちらかのポートをタップしてから、もう一方をタップします。ポート間を直接ドラッグしても接続できます。Action名と型が一致すると接続が成立します。",
-      en: "Tap either port, then tap the other one. You can also drag directly between them. The link forms when the action name and type both match.",
+      ja: "左右のポートを順にタップするか、ポート間をドラッグします。この教材ではAction名と型が一致すると接続し、自動でGoalを送ります。",
+      en: "Tap the two ports in turn or drag between them. In this lesson, matching action names and types form a connection and automatically send the goal.",
+    },
+    details: {
+      ja: "実際のActionでは、ServerはGoalを受け付けるか拒否するかを判断します。受け付けた処理では、Feedbackの有無や頻度は実装によって異なります。終了時には結果のデータに加えて、成功・中断・キャンセルなどの状態（Goal Status）を扱います。途中でキャンセルを要求することもできますが、受け付けるかどうかはServerが判断します。",
+      en: "In a real Action, the server decides whether to accept or reject a goal. For accepted work, whether and how often Feedback is sent depends on the implementation. Completion includes result data and a Goal Status such as succeeded, aborted or canceled. A client can request cancellation; the server decides whether to accept it.",
     },
   },
   strings: {

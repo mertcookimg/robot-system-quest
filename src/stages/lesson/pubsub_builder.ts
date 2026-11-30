@@ -744,16 +744,20 @@ export default defineStage({
       en: "Pub/Sub — publish messages over a topic",
     },
     learn: {
-      ja: "ROS 2のNodeは処理をまとめる単位です。Node内のPublisherがTopicへMessageを送り、Subscriptionが受信します。同じNodeに送信と受信の両方を持たせることもできます。通信にはTopic名とMessage型の一致、QoS（Quality of Service：通信品質の設定）の互換性が必要です。このLessonでは名前と型を一致させます。",
-      en: "A ROS 2 Node groups related processing. Its Publisher sends Messages to a Topic, and its Subscription receives them; one Node can have both. Communication requires matching Topic names and Message types, with compatible QoS (Quality of Service) settings. This lesson checks the name and type.",
+      ja: "ロボットを動かすには、指令を送る側と受け取る側で情報をやり取りします。ここでは送信側（Publisher）と受信側（Subscriber）をつなぎ、速度のメッセージが届くとロボットが動く様子を見ます。通信先の名前（Topic名）と、データの形式（Message型）を揃えましょう。",
+      en: "A robot moves when commands reach it from a sender. Connect the sender (Publisher) and receiver (Subscriber), then watch velocity messages make the robot move. Match the communication name (topic) and data format (message type).",
     },
     goal: {
-      ja: "command_node（Publisher）とrobot_node（Subscriber）をTopic /cmd_velでつなぎましょう。正しく接続するとTwistメッセージが自動で配信され、ロボットがGOALまで進みます。",
-      en: "Wire command_node (Publisher) to robot_node (Subscriber) over /cmd_vel. A valid connection starts automatic Twist publishing and drives the robot to the GOAL.",
+      ja: "指令を送るcommand_nodeと、受け取るrobot_nodeを/cmd_velでつなぎます。接続後にロボットが自動でGOALまで進めばクリアです。",
+      en: "Connect command_node, the sender, to robot_node, the receiver, through /cmd_vel. A valid connection starts automatic motion; reach GOAL to clear.",
     },
     first: {
-      ja: "左右どちらかのポートをタップしてから、もう一方をタップします。ポート間を直接ドラッグしても接続できます。Topic名とMessage型が一致すると有効な接続になります。",
-      en: "Tap either port, then tap the other one. You can also drag directly between them. The link becomes valid when the topic name and message type both match.",
+      ja: "左右どちらかの接続口（ポート）をタップし、もう一方をタップします。直接ドラッグしても接続できます。ポートに書かれたTopic名とMessage型が一致しているかを確認しましょう。",
+      en: "Tap a connection point (port) on either side, then tap the other one, or drag directly between them. Check that the topic names and message types written on the ports match.",
+    },
+    details: {
+      ja: "ROS 2のNode（ノード）は、関連する処理をまとめる単位です。1つのNodeに送信と受信の両方を持たせることもできます。実際の通信では、Topic名とMessage型に加えてQoS（Quality of Service：通信の振る舞いを定める設定）の互換性も必要です。この教材で確認するのは名前と型の一致です。",
+      en: "A ROS 2 node groups related processing; one node can contain both senders and receivers. Real communication also needs compatible QoS (Quality of Service) policies, which govern communication behavior. This lesson checks matching topic names and message types.",
     },
   },
   strings: {

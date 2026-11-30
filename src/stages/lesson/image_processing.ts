@@ -1,1133 +1,583 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
-import { stageColor } from "../../lib/stage_colors";
-
-// image_processing: Image Processing — Edge Threshold Tuning
-// Mirrors robot_ros2_lecture / lesson 7 (Image Processing).
-// Apply gaussian_blur → canny edge detection to a pseudo-camera frame
-// (scene + noise) and clear the stage based on F1 score against the
-// ground truth.
-import { type Stage, type GameContext } from "../../types";
-import { theme } from "../../core/theme";
-
-import { drawHint, COLORS, clearBackground } from "../../lib/draw";
-import { Particles } from "../../lib/particles";
-import { readStageGamepads } from "../../lib/stage_gamepads";
-import { toGray, gaussianBlur, cannyEdges, f1Score, GAUSSIAN_SIGMA_MAX } from "../../lib/imgproc";
-import { setupBlockProgram, type BlockProgramHandle } from "../../lib/block_program";
-import { t, tx } from "../../i18n";
+import type { GameContext, Stage } from "../../types";
 import { defineStage } from "../../core/stage_def";
+import { tx, onLangChange } from "../../i18n";
+import { createImageBasicsModel } from "../../lib/image_basics";
+import {
+  createImageBasicsScene,
+  IMAGE_BASICS_WIDTH as WIDTH,
+  IMAGE_BASICS_HEIGHT as HEIGHT,
+} from "../../lib/image_basics_scene";
+import { registerOverlayPad, unregisterOverlayPad } from "../../lib/overlaypad";
+import { readStageGamepads } from "../../lib/stage_gamepads";
+import { isStageInteractionBlocked } from "../../lib/input_guard";
+import { mountLabCompletion } from "../../lib/lab_completion";
+import "../../styles/32-image-basics.css";
 
-// -- Pseudo camera resolution (perf vs legibility trade-off).
-const IMG_W = 220;
-const IMG_H = 160;
-
-// -- Screen layout (4 panels: NOISY / CLEAN / DETECTED / GROUND TRUTH).
-const PANEL_W = 174;
-const PANEL_H = 127;
-const PANEL_Y = 70;
-const PANEL_X = [40, 230, 420, 610];
-// Panel display size ÷ native image size.
-const SCALE_X = PANEL_W / IMG_W;
-const SCALE_Y = PANEL_H / IMG_H;
-
-// -- Score thresholds (★ / ★★ / ★★★).
-const STAR_THRESHOLDS = [0.55, 0.7, 0.82];
-
-type Block =
-  { kind: "gaussian_blur"; sigma: number } | { kind: "canny"; low: number; high: number };
-
-function defaultBlock(kind: Block["kind"]): Block {
-  if (kind === "gaussian_blur") return { kind, sigma: 1.0 };
-  return { kind: "canny", low: 50, high: 120 };
-}
-
-// ====================================================================
-// Scene generation.
-// ====================================================================
-
-function mulberry32(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-interface Scene {
-  rgba: Uint8ClampedArray; // noisy camera input (RGBA)
-  cleanRgba: Uint8ClampedArray; // noise-free original image (for comparison)
-  gtEdges: Uint8Array; // ground-truth edges from the clean image
-}
-
-// Yellow curve + obstacles + noise: a "floor-as-seen-by-the-robot" scene.
-function generateLegacyScene(seed: number): Scene {
-  const w = IMG_W,
-    h = IMG_H;
-  const rand = mulberry32(seed);
-  // Initialize RGBA buffer (floor gray).
-  const rgba = new Uint8ClampedArray(w * h * 4);
-  const cleanRgba = new Uint8ClampedArray(w * h * 4); // noise-free version (used to compute GT)
-  for (let i = 0; i < w * h; i++) {
-    const j = i * 4;
-    rgba[j] = cleanRgba[j] = 70;
-    rgba[j + 1] = cleanRgba[j + 1] = 75;
-    rgba[j + 2] = cleanRgba[j + 2] = 85;
-    rgba[j + 3] = cleanRgba[j + 3] = 255;
-  }
-
-  // Shade the floor (darker top, lighter bottom = depth cue).
-  for (let y = 0; y < h; y++) {
-    const t = y / h;
-    const add = Math.floor(t * 30);
-    for (let x = 0; x < w; x++) {
-      const j = (y * w + x) * 4;
-      rgba[j] += add;
-      rgba[j + 1] += add;
-      rgba[j + 2] += add;
-      cleanRgba[j] += add;
-      cleanRgba[j + 1] += add;
-      cleanRgba[j + 2] += add;
-    }
-  }
-
-  // Yellow line — gentle curve through the lower half of the frame.
-  const cx = w / 2 + (rand() - 0.5) * 30;
-  const amp = 25 + rand() * 15;
-  const freq = 0.025 + rand() * 0.01;
-  const phase = rand() * Math.PI * 2;
-  const lineHalfWidth = 6;
-  const drawLine = (buf: Uint8ClampedArray) => {
-    for (let y = Math.floor(h * 0.45); y < h; y++) {
-      const t = (y - h * 0.45) / (h - h * 0.45);
-      const xCenter = cx + Math.sin(y * freq + phase) * amp * t;
-      const halfW = lineHalfWidth + t * 2;
-      for (
-        let x = Math.max(0, Math.floor(xCenter - halfW));
-        x < Math.min(w, Math.ceil(xCenter + halfW));
-        x++
-      ) {
-        const dist = Math.abs(x - xCenter) / halfW;
-        const alpha = Math.max(0, 1 - dist * dist);
-        const j = (y * w + x) * 4;
-        buf[j] = Math.min(255, buf[j] * (1 - alpha) + 240 * alpha);
-        buf[j + 1] = Math.min(255, buf[j + 1] * (1 - alpha) + 200 * alpha);
-        buf[j + 2] = Math.min(255, buf[j + 2] * (1 - alpha) + 50 * alpha);
-      }
-    }
-  };
-  drawLine(rgba);
-  drawLine(cleanRgba);
-
-  // Colorful objects (rects + circles). Spread hues so the RGB inspector
-  // shows how dramatically R/G/B values differ across colors.
-  const palette: [number, number, number][] = [
-    [220, 70, 70], // red
-    [80, 200, 110], // green
-    [80, 130, 230], // blue
-    [200, 90, 200], // magenta
-    [90, 200, 220], // cyan
-    [230, 150, 60], // orange
-  ];
-  // Rectangles (3).
-  for (let n = 0; n < 3; n++) {
-    const col = palette[Math.floor(rand() * palette.length)];
-    const bx = 12 + Math.floor(rand() * (w - 60));
-    const by = 12 + Math.floor(rand() * (h * 0.5));
-    const bw = 22 + Math.floor(rand() * 28);
-    const bh = 18 + Math.floor(rand() * 22);
-    for (let y = by; y < Math.min(h, by + bh); y++) {
-      for (let x = bx; x < Math.min(w, bx + bw); x++) {
-        const j = (y * w + x) * 4;
-        rgba[j] = cleanRgba[j] = col[0];
-        rgba[j + 1] = cleanRgba[j + 1] = col[1];
-        rgba[j + 2] = cleanRgba[j + 2] = col[2];
-      }
-    }
-  }
-  // Circles (2) — mixing shapes gives more diverse edges to detect.
-  for (let n = 0; n < 2; n++) {
-    const col = palette[Math.floor(rand() * palette.length)];
-    const cx2 = 30 + Math.floor(rand() * (w - 60));
-    const cy2 = 20 + Math.floor(rand() * (h * 0.4));
-    const cr = 10 + Math.floor(rand() * 10);
-    for (let y = Math.max(0, cy2 - cr); y <= Math.min(h - 1, cy2 + cr); y++) {
-      for (let x = Math.max(0, cx2 - cr); x <= Math.min(w - 1, cx2 + cr); x++) {
-        const dxc = x - cx2,
-          dyc = y - cy2;
-        if (dxc * dxc + dyc * dyc > cr * cr) continue;
-        const j = (y * w + x) * 4;
-        rgba[j] = cleanRgba[j] = col[0];
-        rgba[j + 1] = cleanRgba[j + 1] = col[1];
-        rgba[j + 2] = cleanRgba[j + 2] = col[2];
-      }
-    }
-  }
-
-  // Apply noise to rgba only; cleanRgba stays untouched.
-  const noiseMag = 26;
-  for (let i = 0; i < w * h; i++) {
-    const j = i * 4;
-    const n = (rand() - 0.5) * 2 * noiseMag;
-    rgba[j] = Math.max(0, Math.min(255, rgba[j] + n));
-    rgba[j + 1] = Math.max(0, Math.min(255, rgba[j + 1] + n));
-    rgba[j + 2] = Math.max(0, Math.min(255, rgba[j + 2] + n));
-  }
-
-  // Ground-truth edges: Sobel + simple threshold on the clean image.
-  const cleanGray = toGray(cleanRgba, w, h);
-  const gtMag = new Float32Array(w * h);
-  for (let y = 1; y < h - 1; y++) {
-    for (let x = 1; x < w - 1; x++) {
-      const i = y * w + x;
-      const a = cleanGray[i - w - 1],
-        b = cleanGray[i - w],
-        c = cleanGray[i - w + 1];
-      const d = cleanGray[i - 1],
-        e = cleanGray[i + 1];
-      const f = cleanGray[i + w - 1],
-        gg = cleanGray[i + w],
-        hh = cleanGray[i + w + 1];
-      const gx = -a + c - 2 * d + 2 * e - f + hh;
-      const gy = -a - 2 * b - c + f + 2 * gg + hh;
-      gtMag[i] = Math.hypot(gx, gy);
-    }
-  }
-  const gtEdges = new Uint8Array(w * h);
-  for (let i = 0; i < w * h; i++) gtEdges[i] = gtMag[i] >= 60 ? 255 : 0;
-
-  return { rgba, cleanRgba, gtEdges };
-}
-
-/** Render a robot-camera view of a warehouse instead of abstract test shapes. */
-function generateScene(seed: number): Scene {
-  // Keep the buffer-only renderer as a safe fallback for non-DOM test runners.
-  if (typeof document === "undefined") return generateLegacyScene(seed);
-  const w = IMG_W,
-    h = IMG_H;
-  const rand = mulberry32(seed);
-  const camera = document.createElement("canvas");
-  camera.width = w;
-  camera.height = h;
-  const c = camera.getContext("2d")!;
-  const horizon = 68;
-
-  // Warehouse shell: ceiling/wall and a floor fading toward the camera.
-  const wall = c.createLinearGradient(0, 0, 0, horizon);
-  wall.addColorStop(0, "#172938");
-  wall.addColorStop(1, "#52616b");
-  c.fillStyle = wall;
-  c.fillRect(0, 0, w, horizon);
-  const floor = c.createLinearGradient(0, horizon, 0, h);
-  floor.addColorStop(0, "#596266");
-  floor.addColorStop(1, "#171d20");
-  c.fillStyle = floor;
-  c.fillRect(0, horizon, w, h - horizon);
-
-  c.fillStyle = "#0d1821";
-  c.fillRect(0, 0, w, 9);
-  c.fillRect(0, 31, w, 5);
-  c.strokeStyle = "#2d4656";
-  c.lineWidth = 3;
-  for (const x of [10, 67, 153, 210]) {
-    c.beginPath();
-    c.moveTo(x, 0);
-    c.lineTo(110 + (x - 110) * 0.46, horizon);
-    c.stroke();
-  }
-
-  // Windows, ceiling lights and their glow.
-  for (const x of [41, 102, 163]) {
-    c.fillStyle = "rgba(180, 234, 255, .18)";
-    c.fillRect(x, 14, 31, 13);
-    c.strokeStyle = "rgba(190, 240, 255, .45)";
-    c.strokeRect(x, 14, 31, 13);
-  }
-  for (const x of [27, 110, 193]) {
-    const glow = c.createRadialGradient(x, 37, 1, x, 37, 22);
-    glow.addColorStop(0, "rgba(220, 250, 255, .44)");
-    glow.addColorStop(1, "rgba(220, 250, 255, 0)");
-    c.fillStyle = glow;
-    c.fillRect(x - 22, 34, 44, 34);
-    c.fillStyle = "#dffaff";
-    c.fillRect(x - 7, 34, 14, 3);
-  }
-
-  // Storage racks with colored bins.
-  const drawRack = (x: number) => {
-    c.fillStyle = "#22313a";
-    c.fillRect(x, 38, 43, 52);
-    c.strokeStyle = "#9caeb4";
-    c.lineWidth = 2;
-    c.strokeRect(x, 38, 43, 52);
-    const colors = ["#c96632", "#d9ad42", "#318898", "#9e5549"];
-    for (let row = 0; row < 3; row++) {
-      c.beginPath();
-      c.moveTo(x, 55 + row * 17);
-      c.lineTo(x + 43, 55 + row * 17);
-      c.stroke();
-      for (let col = 0; col < 2; col++) {
-        c.fillStyle = colors[(row * 2 + col + Math.floor(rand() * 3)) % colors.length];
-        c.fillRect(x + 4 + col * 20, 41 + row * 17, 16, 11);
-      }
-    }
-  };
-  drawRack(4);
-  drawRack(173);
-
-  // Floor seams converge at the vanishing point.
-  c.strokeStyle = "rgba(196, 211, 214, .2)";
-  c.lineWidth = 1;
-  for (const x of [-48, 2, 56, 164, 218, 268]) {
-    c.beginPath();
-    c.moveTo(110, horizon);
-    c.lineTo(x, h);
-    c.stroke();
-  }
-  for (const y of [88, 111, 138]) {
-    c.beginPath();
-    c.moveTo(0, y);
-    c.lineTo(w, y);
-    c.stroke();
-  }
-
-  // Yellow AGV guide line.
-  const guideOffset = (rand() - 0.5) * 12;
-  c.lineCap = "round";
-  c.strokeStyle = "#f5c542";
-  c.lineWidth = 7;
-  c.beginPath();
-  c.moveTo(108 + guideOffset, horizon);
-  c.bezierCurveTo(104 + guideOffset, 95, 139 + guideOffset, 116, 124 + guideOffset, h + 4);
-  c.stroke();
-  c.strokeStyle = "rgba(255, 244, 180, .7)";
-  c.lineWidth = 1.4;
-  c.stroke();
-
-  // Shipping crate in the middle distance.
-  const crateX = 62 + Math.floor(rand() * 9);
-  c.fillStyle = "rgba(0, 0, 0, .28)";
-  c.fillRect(crateX + 5, 91, 40, 25);
-  c.fillStyle = "#b86632";
-  c.fillRect(crateX, 76, 38, 31);
-  c.fillStyle = "#d88d48";
-  c.beginPath();
-  c.moveTo(crateX, 76);
-  c.lineTo(crateX + 8, 70);
-  c.lineTo(crateX + 45, 70);
-  c.lineTo(crateX + 38, 76);
-  c.closePath();
-  c.fill();
-  c.strokeStyle = "#66341d";
-  c.lineWidth = 2;
-  c.strokeRect(crateX, 76, 38, 31);
-  c.beginPath();
-  c.moveTo(crateX + 19, 76);
-  c.lineTo(crateX + 19, 107);
-  c.moveTo(crateX, 91);
-  c.lineTo(crateX + 38, 91);
-  c.stroke();
-
-  // Mobile robot ahead: wheels, teal body, camera eyes and lidar.
-  const robotX = 139 + Math.floor((rand() - 0.5) * 8);
-  c.fillStyle = "rgba(0, 0, 0, .34)";
-  c.beginPath();
-  c.ellipse(robotX + 18, 120, 27, 8, 0, 0, Math.PI * 2);
-  c.fill();
-  c.fillStyle = "#17232c";
-  c.fillRect(robotX - 2, 101, 7, 22);
-  c.fillRect(robotX + 31, 101, 7, 22);
-  const body = c.createLinearGradient(robotX, 88, robotX, 118);
-  body.addColorStop(0, "#6fe0d8");
-  body.addColorStop(1, "#247d8d");
-  c.fillStyle = body;
-  c.beginPath();
-  c.roundRect(robotX, 88, 36, 30, 6);
-  c.fill();
-  c.strokeStyle = "#b9fff8";
-  c.lineWidth = 1.5;
-  c.stroke();
-  c.fillStyle = "#13212a";
-  c.fillRect(robotX + 7, 93, 22, 9);
-  c.fillStyle = "#7dd3fc";
-  c.fillRect(robotX + 10, 95, 5, 4);
-  c.fillRect(robotX + 21, 95, 5, 4);
-  c.fillStyle = "#24343d";
-  c.fillRect(robotX + 15, 78, 6, 11);
-  c.beginPath();
-  c.ellipse(robotX + 18, 78, 11, 4, 0, 0, Math.PI * 2);
-  c.fill();
-  c.strokeStyle = "#7dd3fc";
-  c.beginPath();
-  c.ellipse(robotX + 18, 78, 10, 3, 0, 0, Math.PI * 2);
-  c.stroke();
-  c.fillStyle = "#5eead4";
-  c.beginPath();
-  c.arc(robotX + 30, 87, 2.2, 0, Math.PI * 2);
-  c.fill();
-
-  // Camera lens falloff makes the frame read as a sensor image.
-  const vignette = c.createRadialGradient(w / 2, h / 2, 45, w / 2, h / 2, 145);
-  vignette.addColorStop(0, "rgba(0,0,0,0)");
-  vignette.addColorStop(1, "rgba(0,0,0,.48)");
-  c.fillStyle = vignette;
-  c.fillRect(0, 0, w, h);
-
-  const cleanRgba = new Uint8ClampedArray(c.getImageData(0, 0, w, h).data);
-  const rgba = new Uint8ClampedArray(cleanRgba);
-  const noiseMag = 17;
-  for (let i = 0; i < w * h; i++) {
-    const j = i * 4;
-    const scan = ((Math.floor(i / w) % 3) - 1) * 1.8;
-    const n = (rand() - 0.5) * 2 * noiseMag + scan;
-    rgba[j] = Math.max(0, Math.min(255, rgba[j] + n * 1.04));
-    rgba[j + 1] = Math.max(0, Math.min(255, rgba[j + 1] + n));
-    rgba[j + 2] = Math.max(0, Math.min(255, rgba[j + 2] + n * 0.94));
-  }
-
-  const cleanGray = toGray(cleanRgba, w, h);
-  const gtMag = new Float32Array(w * h);
-  for (let y = 1; y < h - 1; y++) {
-    for (let x = 1; x < w - 1; x++) {
-      const i = y * w + x;
-      const a = cleanGray[i - w - 1],
-        b = cleanGray[i - w],
-        cc = cleanGray[i - w + 1];
-      const d = cleanGray[i - 1],
-        e = cleanGray[i + 1];
-      const f = cleanGray[i + w - 1],
-        gg = cleanGray[i + w],
-        hh = cleanGray[i + w + 1];
-      gtMag[i] = Math.hypot(-a + cc - 2 * d + 2 * e - f + hh, -a - 2 * b - cc + f + 2 * gg + hh);
-    }
-  }
-  const gtEdges = new Uint8Array(w * h);
-  for (let i = 0; i < w * h; i++) gtEdges[i] = gtMag[i] >= 72 ? 255 : 0;
-  return { rgba, cleanRgba, gtEdges };
-}
-
-// ====================================================================
-// Stage body.
-// ====================================================================
+const INITIAL_PIXEL = { x: 130, y: 70 };
+type Mode = "pixels" | "rgb" | "gray" | "noise";
+const modes: Mode[] = ["pixels", "rgb", "gray", "noise"];
+const modeName = (mode: Mode) =>
+  ({
+    pixels: tx("画像を拡大", "Magnify an image"),
+    rgb: tx("色をつくる", "Make a colour"),
+    gray: tx("白黒にする", "Make it grayscale"),
+    noise: tx("ノイズを減らす", "Reduce noise"),
+  })[mode];
 
 export function makeImageProcessing(): Stage {
-  let g!: GameContext;
-  const particles = new Particles();
-
-  let program: Block[] = [];
-  let isRunning = false;
-  let elapsed = 0;
-  let runCount = 0;
-  let cleared = false;
-
-  let scene: Scene = generateScene(1);
-  let detected: Uint8Array = new Uint8Array(IMG_W * IMG_H);
-  let lastF1 = 0;
-  let lastPipelineMs = 0;
-  let needsRecompute = true;
-  let dirtyAcc = 0; // debounce accumulator for parameter changes
-
-  // Pixel inspector (hover over the INPUT panel to read pixel values).
-  // -1 / -1 = no hover, display the image center by default.
-  let inspectPx = -1;
-  let inspectPy = -1;
-  let mouseMoveHandler: ((e: MouseEvent) => void) | null = null;
-
-  // Offscreen canvases used to scale-draw native image → display size.
-  const tmpCanvas = document.createElement("canvas");
-  tmpCanvas.width = IMG_W;
-  tmpCanvas.height = IMG_H;
-  const tmpCtx = tmpCanvas.getContext("2d")!;
-
-  let editorEl: HTMLElement | null = null;
-  let pipelineEl: HTMLParagraphElement | null = null;
-  let statusBadgeEl: HTMLElement | null = null;
-  let bp: BlockProgramHandle | null = null;
-
-  function setStatusBadge(text: string, kind: "" | "running" | "success" | "error") {
-    if (!statusBadgeEl) return;
-    statusBadgeEl.textContent = text;
-    statusBadgeEl.classList.remove("running", "success", "error");
-    if (kind) statusBadgeEl.classList.add(kind);
-  }
-
-  function reset() {
-    particles.reset();
-    elapsed = 0;
+  let g: GameContext;
+  let root: HTMLElement | undefined;
+  let model: ReturnType<typeof createImageBasicsModel>;
+  let filtered: Uint8ClampedArray;
+  let mode: Mode = "pixels",
+    sigma = 0;
+  let px = INITIAL_PIXEL.x,
+    py = INITIAL_PIXEL.y;
+  let mixed = [255, 0, 0];
+  let weak = false,
+    strong = false,
     cleared = false;
-    isRunning = false;
-    needsRecompute = true;
-    setStatusBadge("idle", "");
-    g.setStatus(t("image_processing.tip"), "");
-    refreshProgramUI();
-  }
+  const visited = new Set<Mode>();
+  let offLang = () => {},
+    restoreCompletion = () => {};
+  let canvasWrap: HTMLElement | null = null;
+  let oldDisplay = "";
+  let padClock = 0;
+  let dirty = true;
+  const el = <T extends HTMLElement = HTMLElement>(selector: string) =>
+    root!.querySelector<T>(selector)!;
 
-  function init(ctx: GameContext) {
-    g = ctx;
-    editorEl = document.getElementById("block-editor");
-    statusBadgeEl = document.getElementById("be-status");
-    if (editorEl) editorEl.style.display = "";
-    pipelineEl = document.createElement("p");
-    pipelineEl.className = "image-processing-pipeline";
-    pipelineEl.style.cssText =
-      "width:min(800px,100%); margin:0; padding:12px 14px; border:1px solid var(--line);" +
-      "border-radius:8px; background:var(--panel); color:var(--fg-mid); font:14px/1.6 var(--mono);" +
-      "overflow-wrap:anywhere; white-space:pre-wrap;";
-    if (editorEl) editorEl.before(pipelineEl);
-    else (g.canvas.closest(".canvas-wrap") ?? g.canvas).after(pipelineEl);
-
-    if (program.length === 0 && runCount === 0) {
-      // Default sample: naive settings — score still low.
-      program = [
-        { kind: "gaussian_blur", sigma: 0.2 },
-        { kind: "canny", low: 15, high: 45 },
-      ];
+  function build() {
+    if (root) {
+      unregisterOverlayPad(root);
+      root.remove();
     }
-
-    bp = setupBlockProgram<Block>({
-      program,
-      paletteHint: t("image_processing.palette_hint"),
-      blockKinds: [
-        {
-          kind: "gaussian_blur",
-          label: tx("① ノイズを減らす", "① reduce noise"),
-          args: "gaussian_blur / sigma",
-          defaults: () => defaultBlock("gaussian_blur"),
-          params: (b) =>
-            b.kind === "gaussian_blur"
-              ? [
-                  {
-                    key: "sigma",
-                    value: b.sigma,
-                    step: 0.1,
-                    min: 0,
-                    max: GAUSSIAN_SIGMA_MAX,
-                    unit: "σ",
-                  },
-                ]
-              : [],
-        },
-        {
-          kind: "canny",
-          label: tx("② 輪郭を探す", "② find edges"),
-          args: "canny / low, high",
-          defaults: () => defaultBlock("canny"),
-          params: (b) =>
-            b.kind === "canny"
-              ? [
-                  { key: "low", value: b.low, step: 5, unit: "low" },
-                  { key: "high", value: b.high, step: 5, unit: "high" },
-                ]
-              : [],
-        },
-      ],
-      isRunning: () => isRunning,
-      activeWhenRunning: true,
-      liveStructureEditing: true,
-      onChange: () => {
-        needsRecompute = true;
-      },
-      onRun: () => onRun(),
-      onStop: () => onStop(),
-      onClear: () => {
-        onStop();
-        program.length = 0;
-      },
-    });
-
-    // Read pixel position from mouse hover on the NOISY / CLEAN panels.
-    mouseMoveHandler = (e: MouseEvent) => {
-      const rect = g.canvas.getBoundingClientRect();
-      const sx = g.canvas.width / rect.width;
-      const sy = g.canvas.height / rect.height;
-      const cx = (e.clientX - rect.left) * sx;
-      const cy = (e.clientY - rect.top) * sy;
-      // Which panel is hovered: 0 (noisy) or 1 (clean).
-      let hoveredX = -1;
-      for (const px of [PANEL_X[0], PANEL_X[1]]) {
-        if (cx >= px && cx < px + PANEL_W && cy >= PANEL_Y && cy < PANEL_Y + PANEL_H) {
-          hoveredX = px;
-          break;
+    root = document.createElement("section");
+    root.id = "image-basics-lab";
+    root.setAttribute("aria-label", tx("画像処理入門", "Image processing basics"));
+    root.innerHTML = `
+      <div class="ib-modes" role="group" aria-label="${tx("試すこと", "Experiments")}">
+        ${modes.map((m, i) => `<button type="button" data-mode="${m}"><span>${i + 1}</span>${modeName(m)}</button>`).join("")}
+      </div>
+      <div class="ib-intro"><h3></h3><p></p></div>
+      <div class="ib-images">
+        ${["before", "after"].map((side) => `<figure><figcaption data-caption="${side}"></figcaption><canvas data-image="${side}" width="440" height="320" tabindex="0" role="img"></canvas><div class="ib-closeup"><canvas data-zoom="${side}" width="180" height="180" role="img"></canvas><p></p></div></figure>`).join("")}
+      </div>
+      <p class="ib-selection-hint">${tx("画像をタップして場所を選べます。画像にフォーカスして矢印キーでも移動できます。", "Tap an image to select a location, or focus it and use the arrow keys.")}</p>
+      <div class="ib-rgb-controls" hidden>
+        ${["r", "g", "b"].map((channel, i) => `<div class="ib-channel"><label for="image-${channel}">${[tx("赤 · Red（R）", "Red (R)"), tx("緑 · Green（G）", "Green (G)"), tx("青 · Blue（B）", "Blue (B)")][i]}</label><output for="image-${channel}"></output><input id="image-${channel}" type="range" min="0" max="255" step="1" value="${mixed[i]}"></div>`).join("")}
+        <div class="ib-colour-presets" role="group" aria-label="${tx("色の組み合わせを試す", "Try colour combinations")}"><button type="button" data-color="black">${tx("すべて0", "All 0")}</button><button type="button" data-color="white">${tx("すべて255", "All 255")}</button><button type="button" data-color="yellow">${tx("赤＋緑", "Red + green")}</button><button type="button" data-color="sample">${tx("選んだ画素の色", "Selected pixel colour")}</button></div>
+        <p class="ib-colour-observation" role="status"></p>
+      </div>
+      <div class="ib-pixel-readout"><div class="ib-swatch" aria-hidden="true"></div><div><strong data-pixel-title></strong><div data-pixel-values></div></div></div>
+      <p class="ib-explanation"></p>
+      <div class="ib-gray-example" hidden><span>${tx("「色をつくる」の色", "Colour from the colour mixer")}</span><span data-made-colour class="ib-mini-swatch"></span><span aria-hidden="true">→</span><span data-made-gray class="ib-mini-swatch"></span><span data-made-gray-value></span></div>
+      <div class="ib-filter" hidden>
+        <div class="ib-filter-heading"><label for="image-smoothing">${tx("なめらかにする強さ", "Smoothing strength")}</label><output for="image-smoothing"></output></div>
+        <input id="image-smoothing" type="range" min="0" max="3" step="0.1" value="0">
+        <div class="ib-presets" role="group" aria-label="${tx("強さを比べる", "Compare strengths")}">
+          <button type="button" data-strength="0">${tx("なし", "None")}</button><button type="button" data-strength="1">${tx("弱く", "Gentle")}</button><button type="button" data-strength="3">${tx("強く", "Strong")}</button>
+        </div><p class="ib-observation" role="status"></p>
+      </div>
+      <div class="ib-footer"><p class="ib-progress"></p><button type="button" id="image-next"></button><button type="button" id="image-finish">${tx("比較を終える", "Finish comparing")}</button></div>`;
+    if (canvasWrap?.parentNode) canvasWrap.before(root);
+    else g.overlay.append(root);
+    for (const button of root.querySelectorAll<HTMLButtonElement>("[data-mode]"))
+      button.addEventListener("click", () => selectMode(button.dataset.mode as Mode));
+    for (const button of root.querySelectorAll<HTMLButtonElement>("[data-strength]"))
+      button.addEventListener("click", () => setStrength(Number(button.dataset.strength)));
+    for (const [i, channel] of ["r", "g", "b"].entries())
+      el<HTMLInputElement>(`#image-${channel}`).addEventListener("input", (event) => {
+        const value = Number((event.target as HTMLInputElement).value);
+        mixed[i] = Math.max(0, Math.min(255, Math.round(Number.isFinite(value) ? value : 0)));
+        refresh();
+        publish();
+      });
+    for (const button of root.querySelectorAll<HTMLButtonElement>("[data-color]"))
+      button.addEventListener("click", () => {
+        mixed =
+          button.dataset.color === "black"
+            ? [0, 0, 0]
+            : button.dataset.color === "white"
+              ? [255, 255, 255]
+              : button.dataset.color === "yellow"
+                ? [255, 255, 0]
+                : sample(model.color);
+        refresh();
+        publish();
+      });
+    el<HTMLInputElement>("#image-smoothing").addEventListener("input", (event) =>
+      setStrength(Number((event.target as HTMLInputElement).value)),
+    );
+    el("#image-next").addEventListener("click", () =>
+      selectMode(modes[Math.min(modes.length - 1, modes.indexOf(mode) + 1)]),
+    );
+    el("#image-finish").addEventListener("click", finish);
+    for (const canvas of root.querySelectorAll<HTMLCanvasElement>("[data-image]")) {
+      canvas.addEventListener("pointerdown", (event) => {
+        canvas.focus({ preventScroll: true });
+        if (isStageInteractionBlocked()) return;
+        if (mode === "rgb" && canvas.dataset.image === "after") return;
+        const rect = canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        if (mode === "pixels" && canvas.dataset.image === "after") {
+          // The magnified view has a centered 9 x 9 grid of 30-pixel cells.
+          const x = ((event.clientX - rect.left) / rect.width) * 440;
+          const y = ((event.clientY - rect.top) / rect.height) * 320;
+          if (x < 85 || x >= 355 || y < 25 || y >= 295) return;
+          movePixel(Math.floor((x - 85) / 30) - 4, Math.floor((y - 25) / 30) - 4);
+        } else {
+          px = Math.max(
+            0,
+            Math.min(WIDTH - 1, Math.floor(((event.clientX - rect.left) / rect.width) * WIDTH)),
+          );
+          py = Math.max(
+            0,
+            Math.min(HEIGHT - 1, Math.floor(((event.clientY - rect.top) / rect.height) * HEIGHT)),
+          );
+          if (mode === "rgb") mixed = sample(model.color);
+          refresh();
+          publish();
         }
-      }
-      if (hoveredX >= 0) {
-        // Inverse-map display size → native image coordinates.
-        inspectPx = Math.floor((cx - hoveredX) / SCALE_X);
-        inspectPy = Math.floor((cy - PANEL_Y) / SCALE_Y);
-        inspectPx = Math.max(0, Math.min(IMG_W - 1, inspectPx));
-        inspectPy = Math.max(0, Math.min(IMG_H - 1, inspectPy));
-      } else {
-        inspectPx = inspectPy = -1;
-      }
-    };
-    g.canvas.addEventListener("mousemove", mouseMoveHandler);
-
-    refreshProgramUI();
-    reset();
-    runScene(); // initial display
+        canvas.focus({ preventScroll: true });
+      });
+      canvas.addEventListener("keydown", (event) => {
+        if (isStageInteractionBlocked()) return;
+        if (mode === "rgb" && canvas.dataset.image === "after") return;
+        const key = event.key.toLowerCase();
+        const delta: Record<string, [number, number]> = {
+          arrowleft: [-1, 0],
+          a: [-1, 0],
+          j: [-1, 0],
+          arrowright: [1, 0],
+          d: [1, 0],
+          l: [1, 0],
+          arrowup: [0, -1],
+          w: [0, -1],
+          i: [0, -1],
+          arrowdown: [0, 1],
+          s: [0, 1],
+          k: [0, 1],
+        };
+        if (delta[key]) {
+          event.preventDefault();
+          event.stopPropagation();
+          movePixel(...delta[key]);
+        }
+      });
+    }
+    registerOverlayPad(root);
+    refresh();
   }
-
-  function dispose() {
-    pipelineEl?.remove();
-    pipelineEl = null;
-    if (editorEl) editorEl.style.display = "none";
-    bp?.dispose();
-    bp = null;
-    if (mouseMoveHandler) {
-      g.canvas.removeEventListener("mousemove", mouseMoveHandler);
-      mouseMoveHandler = null;
-    }
-    inspectPx = inspectPy = -1;
+  function selectMode(next: Mode) {
+    mode = next;
+    visited.add(mode);
+    refresh();
+    publish();
+    const button = el<HTMLButtonElement>(`[data-mode="${mode}"]`);
+    button.focus({ preventScroll: true });
+    button.scrollIntoView({ block: "nearest" });
   }
-
-  // I/J/K/L or the right stick move the pixel inspector. Arrows/left stick
-  // remain reserved for block-editor navigation.
-  function pollInspectorInput(dt: number) {
-    const pads = readStageGamepads();
-    let pad: Gamepad | null = null;
-    for (const p of pads) {
-      if (p) {
-        pad = p;
-        break;
-      }
-    }
-    const STICK_DEAD = 0.18;
-    let ax = pad?.axes[2] ?? 0;
-    let ay = pad?.axes[3] ?? 0;
-    const kx = (g.keys.has("l") ? 1 : 0) - (g.keys.has("j") ? 1 : 0);
-    const ky = (g.keys.has("k") ? 1 : 0) - (g.keys.has("i") ? 1 : 0);
-    if (kx || ky) {
-      const kn = Math.hypot(kx, ky);
-      ax = kx / kn;
-      ay = ky / kn;
-    }
-    const mag = Math.hypot(ax, ay);
-    if (mag < STICK_DEAD) return;
-    // Set initial position (center).
-    if (inspectPx < 0) {
-      inspectPx = Math.floor(IMG_W / 2);
-      inspectPy = Math.floor(IMG_H / 2);
-    }
-    const t = (mag - STICK_DEAD) / (1 - STICK_DEAD);
-    const speedPxPerSec = t * t * 140; // max ~140 px/s
-    inspectPx = Math.max(0, Math.min(IMG_W - 1, inspectPx + (ax / mag) * speedPxPerSec * dt));
-    inspectPy = Math.max(0, Math.min(IMG_H - 1, inspectPy + (ay / mag) * speedPxPerSec * dt));
+  function setStrength(value: number) {
+    sigma = Number.isFinite(value) ? Math.max(0, Math.min(3, value)) : 0;
+    filtered = model.smooth(sigma);
+    if (sigma >= 0.5 && sigma <= 1.5) weak = true;
+    if (sigma >= 2.5) strong = true;
+    refresh();
+    publish();
   }
-
-  function refreshProgramUI() {
-    bp?.refresh();
+  function movePixel(dx: number, dy: number) {
+    px = Math.max(0, Math.min(WIDTH - 1, px + dx));
+    py = Math.max(0, Math.min(HEIGHT - 1, py + dy));
+    if (mode === "rgb") mixed = sample(model.color);
+    refresh();
+    publish();
   }
-
-  function runScene() {
-    const t0 = performance.now();
-    let gray = toGray(scene.rgba, IMG_W, IMG_H);
-    let blurredApplied = false;
-    let cannyApplied = false;
-    for (const block of program) {
-      if (block.kind === "gaussian_blur") {
-        gray = gaussianBlur(gray, IMG_W, IMG_H, block.sigma);
-        blurredApplied = true;
-      } else if (block.kind === "canny") {
-        const low = Math.max(0, Math.min(block.low, block.high));
-        const high = Math.max(low, block.high);
-        detected = cannyEdges(gray, IMG_W, IMG_H, low, high);
-        cannyApplied = true;
-      }
-    }
-    if (!cannyApplied) {
-      // If canny is empty render the panel with no edges (clearer for learners).
-      detected = new Uint8Array(IMG_W * IMG_H);
-    }
-    lastF1 = f1Score(detected, scene.gtEdges, IMG_W, IMG_H);
-    lastPipelineMs = performance.now() - t0;
-    needsRecompute = false;
-    void blurredApplied;
+  function buffers() {
+    return mode === "pixels" || mode === "rgb"
+      ? [model.color, model.color]
+      : mode === "gray"
+        ? [model.color, model.gray]
+        : [model.noisy, filtered];
+  }
+  function sample(buffer: Uint8ClampedArray, x = px, y = py): number[] {
+    const i = y * WIDTH + x;
+    return buffer.length === WIDTH * HEIGHT ? [buffer[i]] : [...buffer.slice(i * 4, i * 4 + 3)];
+  }
+  function publish() {
+    const [before, after] = buffers();
     g.publish(
       "/robot/front_camera/image_raw",
-      `sensor_msgs/msg/Image width:${IMG_W} height:${IMG_H} encoding:rgba8 (simulated camera summary)`,
+      `sensor_msgs/msg/Image width:${WIDTH} height:${HEIGHT} encoding:rgba8 (simulated colour image summary)`,
     );
+    const summary = {
+      mode,
+      sigma: mode === "noise" ? sigma : 0,
+      pixel: [px, py],
+      before: sample(before),
+      after: mode === "rgb" ? mixed : sample(after),
+      compared: { weak, strong },
+    };
     g.publish(
       "/image_processing/result",
-      `std_msgs/msg/String data: ${JSON.stringify(JSON.stringify({ f1: Number(lastF1.toFixed(3)), pipeline_ms: Number(lastPipelineMs.toFixed(1)), blocks: program.length, canny_applied: cannyApplied }))}`,
+      `std_msgs/msg/String data: ${JSON.stringify(JSON.stringify(summary))}`,
     );
-
-    // Clear check (live: any threshold ≥ 1★ unlocks clear).
-    if (isRunning && !cleared && lastF1 >= STAR_THRESHOLDS[0]) {
-      const stars = lastF1 >= STAR_THRESHOLDS[2] ? 3 : lastF1 >= STAR_THRESHOLDS[1] ? 2 : 1;
-      cleared = true;
-      isRunning = false;
-      setStatusBadge("success", "success");
-      const stats =
-        `${tx("輪郭の一致度", "Edge Match")} <b>${Math.round(lastF1 * 100)}%</b><br>` +
-        `F1 <b>${lastF1.toFixed(3)}</b><br>` +
-        `pipeline <b>${lastPipelineMs.toFixed(1)} ms</b>`;
-      g.shake(0.3);
-      particles.burst(400, 250, COLORS.OK, 32);
-      g.setTimeout(() => {
-        g.sfx.clear();
-        g.showClear(stars, stats);
-      }, 350);
-    }
   }
-
-  function onRun() {
-    if (program.length === 0) {
-      g.setStatus(t("block.empty"), "var(--warn)");
-      return;
+  function refresh() {
+    if (!root) return;
+    root.dataset.mode = mode;
+    for (const button of root.querySelectorAll<HTMLButtonElement>("[data-mode]"))
+      button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+    const heading = {
+      pixels: tx("画像は、小さな色のマスの集まり。", "An image is made of tiny coloured cells."),
+      rgb: tx("赤・緑・青を変えると、何色になる？", "What colour can red, green and blue make?"),
+      gray: tx("色を、明るさの値に置き換える。", "Replace colour with a brightness value."),
+      noise: tx(
+        "ざらつきを減らすと、細部はどうなる？",
+        "Less noise — what happens to fine details?",
+      ),
+    }[mode];
+    el(".ib-intro h3").textContent = heading;
+    el(".ib-intro p").textContent = {
+      pixels: tx(
+        "写真やカメラの画像は、小さな色の要素を縦横に並べたデータとして表せます。右の拡大表示で見える1マスが、画素（ピクセル）です。物の境目を選んでみましょう。",
+        "Photos and camera images can be represented as rows and columns of colour data. Each cell in the magnified view is a pixel. Try selecting the boundary of an object.",
+      ),
+      rgb: tx(
+        "画素の色は、赤・緑・青の3つの数値で表せます。RGBはRed・Green・Blueの略です。下のつまみを1つずつ動かし、右の色がどう変わるか見ましょう。",
+        "A pixel's colour can be described by three numbers: RGB (Red, Green, Blue). Move one slider at a time and watch the colour on the right change.",
+      ),
+      gray: tx(
+        "色の画像を、黒から白までの濃淡で表した画像に変えます。これをグレースケール化と呼びます。色の違いは、白黒でも見分けられるでしょうか。",
+        "Convert the colour image to shades from black to white. This is grayscale conversion. Can you still distinguish areas that had different colours?",
+      ),
+      noise: tx(
+        "左の画像には、細かな明るさの乱れ（ノイズ）を加えています。「弱く」と「強く」を切り替え、ざらつきと細い線を見比べましょう。",
+        "Fine random brightness changes (noise) have been added to the left image. Compare Gentle and Strong: look at both the speckles and the thin lines.",
+      ),
+    }[mode];
+    el('[data-caption="before"]').textContent =
+      mode === "noise"
+        ? tx("処理前 · ノイズあり", "Before · with noise")
+        : tx("色の画像", "Colour image");
+    el('[data-caption="after"]').textContent =
+      mode === "pixels"
+        ? tx("選んだ場所 · 9×9画素", "Selected area · 9 × 9 pixels")
+        : mode === "rgb"
+          ? tx("3つの数値でつくった色", "Colour made from three numbers")
+          : mode === "gray"
+            ? tx("白黒の画像", "Grayscale image")
+            : tx("処理後", "After smoothing");
+    const [before, after] = buffers();
+    const rgb = sample(model.color);
+    el("[data-pixel-title]").textContent =
+      mode === "pixels"
+        ? tx("選んだ画素", "Selected pixel")
+        : mode === "rgb"
+          ? tx("いまつくった色の値", "Values of the colour you made")
+          : tx("選んだ1マスの値", "Values of the selected pixel");
+    el(".ib-swatch").style.background =
+      mode === "noise"
+        ? `rgb(${sample(after)[0]},${sample(after)[0]},${sample(after)[0]})`
+        : `rgb(${(mode === "rgb" ? mixed : rgb).join(",")})`;
+    el("[data-pixel-values]").textContent =
+      mode === "pixels"
+        ? tx(`左から${px + 1}個目・上から${py + 1}個目`, `Column ${px + 1} · row ${py + 1}`)
+        : mode === "rgb"
+          ? `R ${mixed[0]} · G ${mixed[1]} · B ${mixed[2]}`
+          : mode === "noise"
+            ? tx(
+                `処理前 ${sample(before)[0]} → 処理後 ${sample(after)[0]}`,
+                `Before ${sample(before)[0]} → after ${sample(after)[0]}`,
+              )
+            : `${tx("赤", "Red")} ${rgb[0]} · ${tx("緑", "Green")} ${rgb[1]} · ${tx("青", "Blue")} ${rgb[2]}${mode === "gray" ? tx(` → 明るさ ${sample(after)[0]}`, ` → brightness ${sample(after)[0]}`) : ""}`;
+    el(".ib-explanation").textContent = {
+      pixels: tx(
+        "この画像は横220×縦160＝35,200画素です。コンピューターは、それぞれの場所の色を数値として扱います。この拡大ではマスを大きく見せているだけで、新しい細部が増えるわけではありません。",
+        "This image has 220 × 160 = 35,200 pixels. A computer represents the colour at each location with numbers. Magnification here makes the cells larger; it does not add new detail.",
+      ),
+      rgb: tx(
+        "ここでは各値が0〜255で、大きいほどその色の成分が強くなります。画面の光を足し合わせる考え方なので、絵の具の混ぜ方とは違います。画像を選ぶと、その画素の色をつまみに取り込めます。",
+        "Each component here ranges from 0 to 255; a larger value means a stronger component. This represents adding light on a screen, not mixing paint. Select a pixel in the image to copy its colour into the sliders.",
+      ),
+      gray: tx(
+        "白黒の画像では、1マスを1つの明るさの値で表します。0は黒、255は白、その間は灰色です。白黒化と、ノイズを減らす処理は別です。",
+        "A grayscale pixel has one brightness value: 0 is black, 255 is white, and values in between are gray. Grayscale conversion and noise reduction are different operations.",
+      ),
+      noise: tx(
+        "近くのマスの値を混ぜて平均すると、細かなばらつきが小さくなります。この処理を平滑化と呼びます。強くすると、物の境界や細い線もぼけます。",
+        "A weighted average of nearby pixels reduces small fluctuations. This is smoothing. Stronger smoothing also blurs boundaries and fine lines.",
+      ),
+    }[mode];
+    el(".ib-rgb-controls").hidden = mode !== "rgb";
+    for (const [i, channel] of ["r", "g", "b"].entries()) {
+      el<HTMLInputElement>(`#image-${channel}`).value = String(mixed[i]);
+      el(`output[for="image-${channel}"]`).textContent = String(mixed[i]);
     }
-    runCount++;
-    isRunning = true;
-    cleared = false;
-    setStatusBadge("running", "running");
-    g.setStatus(t("image_processing.processing"), "var(--accent)");
-    // Regenerate the scene with a new seed (challenge).
-    scene = generateScene(Date.now() & 0xffffffff);
-    runScene();
-    refreshProgramUI();
-  }
-
-  function onStop() {
-    if (!isRunning) return;
-    isRunning = false;
-    setStatusBadge("stopped", "");
-    g.setStatus(t("image_processing.stop"), "var(--warn)");
-    refreshProgramUI();
-  }
-
-  function update(dt: number) {
-    particles.update(dt);
-    if (cleared) return;
-    elapsed += dt;
-
-    pollInspectorInput(dt);
-
-    // Live preview: debounce parameter changes before recomputing.
-    if (needsRecompute) {
-      dirtyAcc += dt;
-      if (dirtyAcc >= 0.08) {
-        dirtyAcc = 0;
-        runScene();
-      }
-    } else {
-      dirtyAcc = 0;
+    const equal = mixed.every((v) => v === mixed[0]);
+    el(".ib-colour-observation").textContent = equal
+      ? mixed[0] === 0
+        ? tx(
+            "すべて0：光の成分がなく、黒になります。",
+            "All zero: no light components, so the colour is black.",
+          )
+        : mixed[0] === 255
+          ? tx(
+              "すべて255：赤・緑・青を合わせると白になります。",
+              "All 255: red, green and blue combine to make white.",
+            )
+          : tx(
+              "3つが同じ値：黒と白の間の灰色になります。",
+              "Equal components: a shade of gray between black and white.",
+            )
+      : mixed[0] === 255 && mixed[1] === 255 && mixed[2] === 0
+        ? tx("赤255＋緑255・青0：黄色になります。", "Red 255 + green 255, blue 0: yellow.")
+        : tx(
+            "1つの数値を変えるだけでも、できる色が変わります。",
+            "Changing just one number changes the resulting colour.",
+          );
+    const grayValue = Math.floor(0.299 * mixed[0] + 0.587 * mixed[1] + 0.114 * mixed[2]);
+    el(".ib-gray-example").hidden = mode !== "gray";
+    el("[data-made-colour]").style.background = `rgb(${mixed.join(",")})`;
+    el("[data-made-gray]").style.background = `rgb(${grayValue},${grayValue},${grayValue})`;
+    el("[data-made-gray-value]").textContent = tx(`明るさ ${grayValue}`, `Brightness ${grayValue}`);
+    el(".ib-filter").hidden = mode !== "noise";
+    const slider = el<HTMLInputElement>("#image-smoothing");
+    slider.value = String(sigma);
+    slider.setAttribute(
+      "aria-valuetext",
+      sigma === 0
+        ? tx("処理なし", "No smoothing")
+        : tx(`強さ ${sigma.toFixed(1)}`, `Strength ${sigma.toFixed(1)}`),
+    );
+    el(".ib-filter output").textContent = sigma === 0 ? tx("なし", "None") : sigma.toFixed(1);
+    for (const button of root.querySelectorAll<HTMLButtonElement>("[data-strength]"))
+      button.setAttribute("aria-pressed", String(Number(button.dataset.strength) === sigma));
+    el(".ib-observation").textContent =
+      sigma === 0
+        ? tx("処理なし：左右は同じ画像です。", "No smoothing: the two images are identical.")
+        : sigma < 2.5
+          ? tx(
+              "背景のざらつきと、果物やカップの境界を比べてみましょう。",
+              "Compare the background's speckles and the edges of the fruit and cup.",
+            )
+          : tx(
+              "なめらかになりますが、細い線や境界もぼけていませんか。",
+              "The image is smoother. Are the thin lines and boundaries also blurred?",
+            );
+    const ready = visited.size === modes.length && weak && strong;
+    el<HTMLButtonElement>("#image-finish").disabled = !ready || cleared;
+    el("#image-finish").hidden = mode !== "noise";
+    el("#image-next").hidden = mode === "noise";
+    el("#image-next").textContent =
+      tx("次は：", "Next: ") + modeName(modes[Math.min(modes.length - 1, modes.indexOf(mode) + 1)]);
+    el(".ib-progress").textContent =
+      mode !== "noise"
+        ? tx("上のボタンで、いつでも戻れます。", "Use the buttons above to revisit any experiment.")
+        : ready
+          ? tx("弱い処理と強い処理を比較しました。", "You compared gentle and strong smoothing.")
+          : visited.size < modes.length
+            ? tx(
+                "画像の拡大・色づくり・白黒化も試してみましょう。",
+                "Try magnifying, colour mixing and grayscale, too.",
+              )
+            : !weak
+              ? tx(
+                  "「弱く」を試し、処理前後を比べましょう。",
+                  "Try Gentle and compare before and after.",
+                )
+              : tx(
+                  "「強く」も試して、細い線を比べましょう。",
+                  "Try Strong as well, and compare the fine lines.",
+                );
+    for (const side of ["before", "after"] as const) {
+      const canvas = el<HTMLCanvasElement>(`[data-image="${side}"]`);
+      const colourPreview = mode === "rgb" && side === "after";
+      canvas.tabIndex = colourPreview ? -1 : 0;
+      canvas.setAttribute(
+        "aria-label",
+        colourPreview
+          ? `${modeName(mode)}: R ${mixed[0]}, G ${mixed[1]}, B ${mixed[2]}`
+          : `${el(`[data-caption="${side}"]`).textContent}. ${tx("矢印キーで選択位置を移動", "Arrow keys move the selected pixel")}. (${px}, ${py})`,
+      );
+      const closeup = el<HTMLCanvasElement>(`[data-zoom="${side}"]`);
+      closeup.parentElement!.hidden = mode === "pixels" || mode === "rgb";
+      closeup.setAttribute(
+        "aria-label",
+        tx("同じ場所の9×9画素を拡大", "Magnified 9-by-9 pixels at the same location"),
+      );
+      closeup.parentElement!.querySelector("p")!.textContent = tx(
+        "同じ場所を拡大\n1マス＝1画素",
+        "Same area, magnified\n1 cell = 1 pixel",
+      );
     }
+    dirty = true;
+    draw();
+    g.setStatus(heading);
     g.setHud([
-      `mode:    image processing pipeline`,
-      `${tx("一致度", "match")}:   ${Math.round(lastF1 * 100)}%  (F1 ${lastF1.toFixed(3)})`,
-      `cost:    ${lastPipelineMs.toFixed(1)} ms / frame`,
-      `blocks:  ${program.length}`,
+      `${tx("画像の大きさ", "Image size")}: ${WIDTH} × ${HEIGHT}`,
+      `${tx("選んだ場所", "Selected location")}: ${px}, ${py}`,
+      modeName(mode),
     ]);
   }
-
-  // ====================================================================
-  // Render.
-  // ====================================================================
-
-  function draw() {
-    const c = g.ctx;
-    clearBackground(c);
-
-    // Title.
-    c.fillStyle = stageColor("#075f93");
-    c.font = "700 14px ui-monospace, monospace";
-    c.textAlign = "left";
-    c.fillText("Image Processing Pipeline", 40, 38);
-    c.fillStyle = stageColor("#586a82");
-    c.font = "10px ui-monospace, monospace";
-    c.fillText(
-      tx(
-        "カメラ画像 → ノイズを減らす → 輪郭を探す → お手本と比べる",
-        "camera → reduce noise → find edges → compare",
-      ),
-      40,
-      54,
-    );
-
-    // 4 panels: CLEAN / NOISY / DETECTED / GROUND TRUTH.
-    drawPanel(c, PANEL_X[0], PANEL_Y, tx("元画像", "SOURCE"), () => {
-      drawRgba(c, PANEL_X[0], PANEL_Y, scene.cleanRgba);
-    });
-    drawPanel(c, PANEL_X[1], PANEL_Y, tx("カメラ画像（ノイズあり）", "CAMERA (noisy)"), () => {
-      drawRgba(c, PANEL_X[1], PANEL_Y, scene.rgba);
-    });
-    drawPanel(c, PANEL_X[2], PANEL_Y, tx("見つけた輪郭", "EDGES FOUND"), () => {
-      drawEdgeMask(c, PANEL_X[2], PANEL_Y, detected, "#7dd3fc");
-    });
-    drawPanel(c, PANEL_X[3], PANEL_Y, tx("お手本", "TARGET"), () => {
-      drawEdgeMask(c, PANEL_X[3], PANEL_Y, scene.gtEdges, "#5eead4");
-    });
-
-    // F1 score bar.
-    drawF1Bar(c, 40, 260, 720, 36, lastF1);
-
-    // Pixel inspector — reads a pixel on the INPUT panel (center if no hover).
-    drawPixelInspector(c);
-
-    // An editable pipeline may have any number of blocks. Its full text
-    // belongs in wrapping HTML, rather than a single clipped canvas line.
-    c.fillStyle = stageColor("#425570");
-    c.font = "11px ui-monospace, monospace";
-    c.textAlign = "left";
-    const params =
-      program
-        .map((b) =>
-          b.kind === "gaussian_blur"
-            ? `gaussian_blur(σ=${b.sigma.toFixed(2)})`
-            : `canny(low=${b.low}, high=${b.high})`,
-        )
-        .join("  →  ") || "(no blocks — add gaussian_blur and canny from BLOCKS)";
-    const metrics = `cost: ${lastPipelineMs.toFixed(1)} ms/frame   resolution: ${IMG_W}×${IMG_H}`;
-    const summary = `pipeline: ${params}\n${metrics}`;
-    if (pipelineEl && pipelineEl.textContent !== summary) pipelineEl.textContent = summary;
-    c.fillText(metrics, 40, 444);
-
-    drawHint(c, t("image_processing.hint"));
-
-    particles.draw(c);
-  }
-
-  function drawPixelInspector(c: CanvasRenderingContext2D) {
-    // Sampled pixel (center if no hover). inspectPx/Py may be float
-    // because the pad input is analog.
-    const px = Math.floor(inspectPx >= 0 ? inspectPx : IMG_W / 2);
-    const py = Math.floor(inspectPy >= 0 ? inspectPy : IMG_H / 2);
-    const idx = (py * IMG_W + px) * 4;
-    // With noise.
-    const r = scene.rgba[idx];
-    const g_ = scene.rgba[idx + 1];
-    const b = scene.rgba[idx + 2];
-    // Without noise (clean).
-    const cR = scene.cleanRgba[idx];
-    const cG = scene.cleanRgba[idx + 1];
-    const cB = scene.cleanRgba[idx + 2];
-    // Same coefficients as OpenCV cv2.cvtColor(BGR2GRAY).
-    const gray = Math.round(0.299 * r + 0.587 * g_ + 0.114 * b);
-    const cGray = Math.round(0.299 * cR + 0.587 * cG + 0.114 * cB);
-    const isEdge = detected[py * IMG_W + px] > 0;
-    const isGT = scene.gtEdges[py * IMG_W + px] > 0;
-
-    // Crosshair on both NOISY and CLEAN panels (synced).
-    c.save();
-    c.strokeStyle = stageColor("#925b00");
-    c.lineWidth = 1;
-    for (const panelIdx of [0, 1]) {
-      const markX = PANEL_X[panelIdx] + px * SCALE_X;
-      const markY = PANEL_Y + py * SCALE_Y;
-      c.beginPath();
-      c.moveTo(markX - 6, markY);
-      c.lineTo(markX + 6, markY);
-      c.moveTo(markX, markY - 6);
-      c.lineTo(markX, markY + 6);
-      c.stroke();
-      c.beginPath();
-      c.arc(markX, markY, 7, 0, Math.PI * 2);
-      c.stroke();
-    }
-    c.restore();
-
-    // Zoomed inspector panel: noisy/clean side-by-side + zoom grid.
-    c.save();
-    const x0 = 40;
-    const y0 = 308;
-    const w = 720,
-      h = 110;
-    c.fillStyle = theme.canvasPanel;
-    c.fillRect(x0, y0, w, h);
-    c.strokeStyle = theme.fgDim;
-    c.strokeRect(x0, y0, w, h);
-
-    // Label.
-    c.fillStyle = stageColor("#075f93");
-    c.font = "700 11px ui-monospace, monospace";
-    c.textAlign = "left";
-    c.fillText(`PIXEL INSPECTOR  (${px}, ${py})`, x0 + 10, y0 + 16);
-
-    // -- Left section: CLEAN (true values, no noise) --
-    const sx = x0 + 10;
-    let yy = y0 + 26;
-    c.font = "9px ui-monospace, monospace";
-    c.fillStyle = stageColor("#586a82");
-    c.fillText("clean (no noise)", sx, yy);
-    // swatch
-    c.fillStyle = `rgb(${cR}, ${cG}, ${cB})`;
-    c.fillRect(sx, yy + 4, 22, 22);
-    c.strokeStyle = theme.fgDim;
-    c.strokeRect(sx, yy + 4, 22, 22);
-    // RGB numbers (colored).
-    c.font = "700 11px ui-monospace, monospace";
-    c.fillStyle = stageColor("#be2949");
-    c.fillText(`R=${String(cR).padStart(3, " ")}`, sx + 32, yy + 14);
-    c.fillStyle = stageColor("#167346");
-    c.fillText(`G=${String(cG).padStart(3, " ")}`, sx + 32, yy + 26);
-    c.fillStyle = stageColor("#075f93");
-    c.fillText(`B=${String(cB).padStart(3, " ")}`, sx + 32, yy + 38);
-    // gray
-    c.fillStyle = `rgb(${cGray}, ${cGray}, ${cGray})`;
-    c.fillRect(sx + 100, yy + 4, 22, 22);
-    c.strokeRect(sx + 100, yy + 4, 22, 22);
-    c.fillStyle = stageColor("#425570");
-    c.font = "9px ui-monospace, monospace";
-    c.textAlign = "center";
-    c.fillText("gray", sx + 111, yy + 0);
-    c.fillText(`${cGray}`, sx + 111, yy + 38);
-
-    // -- Middle section: NOISY (camera input) --
-    const mx = x0 + 160;
-    c.font = "9px ui-monospace, monospace";
-    c.fillStyle = stageColor("#586a82");
-    c.textAlign = "left";
-    c.fillText("noisy (camera input)", mx, yy);
-    c.fillStyle = `rgb(${r}, ${g_}, ${b})`;
-    c.fillRect(mx, yy + 4, 22, 22);
-    c.strokeStyle = theme.fgDim;
-    c.strokeRect(mx, yy + 4, 22, 22);
-    c.font = "700 11px ui-monospace, monospace";
-    c.fillStyle = stageColor("#be2949");
-    c.fillText(`R=${String(r).padStart(3, " ")}`, mx + 32, yy + 14);
-    c.fillStyle = stageColor("#167346");
-    c.fillText(`G=${String(g_).padStart(3, " ")}`, mx + 32, yy + 26);
-    c.fillStyle = stageColor("#075f93");
-    c.fillText(`B=${String(b).padStart(3, " ")}`, mx + 32, yy + 38);
-    c.fillStyle = `rgb(${gray}, ${gray}, ${gray})`;
-    c.fillRect(mx + 100, yy + 4, 22, 22);
-    c.strokeRect(mx + 100, yy + 4, 22, 22);
-    c.fillStyle = stageColor("#425570");
-    c.font = "9px ui-monospace, monospace";
-    c.textAlign = "center";
-    c.fillText("gray", mx + 111, yy + 0);
-    c.fillText(`${gray}`, mx + 111, yy + 38);
-
-    // -- Noise delta + formula + canny/GT (middle-right) --
-    const tx = x0 + 320;
-    c.textAlign = "left";
-    c.font = "9px ui-monospace, monospace";
-    c.fillStyle = stageColor("#586a82");
-    c.fillText("noise = noisy − clean", tx, yy);
-    c.font = "700 11px ui-monospace, monospace";
-    c.fillStyle = stageColor("#be2949");
-    c.fillText(`ΔR=${signed(r - cR)}`, tx, yy + 14);
-    c.fillStyle = stageColor("#167346");
-    c.fillText(`ΔG=${signed(g_ - cG)}`, tx, yy + 26);
-    c.fillStyle = stageColor("#075f93");
-    c.fillText(`ΔB=${signed(b - cB)}`, tx, yy + 38);
-    // formula
-    c.fillStyle = stageColor("#425570");
-    c.font = "9px ui-monospace, monospace";
-    c.fillText(`gray = 0.299·R + 0.587·G + 0.114·B`, tx, yy + 56);
-    // canny / GT
-    c.font = "700 10px ui-monospace, monospace";
-    c.fillStyle = stageColor(isEdge ? COLORS.OK : "#586a82");
-    c.fillText(`canny: ${isEdge ? "EDGE" : "—"}`, tx, yy + 74);
-    c.fillStyle = stageColor(isGT ? "#087764" : "#586a82");
-    c.fillText(`GT:    ${isGT ? "EDGE" : "—"}`, tx + 78, yy + 74);
-
-    // -- Right section: zoomed pixel grid (clean / noisy side-by-side) --
-    // 7×7 cells × 11×11 px each = 77×77 panel; two panels juxtaposed to
-    // compare clean vs noisy pixel by pixel.
-    const gridX = x0 + w - 200;
-    drawPixelGrid(c, gridX, y0 + 4, 7, 11, scene.cleanRgba, "clean");
-    drawPixelGrid(c, gridX + 100, y0 + 4, 7, 11, scene.rgba, "noisy");
-
-    c.restore();
-  }
-
-  function drawPixelGrid(
-    c: CanvasRenderingContext2D,
-    gx: number,
-    gy: number,
-    nCells: number,
-    cellSize: number,
-    src: Uint8ClampedArray,
-    label: string,
-  ) {
-    const px = Math.floor(inspectPx >= 0 ? inspectPx : IMG_W / 2);
-    const py = Math.floor(inspectPy >= 0 ? inspectPy : IMG_H / 2);
-    const half = (nCells - 1) >> 1;
-    const total = nCells * cellSize;
-
-    // Label.
-    c.fillStyle = stageColor("#425570");
-    c.font = "9px ui-monospace, monospace";
-    c.textAlign = "left";
-    c.fillText(label, gx, gy + 9);
-
-    const oy = gy + 14;
-
-    // Background.
-    c.fillStyle = COLORS.BG_DARK;
-    c.fillRect(gx, oy, total, total);
-
-    // Per-cell.
-    for (let dy = -half; dy <= half; dy++) {
-      const sy = py + dy;
-      for (let dx = -half; dx <= half; dx++) {
-        const sx = px + dx;
-        let r = 8,
-          g = 10,
-          b = 18;
-        if (sx >= 0 && sx < IMG_W && sy >= 0 && sy < IMG_H) {
-          const i = (sy * IMG_W + sx) * 4;
-          r = src[i];
-          g = src[i + 1];
-          b = src[i + 2];
+  function paint(canvas: HTMLCanvasElement, buffer: Uint8ClampedArray, zoom: boolean) {
+    const c = canvas.getContext("2d");
+    if (!c) return;
+    const w = canvas.width,
+      h = canvas.height;
+    c.clearRect(0, 0, w, h);
+    if (zoom) {
+      const cell = Math.floor(Math.min(w, h) / 9) - (w === 440 ? 5 : 0);
+      const ox = (w - cell * 9) / 2,
+        oy = (h - cell * 9) / 2;
+      for (let y = -4; y <= 4; y++)
+        for (let x = -4; x <= 4; x++) {
+          const sx = px + x,
+            sy = py + y;
+          if (sx < 0 || sx >= WIDTH || sy < 0 || sy >= HEIGHT) continue;
+          const value = sample(buffer, sx, sy);
+          c.fillStyle =
+            value.length === 1
+              ? `rgb(${value[0]},${value[0]},${value[0]})`
+              : `rgb(${value.join(",")})`;
+          c.fillRect(ox + (x + 4) * cell, oy + (y + 4) * cell, cell, cell);
+          c.strokeStyle = "rgba(255,255,255,.18)";
+          c.lineWidth = 0.5;
+          c.strokeRect(ox + (x + 4) * cell, oy + (y + 4) * cell, cell, cell);
         }
-        const cellX = gx + (dx + half) * cellSize;
-        const cellY = oy + (dy + half) * cellSize;
-        c.fillStyle = `rgb(${r}, ${g}, ${b})`;
-        c.fillRect(cellX, cellY, cellSize, cellSize);
+      c.strokeStyle = "#000";
+      c.lineWidth = 4;
+      c.strokeRect(ox + 4 * cell, oy + 4 * cell, cell, cell);
+      c.strokeStyle = "#fff";
+      c.lineWidth = 2;
+      c.strokeRect(ox + 4 * cell, oy + 4 * cell, cell, cell);
+      return;
+    }
+    const source = document.createElement("canvas");
+    source.width = WIDTH;
+    source.height = HEIGHT;
+    const sourceCtx = source.getContext("2d")!;
+    const data = sourceCtx.createImageData(WIDTH, HEIGHT);
+    if (buffer.length === WIDTH * HEIGHT * 4) data.data.set(buffer);
+    else
+      for (let i = 0; i < buffer.length; i++) {
+        data.data[i * 4] = data.data[i * 4 + 1] = data.data[i * 4 + 2] = buffer[i];
+        data.data[i * 4 + 3] = 255;
       }
-    }
-
-    // Grid lines (emphasize pixel boundaries).
-    c.strokeStyle = "rgba(255, 255, 255, 0.5)";
-    c.lineWidth = 0.5;
-    for (let i = 0; i <= nCells; i++) {
-      c.beginPath();
-      c.moveTo(gx + i * cellSize + 0.5, oy);
-      c.lineTo(gx + i * cellSize + 0.5, oy + total);
-      c.stroke();
-      c.beginPath();
-      c.moveTo(gx, oy + i * cellSize + 0.5);
-      c.lineTo(gx + total, oy + i * cellSize + 0.5);
-      c.stroke();
-    }
-
-    // Frame the center cell (= hover pixel) in yellow.
-    const ccX = gx + half * cellSize;
-    const ccY = oy + half * cellSize;
-    c.strokeStyle = stageColor("#925b00");
+    sourceCtx.putImageData(data, 0, 0);
+    c.imageSmoothingEnabled = false;
+    c.drawImage(source, 0, 0, w, h);
+    const x = ((px - 4) * w) / WIDTH,
+      y = ((py - 4) * h) / HEIGHT;
+    c.strokeStyle = "#000";
+    c.lineWidth = 4;
+    c.strokeRect(x, y, (9 * w) / WIDTH, (9 * h) / HEIGHT);
+    c.strokeStyle = "#fff";
     c.lineWidth = 2;
-    c.strokeRect(ccX - 0.5, ccY - 0.5, cellSize + 1, cellSize + 1);
-
-    // Outer frame.
-    c.strokeStyle = theme.fgDim;
-    c.lineWidth = 1;
-    c.strokeRect(gx - 0.5, oy - 0.5, total + 1, total + 1);
+    c.strokeRect(x, y, (9 * w) / WIDTH, (9 * h) / HEIGHT);
   }
-
-  function signed(n: number): string {
-    return (n >= 0 ? "+" : "") + n;
-  }
-
-  function drawPanel(
-    c: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    label: string,
-    body: () => void,
-  ) {
-    c.save();
-    c.fillStyle = theme.canvasPanel;
-    c.fillRect(x - 4, y - 22, PANEL_W + 8, PANEL_H + 30);
-    c.strokeStyle = theme.fgDim;
-    c.lineWidth = 1;
-    c.strokeRect(x - 4, y - 22, PANEL_W + 8, PANEL_H + 30);
-    c.fillStyle = stageColor("#425570");
-    c.font = "10px ui-monospace, monospace";
-    c.textAlign = "left";
-    c.fillText(label, x, y - 6);
-    c.restore();
-    body();
-  }
-
-  function drawRgba(c: CanvasRenderingContext2D, dx: number, dy: number, rgba: Uint8ClampedArray) {
-    // Render to tmpCanvas at native resolution, then scale to display size.
-    const id = tmpCtx.createImageData(IMG_W, IMG_H);
-    id.data.set(rgba);
-    tmpCtx.putImageData(id, 0, 0);
-    c.imageSmoothingEnabled = false;
-    c.drawImage(tmpCanvas, dx, dy, PANEL_W, PANEL_H);
-    c.imageSmoothingEnabled = true;
-  }
-
-  function drawEdgeMask(
-    c: CanvasRenderingContext2D,
-    dx: number,
-    dy: number,
-    mask: Uint8Array,
-    color: string,
-  ) {
-    const id = tmpCtx.createImageData(IMG_W, IMG_H);
-    const [r, gg, bb] = parseHex(color);
-    for (let i = 0; i < IMG_W * IMG_H; i++) {
-      const j = i * 4;
-      const v = mask[i] > 0 ? 1 : 0;
-      id.data[j] = v ? r : 8;
-      id.data[j + 1] = v ? gg : 10;
-      id.data[j + 2] = v ? bb : 18;
-      id.data[j + 3] = 255;
+  function draw() {
+    if (!root || !dirty) return;
+    dirty = false;
+    const [before, after] = buffers();
+    paint(el("[data-image=before]"), before, false);
+    if (mode === "rgb") {
+      const canvas = el<HTMLCanvasElement>("[data-image=after]");
+      const context = canvas.getContext("2d")!;
+      context.fillStyle = `rgb(${mixed.join(",")})`;
+      context.fillRect(0, 0, canvas.width, canvas.height);
+    } else paint(el("[data-image=after]"), after, mode === "pixels");
+    if (mode === "gray" || mode === "noise") {
+      paint(el("[data-zoom=before]"), before, true);
+      paint(el("[data-zoom=after]"), after, true);
     }
-    tmpCtx.putImageData(id, 0, 0);
-    c.imageSmoothingEnabled = false;
-    c.drawImage(tmpCanvas, dx, dy, PANEL_W, PANEL_H);
-    c.imageSmoothingEnabled = true;
   }
-
-  function parseHex(hex: string): [number, number, number] {
-    const m = hex.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
-    if (!m) return [255, 255, 255];
-    return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+  function finish() {
+    if (cleared || visited.size !== modes.length || !weak || !strong) return;
+    cleared = true;
+    refresh();
+    g.sfx.clear();
+    g.showClear(
+      3,
+      tx(
+        "画像は画素の集まりで、色や明るさを数値で表せます。<br>その値を変える画像処理で、見え方も変わりました。",
+        "Images are collections of pixels whose colours and brightness can be represented by numbers.<br>Processing those values changed how the image looked.",
+      ),
+    );
   }
-
-  function drawF1Bar(
-    c: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    f1: number,
-  ) {
-    c.save();
-    c.fillStyle = theme.canvasPanel;
-    c.fillRect(x, y, w, h);
-    c.strokeStyle = theme.fgDim;
-    c.strokeRect(x, y, w, h);
-    // Fill.
-    const filled = Math.max(0, Math.min(1, f1)) * w;
-    const grad = c.createLinearGradient(x, y, x + w, y);
-    grad.addColorStop(0, stageColor("#be2949"));
-    grad.addColorStop(0.55, stageColor("#925b00"));
-    grad.addColorStop(0.82, stageColor("#087764"));
-    grad.addColorStop(1, stageColor("#075f93"));
-    c.fillStyle = stageColor(grad);
-    c.fillRect(x, y, filled, h);
-    // Threshold marker.
-    for (const th of STAR_THRESHOLDS) {
-      const tx = x + th * w;
-      c.strokeStyle = stageColor(th <= f1 ? "rgba(255, 255, 255, 0.8)" : "rgba(23, 43, 77, 0.7)");
-      c.lineWidth = 1;
-      c.beginPath();
-      c.moveTo(tx, y);
-      c.lineTo(tx, y + h);
-      c.stroke();
+  function reset() {
+    mode = "pixels";
+    sigma = 0;
+    px = INITIAL_PIXEL.x;
+    py = INITIAL_PIXEL.y;
+    mixed = [255, 0, 0];
+    weak = strong = cleared = false;
+    visited.clear();
+    visited.add("pixels");
+    filtered = model.smooth(0);
+    refresh();
+    publish();
+  }
+  function init(ctx: GameContext) {
+    g = ctx;
+    model = createImageBasicsModel(createImageBasicsScene().cleanRgba, WIDTH, HEIGHT);
+    filtered = model.smooth(0);
+    canvasWrap = g.canvas.closest<HTMLElement>(".canvas-wrap");
+    restoreCompletion = mountLabCompletion(() => {});
+    if (canvasWrap) {
+      oldDisplay = canvasWrap.style.display;
+      canvasWrap.style.display = "none";
     }
-    // Keep the score legible over both the filled and empty portions.
-    const label = `${tx("輪郭の一致度", "EDGE MATCH")} ${Math.round(f1 * 100)}%`;
-    c.font = "700 13px ui-monospace, monospace";
-    const labelWidth = c.measureText(label).width + 16;
-    c.fillStyle = theme.panel;
-    c.fillRect(x + (w - labelWidth) / 2, y + (h - 18) / 2, labelWidth, 18);
-    c.fillStyle = stageColor("#172b4d");
-    c.textAlign = "center";
-    c.fillText(label, x + w / 2, y + h / 2 + 4);
-    c.restore();
+    const editor = document.getElementById("block-editor");
+    if (editor) editor.style.display = "none";
+    build();
+    reset();
+    offLang = onLangChange(() => {
+      const active = document.activeElement as HTMLElement;
+      const selector = active?.id
+        ? `#${active.id}`
+        : active?.dataset.mode
+          ? `[data-mode="${active.dataset.mode}"]`
+          : active?.dataset.image
+            ? `[data-image="${active.dataset.image}"]`
+            : "";
+      build();
+      if (selector) root?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+    });
   }
-
+  function update(dt: number) {
+    if (isStageInteractionBlocked()) return;
+    padClock += dt;
+    if (padClock < 0.07) return;
+    padClock = 0;
+    const pad = readStageGamepads().find(Boolean);
+    const x = pad?.axes[2] ?? 0,
+      y = pad?.axes[3] ?? 0;
+    if (Math.abs(x) > 0.35 || Math.abs(y) > 0.35)
+      movePixel(Math.abs(x) > 0.35 ? Math.sign(x) : 0, Math.abs(y) > 0.35 ? Math.sign(y) : 0);
+  }
+  function dispose() {
+    offLang();
+    restoreCompletion();
+    if (canvasWrap) canvasWrap.style.display = oldDisplay;
+    if (root) {
+      unregisterOverlayPad(root);
+      root.remove();
+      root = undefined;
+    }
+  }
   return {
     id: "image_processing",
     name: "Image Processing",
     lesson: "Image Processing",
     lessonCmd: "ros2 topic echo /robot/front_camera/image_raw",
     ros2: {
-      title: "Image Processing — Edge Detection",
+      title: "Image Processing — Pixels, Grayscale and Smoothing",
       summary:
-        "OpenCVのcv2.cvtColor・cv2.GaussianBlur・cv2.Cannyに対応する処理を疑似カメラ画像で学びます。このステージのCannyはSobelと二重閾値を使った簡易版で、線を細くする非最大値抑制（NMS：Non-Maximum Suppression）を省略しています。" +
-        "ノイズを含む画像から正解のエッジをどれだけ正確に抽出できるかを、F1スコアで評価します。F1スコアは再現率と適合率の調和平均で、1.0が満点です。" +
-        "low / high閾値の比率とblurのσを調整し、結果のバランスを確かめましょう。",
+        "果物とカップの画像で、画素の並び、RGB（Red, Green, Blue）の色づくり、グレースケール化、ガウシアン平滑化によるノイズ低減を順に試します。固定した写真調の生成画像を使うJavaScriptの教材で、実機のカメラ画像ではありません。OpenCVやROS 2自体は実行していません。",
       msgTypes: ["sensor_msgs/msg/Image", "std_msgs/msg/String"],
       cli: [
         "ros2 topic echo /robot/front_camera/image_raw --once",
@@ -1150,181 +600,59 @@ export function makeImageProcessing(): Stage {
           },
         ],
       },
-      python: `# cv_bridge で sensor_msgs/msg/Image を OpenCV 画像に変換し edge 検出
-import cv2
+      python: `import cv2
 from cv_bridge import CvBridge
 bridge = CvBridge()
 
-def callback(self, msg):
-    img = bridge.imgmsg_to_cv2(msg, "bgr8")
-    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    blur = cv2.GaussianBlur(gray, (5, 5), sigmaX=1.0)
-    edges = cv2.Canny(blur, 50, 150)
-    cv2.imshow("edges", edges)
+def callback(msg):
+    rgb = bridge.imgmsg_to_cv2(msg, "rgb8")
+    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    smooth = cv2.GaussianBlur(gray, (0, 0), sigmaX=1.0)
+    cv2.imshow("before", gray)
+    cv2.imshow("after", smooth)
     cv2.waitKey(1)`,
       realWorld: tx(
-        "実機では/robot/front_camera/image_rawを購読し、エッジ画像を別のTopicへpublishできます。閾値が低すぎると床の模様まで検出し、高すぎると対象物の輪郭を見逃します。",
-        "On a real robot, subscribe to /robot/front_camera/image_raw and publish the edge map on a separate topic. Low thresholds may retain floor texture, while high thresholds may miss the target's contour.",
+        "実機の画像には撮影時のノイズが含まれることがあります。平滑化はばらつきを抑える一方、境界や細部もぼかします。必要な情報を残せる強さを、用途に合わせて選びます。",
+        "Camera images can contain noise. Smoothing reduces fluctuations but also blurs boundaries and fine detail. Choose a strength that preserves information needed for the task.",
       ),
     },
     init,
-    update,
-    draw,
     reset,
     dispose,
+    update,
+    draw,
   };
 }
 
 export default defineStage({
   mode: "lesson",
   order: 13,
-  diagram: `
-<svg class="imgproc-guide" viewBox="0 0 434 158" role="img" aria-label="Camera image becomes cleaner, edges are detected, then compared with a target; 78% is an example score">
-  <defs>
-    <linearGradient id="ig-floor" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#52616b"/>
-      <stop offset="1" stop-color="#151d22"/>
-    </linearGradient>
-    <linearGradient id="ig-robot" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#73e3dc"/>
-      <stop offset="1" stop-color="#247d8d"/>
-    </linearGradient>
-    <filter id="ig-soften">
-      <feGaussianBlur stdDeviation="0.75"/>
-    </filter>
-    <clipPath id="ig-frame">
-      <rect width="90" height="70" rx="5"/>
-    </clipPath>
-    <marker id="ig-arrow" markerWidth="7" markerHeight="6" refX="6" refY="3" orient="auto">
-      <path d="M0 0 7 3 0 6Z" fill="light-dark(#087764, #5eead4)"/>
-    </marker>
-    <g id="ig-warehouse">
-      <rect width="90" height="34" fill="#263d4c"/>
-      <rect y="34" width="90" height="36" fill="url(#ig-floor)"/>
-      <path d="M45 34 8 70M45 34 82 70M0 49H90" fill="none" stroke="#8fa2aa" stroke-opacity=".24"/>
-      <g fill="#202e36" stroke="#96aab2" stroke-width=".8">
-        <rect x="3" y="17" width="20" height="30"/><rect x="67" y="17" width="20" height="30"/>
-      </g>
-      <g fill="none" stroke="#96aab2" stroke-width=".7">
-        <path d="M3 27H23M3 37H23M67 27H87M67 37H87"/>
-      </g>
-      <g fill="#d58a42">
-        <rect x="6" y="20" width="7" height="5"/><rect x="14" y="20" width="7" height="5"/>
-        <rect x="70" y="30" width="7" height="5"/><rect x="78" y="20" width="7" height="5"/>
-      </g>
-      <path d="M46 34C45 46 55 53 50 72" fill="none" stroke="#f6c84c" stroke-width="3"/>
-      <g transform="translate(54 39)">
-        <rect x="-2" y="14" width="4" height="11" rx="2" fill="#17232c"/>
-        <rect x="18" y="14" width="4" height="11" rx="2" fill="#17232c"/>
-        <rect width="20" height="22" rx="4" fill="url(#ig-robot)" stroke="#b9fff8"/>
-        <rect x="4" y="5" width="12" height="6" rx="1.5" fill="#13212a"/>
-        <circle cx="7" cy="8" r="1.4" fill="#7dd3fc"/><circle cx="13" cy="8" r="1.4" fill="#7dd3fc"/>
-        <path d="M10 0V-5M5-5H15" stroke="#7dd3fc"/>
-      </g>
-    </g>
-  </defs>
-
-  <g class="ig-card" transform="translate(2 16)">
-    <rect width="98" height="112" rx="9" fill="light-dark(#f1f5fb, #131f35)" stroke="#334669"/>
-    <text x="10" y="14" fill="light-dark(#075f93, #7dd3fc)" font-size="7" font-weight="700">01  CAMERA</text>
-    <g transform="translate(4 22)" clip-path="url(#ig-frame)">
-      <use href="#ig-warehouse"/>
-      <g class="ig-noise" fill="#d9f7ff">
-        <circle cx="8" cy="9" r=".8"/><circle cx="19" cy="30" r=".7"/><circle cx="29" cy="12" r=".6"/>
-        <circle cx="42" cy="25" r=".8"/><circle cx="57" cy="16" r=".7"/><circle cx="74" cy="31" r=".8"/>
-        <circle cx="84" cy="9" r=".6"/><circle cx="13" cy="57" r=".7"/><circle cx="36" cy="61" r=".8"/>
-        <circle cx="61" cy="53" r=".6"/><circle cx="81" cy="64" r=".8"/>
-      </g>
-      <path class="ig-scan" d="M0 8H90" stroke="#7dd3fc" stroke-opacity=".75"/>
-    </g>
-    <text x="49" y="103" text-anchor="middle" fill="light-dark(#586a82, #a4b5cd)" font-size="7">NOISE IN IMAGE</text>
-  </g>
-
-  <g class="ig-card ig-card-delay-1" transform="translate(113 16)">
-    <rect width="98" height="112" rx="9" fill="light-dark(#f1f5fb, #131f35)" stroke="#536044"/>
-    <text x="10" y="14" fill="light-dark(#925b00, #fbbf24)" font-size="7" font-weight="700">02  GAUSSIAN BLUR</text>
-    <g transform="translate(4 22)" clip-path="url(#ig-frame)">
-      <g filter="url(#ig-soften)"><use href="#ig-warehouse"/></g>
-      <rect class="ig-clean-sweep" width="90" height="70" fill="light-dark(#925b00, #fbbf24)" fill-opacity=".08"/>
-    </g>
-    <text x="49" y="103" text-anchor="middle" fill="light-dark(#925b00, #fbbf24)" font-size="7">REDUCE NOISE</text>
-  </g>
-
-  <g class="ig-card ig-card-delay-2" transform="translate(224 16)">
-    <rect width="98" height="112" rx="9" fill="light-dark(#edf7f6, #102a35)" stroke="#315f64"/>
-    <text x="10" y="14" fill="light-dark(#087764, #5eead4)" font-size="7" font-weight="700">03  CANNY</text>
-    <g transform="translate(4 22)" clip-path="url(#ig-frame)" fill="none" stroke="light-dark(#087764, #5eead4)" stroke-width="1">
-      <g opacity=".2">
-        <path d="M0 34H90M45 34 8 70M45 34 82 70M0 49H90"/>
-        <path d="M3 17H23V47H3ZM67 17H87V47H67ZM3 27H23M3 37H23M67 27H87M67 37H87"/>
-        <path d="M46 34C45 46 55 53 50 72M54 53v-10q0-4 4-4h12q4 0 4 4v18q0 4-4 4H58q-4 0-4-4Z"/>
-      </g>
-      <path class="ig-edge ig-edge-a" d="M0 34H90M45 34 8 70M45 34 82 70M0 49H90"/>
-      <path class="ig-edge ig-edge-b" d="M3 17H23V47H3ZM67 17H87V47H67ZM3 27H23M3 37H23M67 27H87M67 37H87"/>
-      <path class="ig-edge ig-edge-c" d="M46 34C45 46 55 53 50 72M54 53v-10q0-4 4-4h12q4 0 4 4v18q0 4-4 4H58q-4 0-4-4Z"/>
-    </g>
-    <text x="49" y="103" text-anchor="middle" fill="light-dark(#087764, #5eead4)" font-size="7">FIND EDGES</text>
-  </g>
-
-  <g class="ig-card ig-card-delay-3" transform="translate(335 16)">
-    <rect width="97" height="112" rx="9" fill="light-dark(#f1f5fb, #131f35)" stroke="#4b4772"/>
-    <text x="10" y="14" fill="light-dark(#6d42b5, #c4b5fd)" font-size="7" font-weight="700">04  COMPARE</text>
-    <g transform="translate(48 57)">
-      <circle r="25" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#c9d7e8, #334c6b)" stroke-width="5"/>
-      <circle class="ig-progress" r="25" fill="none" stroke="light-dark(#087764, #5eead4)" stroke-width="5" pathLength="100" stroke-dasharray="78 100"/>
-      <text y="-1" text-anchor="middle" fill="light-dark(#172b4d, #edf3ff)" font-size="13" font-weight="800">78%</text>
-      <text y="10" text-anchor="middle" fill="light-dark(#586a82, #a4b5cd)" font-size="5.5">EDGE MATCH</text>
-    </g>
-    <text x="48" y="103" text-anchor="middle" fill="light-dark(#6d42b5, #c4b5fd)" font-size="7">数値は例 / EXAMPLE</text>
-  </g>
-
-  <g stroke="light-dark(#087764, #5eead4)" stroke-width="1.5" marker-end="url(#ig-arrow)">
-    <line x1="101" y1="72" x2="110" y2="72"/>
-    <line x1="212" y1="72" x2="221" y2="72"/>
-    <line x1="323" y1="72" x2="332" y2="72"/>
-  </g>
-  <g fill="light-dark(#172b4d, #edf3ff)">
-    <circle r="2" cy="72"><animate attributeName="cx" values="101;110" dur=".75s" repeatCount="indefinite"/></circle>
-    <circle r="2" cy="72"><animate attributeName="cx" values="212;221" dur=".75s" begin=".25s" repeatCount="indefinite"/></circle>
-    <circle r="2" cy="72"><animate attributeName="cx" values="323;332" dur=".75s" begin=".5s" repeatCount="indefinite"/></circle>
-  </g>
-  <text x="217" y="149" text-anchor="middle" fill="light-dark(#586a82, #a4b5cd)" font-size="7.5" letter-spacing=".7">
-    CLEAN THE IMAGE  →  FIND THE EDGES  →  CHECK THE RESULT
-  </text>
-</svg>
-`,
+  diagram: `<svg viewBox="0 0 420 118" role="img" aria-label="Four experiments: magnify pixels, mix RGB colours, convert to grayscale and reduce noise">
+  <defs><linearGradient id="ib-gray"><stop stop-color="#000"/><stop offset="1" stop-color="#fff"/></linearGradient></defs>
+  <g fill="none" stroke="currentColor" opacity=".3"><rect x="2" y="4" width="96" height="108" rx="8"/><rect x="108" y="4" width="96" height="108" rx="8"/><rect x="214" y="4" width="96" height="108" rx="8"/><rect x="320" y="4" width="96" height="108" rx="8"/></g>
+  <g><path fill="#3c7693" d="M16 20h20v20H16zM16 42h20v20H16z"/><path fill="#78b4c7" d="M38 20h20v20H38zM38 42h20v20H38z"/><path fill="#e6bc5b" d="M60 20h20v20H60zM60 42h20v20H60z"/><rect x="38" y="20" width="20" height="20" fill="none" stroke="white" stroke-width="2"/>
+  <rect x="122" y="20" width="19" height="25" fill="#f00"/><rect x="145" y="20" width="19" height="25" fill="#0f0"/><rect x="168" y="20" width="19" height="25" fill="#00f"/>
+  <rect x="228" y="20" width="68" height="42" rx="3" fill="url(#ib-gray)"/>
+  <rect x="334" y="20" width="27" height="42" fill="#999"/><path stroke="#ddd" stroke-width="4" d="M338 25h4m7 4h5m-16 8h4m7 8h5m-16 9h4"/><rect x="375" y="20" width="27" height="42" fill="#999"/></g>
+  <g fill="currentColor" font-size="10" text-anchor="middle"><text x="156" y="62">R + G + B</text><text x="368" y="46">→</text><text x="50" y="84">画素</text><text x="156" y="84">色の数値</text><text x="262" y="84">明るさ</text><text x="368" y="84">ノイズ低減</text><g opacity=".7" font-size="8"><text x="50" y="100">PIXEL</text><text x="156" y="100">RGB</text><text x="262" y="100">GRAYSCALE</text><text x="368" y="100">SMOOTHING</text></g></g>
+</svg>`,
   lessonModal: {
-    title: {
-      ja: "カメラ画像から物体の輪郭を見つけよう",
-      en: "Find object edges in a camera image",
-    },
+    title: { ja: "画像は何でできている？", en: "What is an image made of?" },
     learn: {
-      ja: "gaussian_blurで細かなノイズを減らし、cannyで明るさが急に変わる場所を輪郭として抽出します。このcannyは、線を細くする非最大値抑制（NMS：Non-Maximum Suppression）を省いた簡略版です。「輪郭の一致度」は、1画素以内の位置ずれを許容したF1スコアで、お手本との近さを示します。",
-      en: "Use gaussian_blur to reduce fine noise, then canny to extract sharp brightness changes as edges. This canny block omits Non-Maximum Suppression (NMS), the thinning step in standard Canny. Edge Match measures similarity to the target using an F1 score with a one-pixel matching tolerance.",
+      ja: "画像は、小さな色の要素を縦横に並べたデータとして表せます。この要素が画素（ピクセル）です。画素の色を数値で表し、その値を計算し直すと、白黒にしたり、ざらつきを減らしたりできます。画像処理の基本を、実際の変化から確かめましょう。",
+      en: "An image can be represented as rows and columns of small colour elements called pixels. Colours can be stored as numbers. Calculating new values lets us make an image grayscale or reduce speckles. Explore these basics of image processing by observing what changes.",
     },
     goal: {
-      ja: "「見つけた輪郭」を「お手本」に近づけ、輪郭の一致度を55%以上（F1が0.55以上）にすればクリアです。",
-      en: "Match EDGES FOUND to TARGET and raise Edge Match to at least 55% (F1 ≥ 0.55).",
+      ja: "画像の拡大・色づくり・白黒化・ノイズ低減を試しましょう。ノイズ低減では「弱く」と「強く」を比較し、「比較を終える」でクリアです。",
+      en: "Explore pixels, colour mixing, grayscale and noise reduction. Compare Gentle and Strong smoothing, then choose Finish comparing to complete the lesson.",
     },
     first: {
-      ja: "①「ノイズを減らすgaussian_blur」→「輪郭を探すcanny」の順番を確認します。② ▶ RUNを押します。③ 数値を変えながら「見つけた輪郭」と「お手本」を見比べます。",
-      en: "① Check “reduce noise: gaussian_blur” → “find edges: canny”  ② Press ▶ RUN  ③ Tune the values while comparing EDGES FOUND with TARGET.",
+      ja: "青いカップと黄色いレモンの境目を選んでみましょう。右の拡大表示では、色の違う小さなマスが並んで見えます。トマトや布の模様も選び、色や細部を比べてみましょう。",
+      en: "Select the boundary between the blue cup and yellow lemon. The magnified view shows small cells of different colours. Select the tomato or the cloth pattern too, and compare colours and fine detail.",
     },
-  },
-  strings: {
-    ja: {
-      hint: "INPUT上をマウス / IJKL / 🎮右スティックで画素選択 / blur σ ↑ ノイズ減 / canny比 1:2〜1:3",
-      palette_hint: "① gaussian_blurでノイズを減らす → ② cannyで輪郭を探す",
-      processing: "画像処理中 — F1が0.55以上（55%以上）でクリア",
-      stop: "停止 — RUN で再評価",
-      tip: "blur と canny の閾値を調整してエッジを正確に抽出しよう (live preview)",
-    },
-    en: {
-      hint: "Inspect INPUT with mouse / IJKL / pad right stick / raise blur σ for noise / canny ratio 1:2–1:3",
-      palette_hint: "Stack blur → canny and tune thresholds",
-      processing: "Processing — clear when F1 ≥ 0.55 (at least 55%)",
-      stop: "Stopped — press RUN to re-evaluate",
-      tip: "Tune blur and canny thresholds to extract edges accurately (live preview)",
+    details: {
+      ja: "Pixelはpicture element（画像の要素）に由来します。この教材のRGB（Red, Green, Blue）は各成分8ビット・0〜255で、色の表現に合計24ビットを使います（透明度は別です）。グレースケールには0.299R + 0.587G + 0.114Bを整数化した値を使います。平滑化は、近い画素ほど大きな重みを付けるガウシアンフィルタです。強さは標準偏差σに対応します。ノイズは比較用に加えたもので、処理を変えても同じ入力を使います。ノイズを減らしても、元の画像を完全に復元できるとは限りません。",
+      en: "Pixel comes from picture element. This lesson uses RGB (Red, Green, Blue) with 8 bits per component, each ranging from 0 to 255: 24 bits for colour, excluding transparency. Grayscale uses the integer part of 0.299R + 0.587G + 0.114B. Smoothing uses a Gaussian filter that weights closer pixels more heavily; strength corresponds to standard deviation sigma. Noise is added for comparison, and all strengths use the same input. Noise reduction does not guarantee recovery of the original image.",
     },
   },
   build: makeImageProcessing,

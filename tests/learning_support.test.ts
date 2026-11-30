@@ -82,8 +82,10 @@ before(async () => {
     optimizeDeps: { noDiscovery: true, include: [] },
   });
   await server.ssrLoadModule("/src/stages/lesson/feedforward_controller.ts");
+  await server.ssrLoadModule("/src/stages/lesson/service_builder.ts");
   await server.ssrLoadModule("/src/stages/lesson/lidar_avoidance.ts");
   await server.ssrLoadModule("/src/stages/lesson/behavior_tree.ts");
+  await server.ssrLoadModule("/src/stages/lesson/image_processing.ts");
   await server.ssrLoadModule("/src/stages/game/delivery.ts");
   lesson = (await server.ssrLoadModule("/src/core/lesson_modal.ts")) as typeof lesson;
   support = (await server.ssrLoadModule("/src/learning/support.ts")) as typeof support;
@@ -157,6 +159,43 @@ test("lesson context is compact; state hints run only when requested and stay cu
   hint = "先頭ブロックの結果を記録しました。";
   support.refreshLearningHint();
   assert.equal(el("lesson-current-hint").textContent, hint);
+  assert.equal(resets, 0);
+});
+
+test("deeper explanations are optional, localize in place and reset when changing lessons", () => {
+  activeId = "service_builder";
+  lesson.renderBrief(activeId);
+  const details = el<HTMLDetailsElement>("lesson-deepening");
+  const summary = details.querySelector("summary")!;
+  assert.equal(el("lesson-support").hidden, true);
+  assert.equal(details.hidden, false);
+  assert.equal(details.open, false);
+  assert.match(el("lesson-deepening-text").textContent!, /Executor/i);
+  lesson.open(activeId);
+  assert.doesNotMatch(el("lesson-learn").textContent!, /Executor|call_async/);
+  lesson.close();
+
+  el("lesson-brief-guide").click();
+  assert.ok(support.learningSupportControls().includes(summary));
+  summary.focus();
+  summary.click();
+  assert.equal(details.open, true);
+  const japanese = el("lesson-deepening-text").textContent;
+  setLang("en");
+  assert.equal(details.open, true);
+  assert.equal(document.activeElement, summary);
+  assert.notEqual(el("lesson-deepening-text").textContent, japanese);
+  assert.match(el("lesson-deepening-text").textContent!, /Executor/i);
+
+  activeId = "feedforward_controller";
+  lesson.renderBrief(activeId);
+  assert.equal(details.open, false);
+  assert.equal(el("lesson-support").hidden, true);
+  assert.doesNotMatch(el("lesson-deepening-text").textContent!, /Executor/i);
+  activeId = "delivery";
+  lesson.renderBrief(activeId);
+  assert.equal(details.hidden, true);
+  assert.equal(el("lesson-deepening-text").textContent, "");
   assert.equal(resets, 0);
 });
 
@@ -273,6 +312,24 @@ test("full term names appear in the introduction and can be reread from the less
   el("lesson-brief-guide").click();
   assert.match(el("lesson-support-terms").textContent!, /Light Detection and Ranging/);
   assert.equal(resets, 0, "reopening explanations does not reset an experiment");
+});
+
+test("image basics introduces the experiment before term names while keeping its glossary accessible", () => {
+  activeId = "image_processing";
+  for (const lang of ["ja", "en"] as const) {
+    lesson.close();
+    setLang(lang);
+    lesson.renderBrief(activeId);
+    lesson.open(activeId);
+    assert.equal(el("lesson-terms-section").hidden, true);
+    assert.equal(el("lesson-intro-terms").childElementCount, 0);
+    lesson.dismiss(activeId);
+    el("lesson-brief-guide").click();
+    assert.match(el("lesson-support-terms").textContent!, /picture element/);
+    assert.match(el("lesson-support-terms").textContent!, /Red, Green, Blue/);
+    assert.match(el("lesson-support-terms").textContent!, /Gaussian smoothing/);
+  }
+  assert.equal(resets, 0);
 });
 
 test("video links use the lesson chapter and edition without embedding a player", async () => {

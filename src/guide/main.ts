@@ -172,6 +172,12 @@ function openStage(stage: StageMeta, syncUrl = true): void {
       const term = getGlossaryTerm(id, getLang());
       return term ? [term] : [];
     }) ?? [];
+  const introTerms = learning?.introTerms
+    ? learning.introTerms.flatMap((id) => {
+        const term = getGlossaryTerm(id, getLang());
+        return term ? [term] : [];
+      })
+    : terms;
   const video = mode === "lesson" ? lessonVideoFor(stage.id) : gameVideoFor(stage.id);
   const videoNote = mode === "lesson" ? getLessonVideoNote(stage.id, getLang()) : undefined;
   const number =
@@ -196,7 +202,7 @@ function openStage(stage: StageMeta, syncUrl = true): void {
             <a class="dialog-play" href="${playHref}" data-lang-link data-guide-play-stage="${escapeHtml(stage.id)}" data-stage-mode="${mode}">${playLabel} <span aria-hidden="true">↗</span></a>
             ${video ? `<a class="dialog-video-link" href="${escapeHtml(video.href)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(gt(`${videoNote ?? "動画で見る"}：${displayName} — YouTube ${video.time}から（別タブ）`, `${videoNote ?? "Watch video"}: ${displayName} — YouTube from ${video.time} (new tab)`))}"><span aria-hidden="true">▶</span> <span class="video-link-label">${escapeHtml(videoNote ?? gt("動画で見る", "Watch video"))}</span> <span class="video-link-meta"><time>${video.time}</time><span aria-hidden="true">↗</span></span></a>` : ""}
           </div>
-          ${terms.length ? `<p class="lesson-term-names">${terms.map((term) => (term.short === term.full ? escapeHtml(term.full) : `${escapeHtml(term.short)} — ${escapeHtml(term.full)}`)).join("<br>")}</p>` : ""}
+          ${introTerms.length ? `<p class="lesson-term-names">${introTerms.map((term) => (term.short === term.full ? escapeHtml(term.full) : `${escapeHtml(term.short)} — ${escapeHtml(term.full)}`)).join("<br>")}</p>` : ""}
         </div>
       </header>
 
@@ -259,9 +265,9 @@ function openStage(stage: StageMeta, syncUrl = true): void {
           <section class="article-section">
             <div class="article-heading">
               <span>03</span>
-              <div><small>HOW IT WORKS</small><h3>${gt("ロボットが動く仕組み", "How the robot system works")}</h3></div>
+              <div><small>HOW IT WORKS</small><h3>${stage.id === "image_processing" ? gt("操作して確かめる", "Explore through interaction") : gt("ロボットが動く仕組み", "How the robot system works")}</h3></div>
             </div>
-            <div class="mechanism-steps">
+            <div class="mechanism-steps${copy.steps.length === 4 ? " mechanism-steps--four" : ""}">
               ${copy.steps
                 .map(
                   (step, index) => `
@@ -274,12 +280,13 @@ function openStage(stage: StageMeta, syncUrl = true): void {
                 )
                 .join("")}
             </div>
-            <p class="article-body">${gt("図と通信一覧はブラウザ内の教材を表しています。下のコマンドはLesson・Game内の疑似ターミナルで使う例です。", "The diagram and graph describe this browser simulation. The command examples can be used in the Lesson or Game's simulated terminal.")}</p>
+            <p class="article-body">${gt("図はブラウザ内の教材を表しています。通信の名前や、教材内で試せるコマンドは補足で確認できます。", "The diagram represents this browser simulation. The reference sections show communication names and commands you can try in the simulated terminal.")}</p>
           </section>
 
           ${
             topics.length || services.length || actions.length || nodes.length
               ? `
+            ${mode === "lesson" ? `<details class="guide-details guide-communication"><summary>${gt("通信の中身を見る", "Inspect the communication")}</summary>` : ""}
             <section class="article-section">
               <div class="article-heading">
                 <span>04</span>
@@ -331,6 +338,7 @@ function openStage(stage: StageMeta, syncUrl = true): void {
                   .join("")}
               </div>
             </section>
+            ${mode === "lesson" ? "</details>" : ""}
           `
               : ""
           }
@@ -347,13 +355,14 @@ function openStage(stage: StageMeta, syncUrl = true): void {
           </section>
           ${
             copy.details?.length
-              ? `<details class="guide-details"><summary>${gt("詳しく読む：モデルのしくみと教材の範囲", "Read more: the model and the scope of this lesson")}</summary>${copy.details.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join("")}</details>`
+              ? `<details class="guide-details guide-deepening"><summary>${gt("もう少し詳しく", "A closer look")}</summary>${copy.details.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join("")}</details>`
               : ""
           }
         </div>
 
         <aside class="lesson-rail">
           ${terms.length ? `<details class="guide-details guide-terms"><summary>${gt("用語の意味を確認", "Look up these terms")}</summary><dl>${terms.map((term) => `<dt>${term.short === term.full ? escapeHtml(term.full) : `${escapeHtml(term.short)} — ${escapeHtml(term.full)}`}</dt><dd>${escapeHtml(term.meaning)}</dd>`).join("")}</dl></details>` : ""}
+          ${mode === "lesson" && ros ? `<details class="guide-details guide-reference"><summary>${gt("ROS 2・実機での補足", "ROS 2 and real robots")}</summary>` : ""}
           ${
             ros?.msgTypes.length
               ? `
@@ -385,6 +394,7 @@ function openStage(stage: StageMeta, syncUrl = true): void {
           `
               : ""
           }
+          ${mode === "lesson" && ros ? "</details>" : ""}
           <a
             class="dialog-play"
             href="${playHref}"

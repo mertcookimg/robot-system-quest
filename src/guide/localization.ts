@@ -17,8 +17,8 @@ const STATIC_EN: Record<string, string> = {
   "GAME / LESSONへ": "OPEN GAME / LESSON",
   "遊んで、理解して、": "Play. Understand.",
   "実機へつなげる。": "Build toward real robots.",
-  "Robot System Questのゲームとレッスンを入口に、ROS 2の通信・制御・認識・ナビゲーションから、 ロボット学習まで段階的に理解するためのガイドです。":
-    "Explore ROS 2 communication, control, perception, navigation, and robot learning through the games and lessons in Robot System Quest.",
+  "自分で動かし、変化を観察しながら、ロボットシステムの仕組みを学ぶガイドです。通信・制御・認識・学習のつながりを、操作と結果の比較から確かめます。":
+    "Explore how robot systems work by operating them yourself and observing what changes. Compare actions and results to discover the connections between communication, control, perception and learning.",
   "ROS 2通信": "ROS 2 Communication",
   ロボット制御: "Robot Control",
   "センサー・認識": "Sensors & Perception",
@@ -31,8 +31,12 @@ const STATIC_EN: Record<string, string> = {
   全24レッスンを動画で見る: "Watch all 24 lessons",
   全14ゲームを動画で見る: "Watch all 14 games",
   ロボットシステムについて: "About a Robot System",
-  "ロボットシステムは、機構・電源・通信・安全・学習など、多様な要素で成り立ちます。この教材では、その働きを理解するために、認識・判断／計画・制御という多様な視点から学びます。これらは固定された順序ではなく、互いに関わりながら実世界の変化に応答します。":
-    "Robot systems consist of diverse elements, including mechanisms, power systems, communication, safety, and learning. To understand how they work, this course uses several perspectives: perception, decision-making and planning, and control. These are not fixed sequential stages; they interact as the robot responds to changes in the physical world.",
+  "ロボットシステムは、目的や用途に応じて、機械工学、電気・電子工学、制御工学、情報工学、通信工学、材料工学などの知見を統合して構築されます。数学・物理学・統計学を基礎に、人工知能、機械学習、画像処理・画像認識、音声処理、自然言語処理なども関わります。":
+    "Robot systems integrate knowledge from fields such as mechanical engineering, electrical and electronic engineering, control engineering, computer science and engineering, communications engineering and materials science, according to their purpose and application. Mathematics, physics and statistics provide foundations, alongside fields and techniques such as artificial intelligence, machine learning, image processing and recognition, audio processing and natural language processing.",
+  "人と関わるロボットでは、認知科学、認知心理学、感情心理学、社会心理学、発達心理学、人間工学、言語学、社会学、デザイン学、倫理学などの視点も重要です。人がロボットをどう理解し、信頼し、安心や親しみを感じるか、どのように意図や情報を伝え合い協働するかも、HRI（Human–Robot Interaction：人とロボットの相互作用）の研究対象です。":
+    "Robots that interact with people also draw on cognitive science, cognitive psychology, affective science, social and developmental psychology, ergonomics, linguistics, sociology, design and ethics. HRI (Human–Robot Interaction) studies how people understand and trust robots, feel safe or form a sense of affinity with them, and communicate intentions and information to work together.",
+  "この教材では、こうした学際的な広がりを背景に、認識・判断／計画・制御の仕組みと相互の関係を学びます。":
+    "Against this interdisciplinary background, this course explores perception, decision-making and planning, and control, focusing on how they work and relate to one another.",
   周囲と自分を認識する: "Perceive the World and the Robot",
   "カメラやLiDARなどのセンサーから、環境とロボット自身の状態を推定します。":
     "Estimate the environment and the robot's own state from cameras, LiDAR, and other sensors.",
@@ -41,9 +45,9 @@ const STATIC_EN: Record<string, string> = {
   "現在の状況と目標を基に、行動、経路、作業の進め方を決めます。":
     "Use the current situation and goal to decide actions, paths, and task execution.",
   "目標・経路・タスク": "Goals, paths, and tasks",
-  フィードバックで狙った動きを実現する: "Produce the Intended Motion with Feedback",
-  "目標値と現在値を比較し、車輪や関節が安定して動くように指令を調整します。":
-    "Compare target and measured states, then adjust commands so wheels and joints move reliably.",
+  指令を調整して狙った動きを目指す: "Adjust Commands Toward the Intended Motion",
+  "動き方のモデルから指令を決めたり、測定・推定した結果を使って指令を調整したりします。":
+    "Choose commands from a model of motion, or adjust them using measured or estimated results.",
   "速度・関節・フィードバック": "Velocity, joints, and feedback",
   "多様な機能とハードウェアが連携し、実世界の変化に応答し続ける":
     "Diverse functions and hardware work together to continuously respond to changes in the physical world",
@@ -66,32 +70,33 @@ const STATIC_EN: Record<string, string> = {
   "ノード同士がデータや要求を交換する、ROS 2の基本構造を組み立てます。":
     "Build the core ROS 2 structure that lets nodes exchange data and requests.",
   できるようになること: "You will be able to",
-  "Topic・Service・Actionの概要と使い分けを理解できる":
-    "Understand the basics of Topics, Services, Actions, and when each is used",
+  "データの配信・要求と応答・途中経過の通知を見分けられる":
+    "Distinguish data publishing, request–response exchanges and progress updates",
   動きを制御する: "Control Motion",
-  "目標値と現在値から指令を作り、ロボットを安定して動かします。":
-    "Turn targets and measured states into commands that move a robot reliably and stably.",
-  "Feedforward・Feedback・Parameterの概要と役割を理解できる":
-    "Understand the basics and roles of feedforward, feedback, and parameters",
+  "速度と時間から動きを決める方法と、移動量の推定を使って止める方法を比べます。":
+    "Compare setting motion by speed and time with stopping by estimated displacement.",
+  "時間で動かす方法と、移動量を見て止める方法を比べられる":
+    "Compare moving for a set time with stopping by estimated movement",
   周囲の世界を見る: "Perceive the World",
   "LiDARとカメラのデータを処理し、ロボットが利用できる情報に変換します。":
     "Process LiDAR and camera data into information the robot can use.",
-  "LiDAR・画像処理・物体検出の概要を理解できる":
-    "Understand the basics of LiDAR, image processing, and object detection",
+  "距離や画像から、動くための情報を得る役割を説明できる":
+    "Explain how distances and images provide information for motion",
   位置と地図を理解する: "Understand Position & Maps",
-  "座標変換、地図作成、確率的な自己位置推定をひとつの流れで学びます。":
-    "Follow one continuous path from coordinate transforms to mapping and probabilistic localization.",
-  "TF・SLAM・AMCLの概要と役割を理解できる": "Understand the basics and roles of TF, SLAM, and AMCL",
-  自分で考えて移動する: "Navigate Autonomously",
-  "Goalを基に経路を作り、障害物を避けながら目的地まで走る仕組みを理解します。":
-    "Understand how a robot plans from a goal and drives around obstacles to reach it.",
-  "Nav2・Path・Behavior Treeの概要を理解できる":
-    "Understand the basics of Nav2, paths, and behavior trees",
+  "位置を表す基準を確かめ、地図を作り、観測から居場所の候補を絞ります。":
+    "Explore reference frames, build a map and use observations to narrow down possible locations.",
+  "位置の表し方・地図作成・自己位置推定の役割を見分けられる":
+    "Distinguish expressing positions, mapping and localization",
+  経路と行動を選ぶ: "Choose Paths and Actions",
+  "目的地までの道筋を決め、状況に応じて実行する動きを選ぶしくみを確かめます。":
+    "Explore planning a route to a destination and selecting motion to suit the situation.",
+  "経路を決めることと、条件に応じて行動を選ぶことを区別できる":
+    "Distinguish planning a route from choosing actions based on conditions",
   アームで作業する: "Work with a Robot Arm",
-  "関節角、手先位置、把持動作をつなぎ、物をつかんで運ぶ作業を完成させます。":
-    "Connect joint motion, end-effector poses, and grasping to complete a manipulation task.",
-  "JointState・IK・Pick & Placeの概要と流れを理解できる":
-    "Understand the basics and workflow of JointState, IK, and Pick & Place",
+  "関節の角度と先端の位置を比べ、つかむ・運ぶ・放す操作を組み合わせます。":
+    "Compare joint angles and tip position, then combine grasping, carrying and releasing.",
+  "関節を動かす操作と、先端の行き先を指定する操作を比べられる":
+    "Compare moving individual joints with choosing where the tip should go",
   実演と報酬から学ぶ: "Learn from Demonstrations and Rewards",
   "自分の操作を記録する模倣学習と、報酬を使う強化学習を試し、学習前後の動きを比較します。":
     "Try imitation learning from your recorded actions and reinforcement learning from rewards, then compare behavior before and after training.",
@@ -112,8 +117,8 @@ const STATIC_EN: Record<string, string> = {
   つながったロボットシステム: "Connected robot system",
   目的に合わせて学ぶ: "Choose How to Learn",
   体験から概念へ: "From experience to understanding",
-  "初めてならL01から番号順に。関心のあるLessonから始め、必要な説明や動画だけ確認することもできます。":
-    "New here? Start with L01 and follow the numbered order. You can also choose a Lesson that interests you and use explanations or videos when you need them.",
+  "初めてならL01から番号順に。必要な計算や用語は各Lessonで確かめられます。「もう少し詳しく」は、しくみや実機との違いを知りたいときに開いてください。":
+    "New here? Start with L01 in numbered order. Each lesson explains the calculations and terms it uses. Open “A little more detail” when you want to explore the mechanism or differences from real robots.",
   動かして気づく: "Discover by Playing",
   "ミッションを攻略しながら、ROS 2がロボットを動かす感覚をつかみます。":
     "Complete missions to get a feel for how ROS 2 controls a robot.",

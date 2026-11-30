@@ -717,6 +717,13 @@ main {
   font-size: clamp(28px, 2.6vw, 38px);
   text-wrap: balance;
 }
+.skills-section .section-heading {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.skills-section .section-heading > p {
+  max-width: 58em;
+}
 
 /* --- Architecture panel ---------------------------------------------------
    One spacing scale (--arch-gap) and one radius scale keep the nested cards
@@ -2495,6 +2502,13 @@ main {
   grid-template-rows: 22px auto;
   align-items: center;
 }
+.mechanism-steps--four {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px 18px;
+}
+.mechanism-steps--four > div:nth-child(2n) i {
+  background: transparent;
+}
 .mechanism-steps span {
   width: 21px;
   height: 21px;
@@ -2570,6 +2584,18 @@ main {
   color: var(--fg-mid);
   font-size: 16px;
   line-height: 1.8;
+}
+.guide-communication {
+  margin: 0 0 36px;
+}
+.guide-communication .article-section {
+  margin: 20px 0 0;
+  padding: 0;
+  border-bottom: 0;
+}
+.guide-reference > .rail-card {
+  padding: 16px 0 0;
+  border: 0;
 }
 .topic-list--animated > div {
   position: relative;

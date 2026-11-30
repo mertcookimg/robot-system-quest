@@ -293,8 +293,8 @@ class JointTeleop(Node):
     # gamepad / keyboard callbacks integrate joint velocity into self.q,
     # clamped to each joint's limit — exactly like this stage.`,
       realWorld: tx(
-        "実機では、各関節のEncoderが角度を/joint_statesへpublishし、robot_state_publisherが順運動学によって各LinkのTFを計算します。RVizはこれらの情報を使ってアームの姿勢を表示します。",
-        "On real hardware each joint encoder streams its angle to /joint_states, and robot_state_publisher runs FK to broadcast every link's TF — that topic is what moves the arm you see in RViz.",
+        "実機では、ドライバーやjoint_state_broadcasterがエンコーダーなどから得た関節状態を/joint_statesへ配信します。robot_state_publisherは、その状態とURDF（Unified Robot Description Format）の機構モデルからリンク間のTFを計算し、RVizが表示に使います。JointStateは状態の報告であり、実機のモーターを動かす指令ではありません。",
+        "On real hardware, a driver or joint_state_broadcaster publishes joint states obtained from encoders and other sources on /joint_states. robot_state_publisher combines them with the URDF (Unified Robot Description Format) kinematic model to compute link transforms for RViz. JointState reports state; it is not a motor command.",
       ),
       state: {
         nodes: ["/joint_teleop", "/robot_state_publisher"],
@@ -356,8 +356,8 @@ export default defineStage({
       en: "Joint Teleop — drive the joints directly",
     },
     learn: {
-      ja: "この2関節アームでは、固定されたリンク長と肩・肘の関節角から手先位置が決まります。この計算を順運動学（FK：Forward Kinematics）と呼びます。JointStateは関節の状態を表すメッセージです。根元側の関節を動かすと先のリンクも動き、このアームでは各関節の可動範囲も制限されています。",
-      en: "For this two-joint arm, fixed link lengths and shoulder/elbow angles determine the tip position through FK (Forward Kinematics). JointState is a message describing joint states. Moving a proximal joint moves the links beyond it; each joint in this arm also has a travel limit.",
+      ja: "肩や肘の角度を変えると、手先の場所が変わります。このLessonでは2つの関節を別々に動かし、どの部分が一緒に動くかを見ます。関節角から手先の位置を求める計算を順運動学と呼びます。",
+      en: "Changing shoulder or elbow angles changes the location of the arm tip. Move the two joints separately and watch which parts move together. Computing the tip position from joint angles is called forward kinematics.",
     },
     goal: {
       ja: "肩（W/S）と肘（I/K）を操作し、手先で①から⑥までのターゲットに順番に触れましょう。スマートフォンでは、肩と肘の専用ボタンを同時に押せます。",
@@ -366,6 +366,10 @@ export default defineStage({
     first: {
       ja: "肩と肘を動かしてターゲット①に手先を重ね、0.3秒間保ちます。スマートフォンでは2組の＋/−ボタン、キーボードではW/S・I/Kを使います。「ゆっくり」またはShiftを押すと細かく動かせます。",
       en: "Move the tip onto target ① and hold for 0.3 s. Use both +/− button pairs on touchscreens or W/S and I/K on a keyboard; hold SLOW or Shift for precision.",
+    },
+    details: {
+      ja: "腕の棒状の部分をリンクと呼びます。この2関節アームでは、リンクの長さと肩・肘の角度から手先の位置が決まります。根元側の関節を動かすと、その先のリンクも動きます。各関節には動かせる範囲の制限があります。ROS 2のJointStateは、関節の位置・速度などの状態を表すメッセージです。",
+      en: "The rigid arm sections are called links. In this two-joint arm, link lengths and shoulder/elbow angles determine tip position. Moving a joint near the base also moves downstream links. Each joint has a movement limit. The ROS 2 JointState message describes joint states such as position and velocity.",
     },
   },
   strings: {

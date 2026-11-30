@@ -368,7 +368,6 @@ for (const id of [
   "param_tuner",
   "edge_detection",
   "object_detection",
-  "image_processing",
 ]) {
   test(`${id}: RUN drives actual declared telemetry visible in the terminal`, () => {
     const stage = load(id);
@@ -380,6 +379,24 @@ for (const id of [
     assertCommands();
   });
 }
+
+test("image basics publishes actual pixel and smoothing results without the block editor", () => {
+  const stage = load("image_processing");
+  published = [];
+  const panel = document.getElementById("image-basics-lab")!;
+  assert.ok(panel);
+  panel.querySelector<HTMLButtonElement>('[data-mode="noise"]')!.click();
+  panel.querySelector<HTMLButtonElement>('[data-strength="1"]')!.click();
+  advance(stage);
+  expectTopics("/robot/front_camera/image_raw", "/image_processing/result");
+  const result = published.findLast((event) => event.topic === "/image_processing/result")!.msg;
+  assert.match(result, /noise/);
+  assert.match(result, /sigma/);
+  assert.match(result, /before/);
+  assert.match(result, /after/);
+  checkEmitted(stage);
+  assertCommands();
+});
 
 test("Pub/Sub wiring starts data flow, while a disconnected graph does not fabricate messages", () => {
   const stage = load("pubsub_builder");

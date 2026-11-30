@@ -570,12 +570,12 @@ export function makeObjectDetection(): Stage {
     ros2: {
       title: tx("物体検出シミュレーション", "Simulated Object Detection"),
       summary:
-        "一般的なObject Detection Nodeの動作を再現したステージです。実際のNeural Networkは実行せず、" +
-        "正解データからBounding Box・Class・Confidenceを生成します。" +
-        "このシミュレーションでは、model sizeをnからxへ上げるほど基準ConfidenceとLatencyが増える設定です。" +
-        "実機での精度・Confidence・処理速度は、モデル、学習データ、入力、Hardwareによって変わります。" +
+        "L16のエッジ画像に続き、物体検出器が出力する種類・位置・信頼度スコアを読み取ります。実際のニューラルネットワークは実行せず、" +
+        "既知の対象位置から囲み枠（Bounding Box）・種類（Class）・信頼度（Confidence）を生成します。" +
+        "この模擬検出器では、modelを0から4へ上げるほど基準スコアと模擬処理時間が増える設定です。" +
+        "実機での精度・信頼度・処理速度は、モデル、学習データ、入力画像、計算機によって変わります。" +
         "confidence_filterのthresholdを調整して全ターゲットを検出・捕捉し、GOALへ到達するとクリアです。誤検出の除去自体はクリア条件ではありません。" +
-        "検出結果は/obj_detection/objectsへJSON形式で擬似的にpublishします。",
+        "検出結果は/obj_detection/objectsへJSON（JavaScript Object Notation）形式で擬似的にpublishします。",
       msgTypes: ["sensor_msgs/msg/Image", "std_msgs/msg/String", "geometry_msgs/msg/Twist"],
       state: {
         nodes: ["/teleop", "/robot_node", "/object_detector"],
@@ -616,8 +616,8 @@ class ObjectDetectorNode(Node):
         objs = [{"class": cls, "conf": float(p)} for (cls, p, _bbox) in results]
         self.pub_obj.publish(String(data=json.dumps({"objects": objs})))`,
       realWorld: tx(
-        "実機の物体検出では、モデルの大きさ、推論速度、精度の間にトレードオフが生じることがあります。ただし、大きいモデルが常に高精度・高Confidenceになるとは限りません。このステージでは、thresholdと処理時間の関係を単純化して体験します。",
-        "Real object detection can involve trade-offs among model size, inference speed, and accuracy, but a larger model is not guaranteed to be more accurate or more confident. This stage provides a simplified way to explore thresholds and processing time.",
+        "実機では、モデルの大きさ、推論速度、精度の間にトレードオフが生じることがありますが、大きいモデルが常に高精度になるとは限りません。この教材ではmodelが模擬処理時間と基準スコアを、thresholdが出力に残す検出を変えます。2つは別々に比べましょう。",
+        "Real detectors can involve trade-offs among model size, inference speed and accuracy; a larger model is not guaranteed to be more accurate. In this lesson, model changes simulated latency and base scores, while threshold selects which detections remain. Compare these settings separately.",
       ),
     },
     init,
@@ -666,25 +666,29 @@ export default defineStage({
 `,
   lessonModal: {
     title: {
-      ja: "物体検出 — DetectorとConfidence Filter",
-      en: "Object detection — detector + confidence filter",
+      ja: "物体検出 — 種類・位置・信頼度を読む",
+      en: "Object detection — read classes, positions and confidence",
     },
     learn: {
-      ja: "このLessonは検出器の出力を模したシミュレーションです。実際の画像推論は行わず、物体の位置からクラス・信頼度・Bounding Boxと誤検出を生成します。confidence_filterで閾値以上の検出だけを残し、model size・thresholdと検出結果の関係を調べます。",
-      en: "This lesson simulates detector outputs without running image inference. Known object positions generate classes, confidence scores and bounding boxes, with added false positives. Keep detections at or above the confidence_filter threshold and compare model size, threshold and results.",
+      ja: "L16では明るさの境目を取り出しました。物体検出は、その先の「何が、どこにあるか」を種類と位置で示します。ここでは模擬生成した囲み枠と信頼度スコアを使い、表示する基準を変えて、残る枠と見落とす対象を比べます。エッジを囲むだけで物体の種類がわかるわけではありません。",
+      en: "L16 extracted brightness boundaries. Object detection goes on to describe what is present and where, using classes and positions. Here you compare simulated boxes and confidence scores as the display threshold changes. Simply enclosing edges does not identify an object's class.",
     },
     goal: {
-      ja: "modelとthresholdを調整してすべてのクラスを検出し、GOALに到達しましょう。",
-      en: "Tune model and threshold to detect every class, then reach GOAL.",
+      ja: "model（模擬検出器の設定）とthreshold（採用する点数の下限）を調整し、すべての種類の対象を検出してGOALへ到達しましょう。",
+      en: "Adjust model (the simulated detector setting) and threshold (the minimum accepted score), detect every target class and reach GOAL.",
     },
     first: {
-      ja: "detectブロックのmodelとconfidence_filterのthresholdを調整して、▶ RUNを押しましょう。",
-      en: "Set model on the detect block and threshold on confidence_filter, then press ▶ RUN.",
+      ja: "用意されたobj（パレット名detect）とconfidence_filterのまま走行できます。まず対象の近くで止まり、threshold（残すスコアの下限）だけを変えて枠を比べましょう。ゲームパッドはYで走行（DRIVE）と調整（TUNE）を切り替えます。RUNは最初の位置からやり直すときに使えます。",
+      en: "You can drive with the supplied obj block (called detect in the palette) and confidence_filter. Stop near a target and change only threshold, the minimum retained score, to compare boxes. On a gamepad, Y switches between DRIVE and TUNE. RUN restarts from the initial position.",
+    },
+    details: {
+      ja: "この教材は実際の画像認識モデルを動かさず、既知の物体位置から種類（クラス）・信頼度・囲み枠（Bounding Box）と誤検出を生成します。confidence_filterは閾値以上の検出を残します。閾値を上げれば誤検出を減らせる一方、正しい検出も除く場合があります。信頼度の点数は、常に正解の確率を表すわけではありません。",
+      en: "The lesson does not run an image-recognition model. Known object positions generate classes, confidence scores, bounding boxes and false detections. confidence_filter keeps scores at or above the threshold. Raising it can reduce false detections but can also discard correct ones. A confidence score is not necessarily the probability that a detection is correct.",
     },
   },
   strings: {
     ja: {
-      hint: "このシミュレーションでは、model大 → 処理時間と基準Confidenceが上昇 / threshold高 → 誤検出と検出数が減少",
+      hint: "thresholdは残すスコアの下限。modelは模擬検出器の設定。1つずつ変えて比較しましょう。",
       palette_hint: "detect（model）→ confidence_filter（threshold）で物体を検出",
       remaining: "残り{n}個のClassを検出してください",
       run_msg: "遠隔操作中 — 検出器ですべてのClassを見つけてGOALへ",
@@ -693,7 +697,7 @@ export default defineStage({
       tip: "物体検出器ですべてのClassを検出 → すべて検出したらGOALへ",
     },
     en: {
-      hint: "In this simulation: larger model → more latency and higher base confidence / higher threshold may reduce FP but increase misses",
+      hint: "threshold sets the minimum retained score; model selects the simulated detector. Change one at a time.",
       palette_hint: "detect(model) → confidence_filter(threshold) detection pipeline",
       remaining: "{n} class(es) remaining",
       run_msg: "Teleop active — find all classes with the detector and reach GOAL",

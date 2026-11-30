@@ -7,7 +7,7 @@ import { getLang } from "../i18n";
 export interface GuideCopy {
   overview: string;
   goals: [string, string, string];
-  steps: [string, string, string];
+  steps: string[];
   exercise: string;
   insight: string;
   details?: string[];
@@ -45,9 +45,9 @@ const CARD_PREVIEW: Record<string, CardPreview> = {
   mapping_mission: { icon: "▦", action: "走行しながら部屋の地図を完成させる" },
   localization_mission: { icon: "⁙", action: "粒子を収束させて現在位置を見つける" },
   navigation: { icon: "⚑", action: "Goalを指定して経路を計画・走行する" },
-  image_processing: { icon: "▧", action: "ノイズを減らして、必要な輪郭を見つける" },
-  edge_detection: { icon: "◫", action: "走行しながら輪郭を調整し、5色の対象を捕捉する" },
-  object_detection: { icon: "▣", action: "模擬検出器の信頼度を調整し、対象を捕捉する" },
+  image_processing: { icon: "▧", action: "画像を拡大して色をつくり、ざらつきを減らす" },
+  edge_detection: { icon: "◫", action: "明るさの変化を取り出し、カメラで5つの対象を捉える" },
+  object_detection: { icon: "▣", action: "物体の種類・位置・信頼度を読み、残す結果を選ぶ" },
   joint_teleop: { icon: "⌇", action: "関節角を操作してアームを動かす" },
   ik_reach: { icon: "✣", action: "手先目標から必要な関節角を求める" },
   pick_place: { icon: "♢", action: "物体をつかんで指定場所へ運ぶ" },
@@ -62,7 +62,8 @@ interface EnglishGuideSeed {
   exercise: string;
   insight: string;
   goals?: [string, string, string];
-  steps?: [string, string, string];
+  steps?: string[];
+  details?: string[];
 }
 
 const ENGLISH_GUIDE: Record<string, EnglishGuideSeed> = {
@@ -193,147 +194,265 @@ const ENGLISH_GUIDE: Record<string, EnglishGuideSeed> = {
       "A useful tracker combines position with motion dynamics so the robot can arrive before contact.",
   },
   pubsub_builder: {
-    action: "Connect a Publisher to a Subscriber through a Topic",
-    goal: "Explain how Node, Topic, Message type, and compatible QoS relate",
-    observe: "Compare the robot and /cmd_vel log before and after connecting the two ports",
+    action: "Connect the sender and receiver so motion messages reach the robot",
+    goal: "Identify the sending Publisher and receiving Subscriber",
+    observe:
+      "Match the Topic name, the named communication channel, and Message type, the data format",
     exercise:
       "Connect the Publisher's output to the Subscriber's input, then inspect /cmd_vel. Explain why the robot did not move before the connection.",
     goals: [
-      "Identify the Publisher, Subscriber and Topic",
-      "Check that the Topic name and message type match",
-      "Relate the connection to the robot's motion and saved messages",
+      "Identify the sender and receiver onscreen",
+      "Connect ports with matching channel names and data formats",
+      "Explain the change in messages and motion after connecting",
     ],
     steps: [
-      "Find the /cmd_vel output and input ports",
-      "Connect the ports with the same Topic name and message type",
-      "Watch automatic motion begin after connecting and inspect the /cmd_vel log",
+      "Compare the names and types beside the two ports",
+      "Tap or drag between ports with the same Topic name and Message type",
+      "Watch the robot and the speed messages recorded under /cmd_vel",
     ],
     insight:
+      "The connection lets motion information reach the robot. In this lesson, a valid connection starts repeated messages and the robot moves according to those commands.",
+    details: [
+      "A Node groups related software processing. Real ROS 2 communication also needs compatible QoS (Quality of Service) policies, which govern communication behavior. Loose coupling means senders do not need to know the internal processing of each receiver.",
       "Pub/Sub is loosely coupled, so logging, visualization, and control nodes can be added without changing the Publisher.",
+    ],
   },
   service_builder: {
-    action: "Connect a Service Client and Server, then repeat CALL to reach GOAL",
-    goal: "Distinguish Service Client and Server responsibilities",
-    observe: "Follow one request from the Client through processing to its response",
+    action: "Connect a requester and a responder, then press CALL",
+    goal: "Distinguish a connection from sending a request",
+    observe: "The Client makes a request; the Server processes it and returns a response",
     exercise:
-      "Choose whether motor stop, temperature readings, and camera frames belong on a Service or Topic, and explain each choice.",
+      "Compare the moment just after connecting with the moment after pressing CALL. Explain why connecting alone did not move the robot, focusing on when a request is sent.",
     steps: [
-      "Connect the Client and Server ports with a matching service name and srv type",
-      "Press CALL to send one request, receive its response, and advance one step",
-      "Repeat CALL until the robot reaches GOAL; eight calls complete this lesson",
+      "Connect ports with the same Service name and data format (srv type)",
+      "Press CALL once and watch the Request and Response",
+      "Repeat CALL to reach the goal; eight calls complete this lesson",
     ],
     insight:
+      "A Service pairs a request with a response. Compare it with the repeated Topic messages in the previous lesson. Topics can also publish only when events occur; repetition is not what defines them.",
+    goals: [
+      "Identify the requester and responder",
+      "Distinguish connecting from sending a request",
+      "Relate one CALL to one request, response and movement",
+    ],
+    details: [
       "Use Topics for streams, Services for short request/response operations, and Actions for long-running goals.",
+    ],
   },
   tf_puzzle: {
-    action: "Adjust the sensor's position and rotation to align its scan with the walls",
-    goal: "Relate the base_link to laser transform to the scan's placement",
-    observe: "Change tx, ty and yaw one at a time and watch the scan move",
+    action: "Adjust the coordinate transform until observed points align with the walls",
+    goal: "Explain why a position needs a reference origin and directions",
+    observe:
+      "A coordinate frame provides that reference; tx and ty shift the points, while yaw rotates them",
     exercise:
       "Change only yaw, then only tx or ty. Explain which setting rotates the scan and which shifts it.",
     goals: [
-      "Identify the fixed parent base_link and child laser frames",
-      "Distinguish translation from rotation",
-      "Align the observed scan with the walls by changing the transform",
+      "Explain why positions need a reference frame",
+      "Distinguish shifting from rotating the observed points",
+      "Change one setting at a time and compare points with walls",
     ],
     steps: [
-      "Compare the shifted scan with the walls",
-      "Adjust tx, ty and yaw with the sliders",
-      "Align the scan and inspect the resulting /tf log",
+      "Look at the direction in which scan points miss the walls",
+      "Change tx or ty (position offset), or yaw (orientation), one at a time",
+      "Check alignment and inspect the transform recorded under /tf_static",
     ],
-    insight: "A correct value in the wrong frame is still wrong. frame_id is part of the data.",
+    insight:
+      "Correct distance measurements can appear in the wrong place if the frame relationship is wrong. You change the transform settings here, not the physical sensor mount.",
+    details: [
+      "Here base_link is the robot frame and laser is the sensor frame. Translation tx/ty and rotation yaw describe their relationship. The frame_id field identifies the frame in which data is expressed.",
+      "A correct value in the wrong frame is still wrong. frame_id is part of the data.",
+    ],
   },
   feedforward_controller: {
-    action: "Draw an equilateral triangle from velocity and duration",
-    goal: "Calculate three 1.4 m sides and three 120° turns without reading pose",
-    observe: "Watch the path follow a precomputed sequence of Twist commands",
-    exercise: "Change velocity, recalculate duration, and close the same triangle again.",
+    action: "Draw a triangle by choosing a speed and a duration for each move",
+    goal: "Use distance = speed × time and angle = angular speed × time",
+    observe: "Angular speed means how much the heading changes each second",
+    exercise:
+      "If you double straight-line speed, how should time change to keep the same distance? Recalculate the time and compare the paths.",
     insight:
+      "This method ends each move after a chosen time without checking the distance actually travelled. Speed and time let you predict its motion.",
+    goals: [
+      "Find travel time from distance and speed",
+      "Find turn time from angle and angular speed",
+      "Compare three forward moves and turns with a triangle",
+    ],
+    steps: [
+      "For a 1.4 m side, calculate time as 1.4 ÷ speed; enter linear (speed) and duration (seconds)",
+      "Change heading left by 120° at each corner; choose angular (angular speed) and duration",
+      "Repeat the forward move and turn three times, RUN and check whether the robot returns to the start",
+    ],
+    details: [
+      "An equilateral triangle has 60° internal angles, but the direction of travel changes by 120° at each corner. For angular speed in rad/s, use 120° = 2π/3 rad (about 2.09 rad) and divide angle by angular speed to find time.",
       "Open-loop motion is simple, but every side depends on the accuracy of the speed-and-time model.",
+    ],
   },
   feedforward_mission: {
-    action: "Plan timed forward moves and turns to avoid walls and reach GOAL",
-    goal: "Use speed and duration to plan straight segments and turns",
-    observe: "Watch each timed command advance the robot along the planned route",
+    action: "Combine timed forward moves and turns to reach the goal around walls",
+    goal: "Relate the duration of a move to where the next turn begins",
+    observe: "First adjust just the opening straight move and compare its ending position",
     exercise:
       "Change the speed of one straight segment and recalculate its duration to keep the same distance. Compare the route and whether the robot still avoids the walls.",
     steps: [
-      "Plan straight segments and turns around the walls",
-      "Set linear, angular, and duration in each cmd_vel block, then RUN",
-      "Adjust the sequence until the robot enters the GOAL area without a collision",
+      "Decide where to stop driving straight and start turning",
+      "Set linear (forward speed), angular (angular speed) and duration (seconds), then RUN",
+      "Restart from the same place and change one duration to compare paths",
     ],
     insight:
+      "Changing straight-line duration changes where a turn starts. This lesson does not automatically correct commands using walls or the current position.",
+    goals: [
+      "Arrange forward moves and turns in a useful order",
+      "Relate duration to the start of a turn",
+      "Explain what it means to stop by elapsed time",
+    ],
+    details: [
       "This lesson uses ideal motion without added disturbances. A physical robot may deviate because of model error or disturbances; a timed open-loop sequence does not correct those errors from measured pose.",
+    ],
   },
   feedback_controller: {
-    action: "Draw the same triangle from measured distance and angle",
-    goal: "Stop each 1.4 m side and 120° turn using /robot/odometry/odometry",
-    observe: "Watch measurement, rather than elapsed time, advance each block",
+    action: "Draw a triangle by stopping at a chosen distance or turn angle",
+    goal: "Use estimated movement instead of elapsed time to end each move",
+    observe: "Odometry estimates changes in position and heading from motion information",
     exercise:
-      "Change velocity without changing distance and confirm that the triangle still closes.",
+      "Keep distance at 1.4 m and vary velocity above zero. What changes about the endpoint and the time taken to reach it?",
     insight:
+      "The motion stops when the estimated displacement reaches its target, so a changed speed still aims for the same distance. This lesson adds no estimation error.",
+    goals: [
+      "Explain a stopping condition based on estimated movement",
+      "Build a triangle from 1.4 m sides and 120° turns",
+      "Keep distance fixed, change speed and compare duration and endpoints",
+    ],
+    steps: [
+      "Set go_straight to distance = 1.4 m and a positive velocity (speed)",
+      "Use turn_left to change heading left by 120°",
+      "RUN three sides, then change only speed and compare from the same start",
+    ],
+    details: [
+      "The Topic /robot/odometry/odometry carries nav_msgs/msg/Odometry, a data format containing position, orientation and velocity. Inspect it to connect the estimated movement with the stopping condition.",
       "Feedback decides when each motion ends. Here the simulator's pose acts as error-free odometry; encoder error and wheel slip are not modeled. The controller does not continuously adjust speed in proportion to position error.",
+    ],
   },
   feedback_mission: {
-    action: "Reach the goal using odometry-based stopping",
-    goal: "Stop each segment at its requested distance or angle",
-    observe: "Watch odometry, rather than elapsed time, advance each block",
+    action: "Arrange distance-based moves and turns to drive around walls",
+    goal: "End each move when estimated movement reaches its distance or angle target",
+    observe: "Change the first straight distance and compare where turning begins",
     exercise: "Change velocity while keeping distance and angle targets, then compare the route.",
     insight:
+      "Stopping by estimated movement does not tell the robot where obstacles are. You choose the sequence and distances by looking at the course.",
+    goals: [
+      "Build a sequence using distances and angles",
+      "Relate distance to the start of the next turn",
+      "Explain the difference from stopping by time",
+    ],
+    steps: [
+      "Choose distance for the first straight move to suit the course",
+      "Choose angle for a turn and RUN to observe the motion",
+      "Restart from the same place and change just one distance or angle",
+    ],
+    details: [
       "The simulator's pose acts as error-free odometry, with no added disturbance. Feedback determines when each command ends; it does not continuously correct the route or adjust speed from position error.",
+    ],
   },
   lidar_avoidance: {
-    action: "Use front, right, and left LiDAR ranges to choose forward, turn, or stop",
-    goal: "Turn LaserScan sectors from /robot/lidar/scan into a reactive obstacle-avoidance decision",
-    observe: "Watch the command follow the front → right → left checks, or stop",
-    exercise: "Find a distance threshold that can pass narrow gaps while reducing collision risk.",
+    action: "Use LiDAR distance measurements to choose forward motion, turns or stopping",
+    goal: "Relate front and side distances to the selected motion",
+    observe:
+      "LiDAR uses light to measure distance; threshold is the distance boundary for switching behavior",
+    exercise:
+      "Compare smaller and larger threshold values. How do wall clearance and accessible passages change? Does avoiding obstacles guarantee arrival at a goal?",
     steps: [
-      "Drive forward when front > threshold",
-      "Otherwise turn left if right < threshold, or turn right if left < threshold; the left turn has priority when both sides are close",
-      "Stop if none of these conditions applies; front exactly at the threshold proceeds to the side checks",
+      "RUN and watch the front, right and left distances",
+      "Change only threshold, the switching distance",
+      "Compare where the robot turns or stops from the same start",
     ],
     insight:
+      "Reacting to nearby obstacles can still lead to dead ends or repeated motion. This serves a different role from planning a route in advance.",
+    goals: [
+      "Relate front and side distances to motion",
+      "Change the switching distance and compare behavior",
+      "Distinguish avoiding a wall from reaching a goal",
+    ],
+    details: [
+      "The Topic /robot/lidar/scan carries sensor_msgs/msg/LaserScan, which groups distance measurements by angle. This lesson uses the minimum ranges in the front, right and left sectors.",
+      "Here the robot moves forward if front distance is greater than threshold. Otherwise it turns left if the right side is close, then right if the left side is close, and stops if none applies. When both sides are close, the left turn has priority.",
       "A distance threshold changes both collision risk and reachable space. Increasing it with speed can reduce risk, but does not by itself guarantee safety.",
+    ],
   },
   param_tuner: {
-    action: "Tune robot behavior by editing the drive_params block",
-    goal: "Explain how Parameters differ from Topics",
-    observe: "Watch block edits change the running controller and appear on /parameter_events",
-    exercise: "Change one value at a time and record each result before choosing the best setting.",
+    action: "Change one setting in the drive_params block and compare the motion",
+    goal: "Relate Parameters, or settings, to the way the robot drives",
+    observe: "Compare speed, turning and collisions under the same starting conditions",
+    exercise:
+      "Run the same course with the original and changed value. Compare turning and collisions as well as speed.",
     steps: [
-      "RUN the drive_params block with its default values",
-      "Edit one value in the block while the robot is driving",
-      "Observe the motion and /parameter_events; the conceptual terminal is read-only",
+      "RUN the drive_params block with its initial values",
+      "Change just one value, such as max_speed, the speed limit",
+      "Try the same start and compare turns and collisions",
     ],
     insight:
+      "Changing one value at a time helps you identify what affected the result. A higher speed setting does not always lead to an earlier finish.",
+    goals: [
+      "Relate a setting to an observable change in motion",
+      "Change one setting at a time under the same conditions",
+      "Check how a higher speed affects turning",
+    ],
+    details: [
+      "Settings can also change while the robot runs, and /parameter_events records the changes. This illustrates runtime changes such as ros2 param set on real robots. Here the terminal is for inspection; edit settings in the block.",
       "Good tuning is an experiment. If several values change at once, you lose the evidence needed to explain the result.",
+    ],
   },
   mapping_mission: {
-    action: "Drive through the room and complete the map",
-    goal: "Project LaserScan measurements into an OccupancyGrid",
-    observe: "Watch unknown, free, and occupied cells update as the robot moves",
+    action: "Drive through the room and record surrounding distances on a map",
+    goal: "Distinguish unknown, free and occupied map cells",
+    observe: "This lesson assumes the robot position and heading are already known",
     exercise:
       "Compare driving through the center with following the walls and measure map coverage.",
     insight:
+      "An unobserved place is not necessarily empty. Where you move to observe matters when building a map. This lesson does not jointly estimate the map and the robot pose.",
+    goals: [
+      "Identify unknown, free and occupied cells",
+      "Check that only observed areas update",
+      "Compare remaining unknown areas after taking different routes",
+    ],
+    steps: [
+      "Move the robot and watch the sensor range",
+      "Watch map cells change as distances are observed",
+      "Explore unobserved areas and compare map coverage",
+    ],
+    details: [
       "This lesson assumes the robot's pose is known and records unknown, free, and occupied cells. Full SLAM (Simultaneous Localization and Mapping) also estimates pose while building the map; that joint estimation is not performed here.",
+    ],
   },
   localization_mission: {
-    action: "Converge the particle cloud onto the robot's pose",
-    goal: "Understand pose hypotheses in Monte Carlo Localization (MCL)",
-    observe: "Watch particles spread or converge as measurements become more informative",
+    action: "Use wall distances to identify which of two similar rooms contains the robot",
+    goal: "Read each particle as a possible position and heading",
+    observe: "New observations help narrow down candidates that agree with the map",
     exercise:
       "Compare the two particle clusters in the similar rooms, then drive where the distinctive wall marked ★ is visible. Watch how the predicted and observed ranges distinguish the hypotheses. Press G to redistribute particles; this does not move the robot.",
     insight:
+      "Distances to distinctive walls help distinguish similar locations. A concentrated particle cloud is not proof of a correct estimate. The star is a marker for you; the robot uses distances.",
+    goals: [
+      "Read particles as possible poses",
+      "See why similar rooms leave more than one candidate",
+      "Explain the change after observing a distinctive wall",
+    ],
+    steps: [
+      "Look at the two particle clusters in the similar rooms",
+      "Move where the distinctive wall marked ★ becomes visible",
+      "Watch candidates change according to agreement with measured wall distances",
+    ],
+    details: [
+      "MCL (Monte Carlo Localization) represents possible positions and headings as particles. Motion shifts the candidates; observations give higher weights to better-matching candidates, which are then sampled again. This last step is called resampling.",
       "Particles approximate uncertainty about the robot's pose. This lesson keeps 600 particles fixed; Nav2's AMCL (Adaptive Monte Carlo Localization) can adapt the particle count. The ★ labels a wall for you; the filter uses distance measurements, not recognition of the symbol.",
+    ],
   },
   navigation: {
-    action: "Set a Goal and let the robot plan and drive",
-    goal: "Distinguish a Goal Pose, global Path, and local control",
-    observe: "Watch A* create a path, then the controller follow it and align the final heading",
+    action: "Set a destination and arrival heading, then watch the robot drive",
+    goal: "Distinguish planning a route from moving along it",
+    observe: "Compare the planned line with the path the robot actually travels",
     goals: [
-      "Distinguish the Goal Pose from the planned Path",
-      "Distinguish path planning from path following",
-      "Explain where goal position and heading affect motion",
+      "Distinguish the destination from its planned route",
+      "Distinguish route planning from following the route",
+      "Change only the arrival heading and compare the final turn",
     ],
     exercise:
       "Reset before each run and send the same goal position with a different heading. Observe the same planned path followed by a different final rotation.",
@@ -343,83 +462,144 @@ const ENGLISH_GUIDE: Record<string, EnglishGuideSeed> = {
       "Reach five goals requiring movement or rotation; an already-satisfied goal does not count again",
     ],
     insight:
+      "The goal position specifies where to arrive; its heading specifies which way to face afterward. This lesson simplifies planning and motion and does not run Nav2 (Navigation2) itself.",
+    details: [
+      "A* (A-star search) finds a route using the cost so far and an estimate of the remaining cost. The motion controller then updates speed commands toward a point a little farther along that route.",
       "This simplified model plans with A* and follows a lookahead point using heading-error control; it does not run Nav2. The goal heading controls the final in-place rotation. Full navigation systems can also replan as obstacles or pose estimates change.",
+    ],
   },
   image_processing: {
-    action: "Reduce camera noise, then find useful edges",
-    goal: "Explain why Gaussian blur is applied before Canny",
-    observe: "Compare the detected edges with the target while tuning each value",
+    action: "Magnify an image, make colours and compare changes in appearance",
+    goal: "Connect coloured cells with image data, then compare simple processing results",
+    observe:
+      "The small cells you reveal are pixels; begin with their colours and arrangement, then explore how colours are represented by numbers",
     exercise:
-      "Raise Edge Match to at least 55% (F1 ≥ 0.55). Treat the percentage as similarity first; F1 is the metric used underneath.",
+      "Magnify the boundary between the blue cup and yellow lemon. Predict the colour made by red = 255, green = 255 and blue = 0, then try it. In the noise view, compare the plain background with the cloth's thin stripes: does stronger smoothing improve both?",
     insight:
-      "The canny block is a simplified edge detector without Non-Maximum Suppression (NMS), the thinning step in standard Canny. Edge Match uses the F1 score, the harmonic mean of precision and recall, with a one-pixel matching tolerance.",
-  },
-  edge_detection: {
-    action: "Tune blur and Canny while driving, capture all five targets and reach GOAL",
-    goal: "Relate camera viewpoint and processing parameters to successful edge capture",
-    observe: "Watch sigma and the low/high thresholds change the live edge image",
+      "Changing numbers changes the image's appearance. Removing colour and reducing noise are different operations. Smoothing combines nearby pixel values, so it affects useful fine detail as well as noise.",
     goals: [
-      "Understand an edge as a sharp change between neighboring pixels",
-      "Compare Gaussian blur and Canny settings while changing viewpoint",
-      "Capture all five coloured targets before reaching GOAL",
+      "Explain how small coloured cells called pixels form an image",
+      "Make colours by changing red, green and blue values, and compare colour with grayscale",
+      "Compare smoothing's effect on added noise and on useful fine detail",
     ],
     steps: [
-      "Drive with WASD / arrows and frame a target in the camera",
-      "Edit blur sigma and canny low / high in the block fields; gamepad Y switches DRIVE / TUNE",
+      "In the magnify view, select a place in the image and look for its individual coloured cells",
+      "In the colour-making view, select an image colour or change the red, green and blue sliders",
+      "In the grayscale view, compare the same area in colour and in shades of grey",
+      "In the noise-reduction view, compare weak and strong blur, then finish the comparison",
+    ],
+    details: [
+      "Pixel comes from picture element. The lesson's image is 220 pixels wide and 160 high: 35,200 pixels in total. This magnified display makes the existing pixels larger; it does not reveal additional detail absent from the original image.",
+      "RGB means Red, Green, Blue. Screens combine light, unlike mixing paints. Here red = 255, green = 255 and blue = 0 produces yellow. Each component is an 8-bit integer from 0 to 255, so the three colour components total 24 bits per pixel. Transparency, if stored, is separate from those colour components.",
+      "Grayscale includes intermediate shades of grey, not just black and white. Here one value is calculated from 0.299R + 0.587G + 0.114B. Colour differences are discarded, and different colours can become the same grey. This conversion does not itself reduce noise.",
+      "The fruit, cup and cloth form a photograph-style generated image, not a robot-camera recording. Noise is deliberately added for comparison. Not every small variation is noise: texture and fine patterns may be useful information. Gaussian smoothing averages nearby pixel values with distance-dependent weights; sigma describes their spread. It does not distinguish noise from useful detail or perfectly restore the original image.",
+    ],
+  },
+  edge_detection: {
+    action: "Extract brightness edges and capture five targets with the camera",
+    goal: "Connect the brightness and smoothing explored in L15 with edge detection",
+    observe:
+      "Edges mark sharp brightness changes: object boundaries, patterns and shadows can all produce them. Start driving with Standard settings; freeze an image whenever you want to compare adjustments",
+    goals: [
+      "Identify edges as brightness changes, including patterns and shadows",
+      "Compare edge-selection and smoothing settings separately on the same image",
+      "Use the capture indicators to collect all five targets",
+    ],
+    steps: [
+      "To compare settings, choose Freeze image to compare, then switch between Pick up fine changes, Standard and Narrow detection",
+      "Keep edge selection unchanged and adjust Smoothing strength (L15); compare small speckles and useful boundaries",
       "Check each target's capture indicator, then drive to GOAL after collecting all five",
     ],
     exercise:
-      "Hold the viewpoint steady and adjust sigma, then low / high. Find settings that preserve the target's contour without filling its interior with noise. Then change distance and angle and compare capture results.",
+      "On a frozen image, predict which lines will disappear with Narrow detection, then check. Can an object boundary disappear too? Return to Standard and vary smoothing alone. Choose Back to driving to try the same settings from another distance or angle.",
     insight:
-      "The simplified Canny block processes grayscale brightness changes, not colour classes. Capture checks edges around each target's known projected contour; this is not general object recognition. As in Image Processing, the Non-Maximum Suppression (NMS) thinning step is omitted.",
+      "Smoothing changes nearby pixel values; edge selection sets which brightness changes to retain. Neither operation knows which lines you need. Distance and viewing angle can also change the result, so examine their effects separately from setting changes.",
+    details: [
+      "Canny is an edge-detection method. Its thresholds apply to the strength of brightness changes, not to pixel brightness itself. Narrow detection raises both thresholds; it does not identify which lines are object outlines. Smoothing first can reduce noise responses, but excessive smoothing also weakens useful edges.",
+      "Numbers and mechanism opens individual low and high settings. high marks strong edge responses. low is the minimum for weaker candidates, which are retained when linked to strong edges. These are two thresholds used together, not separate controls for dark and light pixels.",
+      "This simplified Canny processes grayscale brightness changes, not colour classes. Capture checks edges around each target's known projected contour; this is not general object recognition. The Non-Maximum Suppression (NMS) thinning step is omitted, and linking weaker edges to strong ones is limited to two image sweeps.",
+    ],
   },
   object_detection: {
-    action: "Tune a simulated detector, capture every target and reach GOAL",
-    goal: "Interpret bounding boxes, classes and confidence scores as detector outputs",
+    action: "Read object boxes, labels and confidence scores in simulated detections",
+    goal: "Move from brightness edges in L16 to reading object classes, positions and scores",
     observe:
-      "Watch synthetic detections change with model size, viewpoint and confidence filtering; this lesson does not run image inference",
+      "L16 showed where brightness changes. Here boxes show positions, labels show classes, and numbers are confidence scores. These outputs are simulated; no image-recognition model runs on the camera image",
     goals: [
-      "Read the class, bounding box and confidence of a simulated detection",
-      "Compare confidence filtering, missed targets and false positives",
-      "Capture all targets and inspect /obj_detection/objects",
+      "Read the box, label and confidence of a detection",
+      "Compare false detections and missed targets after changing the threshold",
+      "Frame targets and check their capture indicators",
     ],
     steps: [
-      "Set the detect model and confidence_filter threshold, then press RUN",
-      "Drive to frame each target and inspect the generated detections",
+      "Use the supplied obj block (detect in the palette) and confidence_filter; start driving without changing their values",
+      "Stop near a target, read the output boxes and labels, then change only threshold to compare retained detections",
       "Capture every target and drive to GOAL; removing every false positive is not required to clear",
     ],
     exercise:
-      "Keep the viewpoint fixed and change the confidence threshold. Compare retained detections and missed targets. The class, box, confidence, false positives and latency are simulated from known object positions and model settings, rather than inferred from image pixels.",
+      "Stop at one viewpoint, keep model unchanged and adjust only threshold, the minimum retained confidence score. Can removing unwanted boxes also hide a real target? Unlike the frozen comparison in L16, these simulated outputs keep fluctuating, so compare several frames. On a gamepad, Y switches between DRIVE and TUNE; RUN restarts from the initial position.",
     insight:
-      "A detector output is an estimate, not guaranteed ground truth. Its confidence score is not necessarily a calibrated probability, so behavior logic must account for false positives and missed detections.",
+      "Threshold selects which detections remain; it does not make the detector understand the image better. For the same output, raising it retains fewer or the same detections and may hide real targets as well as false detections. Change model separately to compare the simulated processing time and score distribution.",
+    details: [
+      "A bounding box is a rectangular region; a class names the object type. An edge map alone does not tell you the class. Here boxes, classes, scores, false detections and latency are generated from known target positions and model settings. A confidence of 0.8 does not necessarily mean an 80% probability of being correct.",
+      "model values 0–4 select the simulated detector settings det_n through det_x. Larger settings increase base scores and simulated processing time in this lesson. Real accuracy and speed also depend on training data, input images and hardware; a larger model is not always better. threshold only filters the generated outputs.",
+    ],
   },
   joint_teleop: {
-    action: "Move the arm by commanding its joint angles",
-    goal: "Distinguish joint space from Cartesian workspace",
-    observe: "Watch one joint command move every downstream link",
+    action: "Move the shoulder and elbow and observe the arm tip",
+    goal: "Relate joint angles to the resulting tip position",
+    observe: "Finding tip position from joint angles is called forward kinematics",
     exercise:
       "Search for different joint configurations that place the end effector near the same point.",
     insight:
+      "Moving a joint near the base also moves the arm connected beyond it. Watch the tip and consider which joint would move it toward the target.",
+    goals: [
+      "Identify which joint changed",
+      "Relate a joint movement to tip movement",
+      "Find cases where different arm shapes reach the same tip position",
+    ],
+    steps: [
+      "Move only the shoulder and watch the downstream arm and tip",
+      "Move only the elbow and compare the difference",
+      "Adjust both angles to bring the tip toward a target",
+    ],
+    details: [
+      "JointState records joint names and their positions, velocities and forces or torques. A rotating joint’s position is an angle. Joint space describes configurations through joint values; workspace describes positions at which tasks are carried out.",
       "The controller moves joints, while the task is usually described at the end effector; kinematics connects the two.",
+    ],
   },
   ik_reach: {
-    action: "Solve joint angles from an end-effector target",
-    goal: "Explain the difference between forward and inverse kinematics",
-    observe: "Watch multiple elbow configurations reach the same target",
+    action: "Specify where the tip should go and let the model calculate joint angles",
+    goal: "Compare choosing joint angles with choosing a tip position",
+    observe:
+      "This reverse calculation is inverse kinematics; a target can have multiple solutions or none",
     exercise:
       "Switch between elbow-up and elbow-down at the same target. Move the cursor beyond the workspace and near full extension, then compare the tip position, joint limits and manip indicator. If you have a Joint Teleop record, compare completion times in the results.",
     insight:
-      "This lesson models workspace and joint limits; it has no obstacles or collision task. The manip indicator is |sin(q2)| and approaches zero near a straight arm. A real robot also needs collision checking when selecting an IK solution.",
+      "A tip target does not always determine one unique arm shape. Link lengths and joint motion limits can also make targets unreachable.",
+    goals: [
+      "Compare joint-angle control with tip-position control",
+      "Find different elbow configurations for the same target",
+      "Distinguish reachable and unreachable targets",
+    ],
+    steps: [
+      "Specify a tip target and watch the joints change",
+      "Switch elbow configuration while keeping the same target",
+      "Move the target beyond reach and compare the result",
+    ],
+    details: [
+      "At full extension, the tip loses an instantaneous direction of motion: this is a singular configuration. Near it, some small tip movements require large joint-angle changes. The onscreen manip value is a simplified indicator of proximity to this condition.",
+      "This lesson models workspace and joint limits; it has no obstacles or collision task. The manip indicator smooths |sin(q2)| over time, so it approaches zero near a straight arm with a short display lag. A real robot also needs collision checking when selecting an IK solution.",
+    ],
   },
   pick_place: {
-    action: "Grasp six conveyor parcels and release each at its matching dock",
-    goal: "Coordinate tip position, grasp timing and release in this 2D sorting task",
+    action: "Grasp parcels, carry each to the matching letter and colour, and release it",
+    goal: "Break the task into approaching, grasping, carrying and releasing",
     observe:
-      "Watch the parcel letter and colour, gripper state and two-second penalties for escaped parcels or wrong drops",
+      "Six correct placements finish the task; each missed parcel or wrong drop adds two seconds",
     goals: [
-      "Break sorting into approaching, grasping, carrying and releasing",
-      "Match each parcel's letter and colour to dock A, B or C",
-      "Adjust timing to avoid escaped parcels and wrong drops",
+      "Identify the four parts of the task",
+      "Match parcel letters and colours to docks A, B and C",
+      "Compare the effects of grasp timing and release position",
     ],
     steps: [
       "Move the tip onto a parcel with the mouse or arrows",
@@ -429,37 +609,44 @@ const ENGLISH_GUIDE: Record<string, EnglishGuideSeed> = {
     exercise:
       "Compare grabbing early on the conveyor with grabbing later. Inspect where the tip is when you release and how escaped parcels or wrong drops affect the final time (+2 seconds each).",
     insight:
+      "Reaching a parcel is only one part of moving it. You must grasp it, carry it to the destination and release it in the right place.",
+    details: [
       "This lesson uses known parcel locations and distance-based grasp/release in 2D. Real robots additionally need perception, TF transforms, approach/lift/retreat poses and collision-aware planning; those are extensions, not controls or success tests in this task.",
+    ],
   },
   action_builder: {
-    action: "Connect an Action and trace its Goal, Feedback and Result",
-    goal: "Distinguish goal acceptance, progress feedback and completion",
-    observe: "Watch this simulation emit periodic feedback while one goal remains active",
+    action: "Connect matching ports and watch a move from its goal to completion",
+    goal: "Distinguish a Goal, progress Feedback and the final Result",
+    observe: "An Action can report progress while a longer operation is running",
     exercise:
-      "Inspect /action_builder/events after connecting the ports. Identify the goal_accepted, feedback and result events, and explain which can occur repeatedly.",
+      "Compare the records produced during motion and after arrival. Which information arrives repeatedly, and which marks completion?",
     goals: [
-      "Connect an Action Client and Server with the same name and type",
-      "Distinguish Goal, Feedback and Result",
-      "Explain why progress feedback is useful for a long-running task",
+      "Connect ports with matching names and data formats",
+      "Identify the goal, progress updates and final result",
+      "Explain why progress updates help during a move",
     ],
     steps: [
-      "Connect the matching /navigate_to_pose ports to start the goal",
-      "Watch the robot and the changing distance_remaining feedback",
-      "Inspect the final result and SUCCEEDED status in the diagnostic log",
+      "Connect matching ports to start the move",
+      "Watch distance_remaining, the remaining distance, change in Feedback",
+      "After arrival, find the Result and SUCCEEDED status",
     ],
     insight:
-      "Actions support progress feedback and cancellation in ROS 2. This lesson demonstrates goal acceptance, feedback and successful completion; cancellation is not an available control here.",
+      "A progress update does not mean the operation has finished. Distinguish information sent while the robot moves from the final result.",
+    details: [
+      "In ROS 2, an Action server accepts or rejects a Goal and can send optional Feedback while executing an accepted Goal. It also decides whether to accept a cancellation request. This lesson demonstrates acceptance, feedback and successful completion; cancellation is not an available control here.",
+    ],
   },
   behavior_tree: {
-    action: "Choose straight motion or a detour from a condition",
-    goal: "Connect a child's return status with its parent's next decision",
-    observe: "Step through the tree and compare condition checks with actual movement",
+    action: "Build a branching diagram that chooses a straight route or a detour",
+    goal: "Connect the result of a condition check to the action selected next",
+    observe:
+      "A Behavior Tree (BT) combines conditions and actions; step through it to see the decisions",
     exercise:
       "Using the same tree, move straight when the passage is open and take the detour when it is blocked, without trying the blocked straight route. Change either parent's Fallback/Sequence selection or the branch order, then check both scenes. Does the tree's SUCCESS always mean the robot reached the goal?",
     goals: [
-      "Follow the next branch using RUNNING, SUCCESS and FAILURE",
-      "Distinguish a condition being true from movement completing",
-      "Use one tree to select the appropriate action in both scenes",
+      "Distinguish checking a condition from performing a movement",
+      "Follow branches using success, failure and running statuses",
+      "Use the same tree in both the open and blocked scenes",
     ],
     steps: [
       "Step through the initial tree and read each returned status and explanation",
@@ -467,7 +654,11 @@ const ENGLISH_GUIDE: Record<string, EnglishGuideSeed> = {
       "Test the same tree with the passage open and blocked, checking both arrival and the selected route",
     ],
     insight:
+      "A successful “passage is open” check is different from completed movement. Check actual arrival and the chosen route as well as the tree’s SUCCESS status.",
+    details: [
+      "A parent node determines the order of the children below it. Sequence advances after a child succeeds; Fallback advances after one fails. RUNNING means that the current operation is still in progress and the parent waits.",
       "Behavior Tree (BT) parents interpret their children's return statuses. Sequence advances after SUCCESS; Fallback tries the next child after FAILURE. Both wait on RUNNING. A condition's FAILURE normally means false, not a robot fault. A Fallback can correctly return SUCCESS after a condition succeeds without performing movement; that may leave this task unfinished. The straight and detour motions are provided examples, not Nav2 or a path planner.",
+    ],
   },
 };
 
@@ -483,7 +674,7 @@ const COPY: Record<string, GuideCopy> = {
     steps: [
       "WASD入力を速度と角速度へ変換する",
       "/robot/manual_control/cmd_velへTwistメッセージをpublishする",
-      "ロボットが指令を受け取り、姿勢を更新する",
+      "ロボットが指令を受け取り、位置と向きを更新する",
     ],
     exercise:
       "前進キーを押し続ける操作と、壁の近くで短く押して止まる操作を比べましょう。移動の間に停止すると、所要時間と衝突しやすさはどう変わりますか。",
@@ -578,7 +769,7 @@ const COPY: Record<string, GuideCopy> = {
   },
   treasure_map: {
     overview:
-      "未知の迷路を走りながら地図を作り、宝物を回収します。このゲームはロボットの姿勢が既知であると仮定し、LiDARで観測したセルを未知・壁・通路の地図へ反映します。",
+      "未知の迷路を走りながら地図を作り、宝物を回収します。このゲームはロボットの位置と向きが既知であると仮定し、LiDARで観測したセルを未知・壁・通路の地図へ反映します。",
     goals: [
       "OccupancyGridの意味を理解する",
       "観測と自己位置を組み合わせる",
@@ -682,201 +873,249 @@ const COPY: Record<string, GuideCopy> = {
   },
   pubsub_builder: {
     overview:
-      "Publisher、Topic、Subscriberを正しく接続し、ROS 2の基本通信を組み立てます。送信側と受信側は互いを直接知らず、同じTopic名とMessage型に加えて、互換性のあるQoSを使って通信します。このレッスンではTopic名と型を一致させる操作を行います。",
+      "ロボットに動き方を知らせるメッセージを送ります。送る側をPublisher、受け取る側をSubscriberと呼びます。通信先の名前（Topic名）とデータの形式（Message型）が同じ端子をつなぎ、ロボットが動き始める様子を見ましょう。",
     goals: [
-      "Node・Topic・Messageの関係を説明する",
-      "型が一致しない接続が成立しない理由を理解する",
-      "接続とロボットの動き・ログを対応させる",
+      "送る側と受け取る側を画面で見分ける",
+      "通信先の名前とデータ形式を合わせて接続する",
+      "接続前後でメッセージと動きがどう変わったか説明する",
     ],
     steps: [
-      "/cmd_velの出力ポートと入力ポートを見つける",
-      "Topic名とMessage型が同じポート同士を接続する",
-      "接続後の自動走行と/cmd_velのログを確認する",
+      "左右の端子に書かれた名前と型を見比べる",
+      "同じTopic名とMessage型の端子をタップまたはドラッグでつなぐ",
+      "ロボットの動きと、/cmd_velに届く速度の記録を見る",
     ],
     exercise:
       "Publisherの出力をSubscriberの入力へ接続し、/cmd_velのログを見ましょう。接続する前にロボットが動かなかった理由を説明してみましょう。",
-    insight: "Pub/Subの疎結合性により、記録・可視化・制御ノードを後から追加できます。",
+    insight:
+      "接続は、動き方の情報を相手に届けるために必要です。この教材では正しくつなぐとメッセージが繰り返し送られ、その指令でロボットが進みます。",
+    details: [
+      "Node（ノード）は、ロボットのソフトウェアで関連する処理をまとめる単位です。実際のROS 2では、名前と型に加え、通信の振る舞いを決めるQoS（Quality of Service）の互換性も必要です。「疎結合」とは、送信側が受信側の内部処理を詳しく知らなくても接続できる性質です。",
+      "Pub/Subの疎結合性により、記録・可視化・制御ノードを後から追加できます。",
+    ],
   },
   service_builder: {
     overview:
-      "Requestを送りResponseを受け取るService通信を組み立てます。接続しただけでは実行されず、CALLを押すたびに一組のRequest/Responseが発生してロボットが1段階進みます。CALLを繰り返してGOALに到達するとクリアです。",
+      "問い合わせを送って返事を受け取る、一往復の通信を試します。頼む側がClient、処理して返事をする側がServerです。つないだ後にCALLを押すと、要求と応答が1回ずつ発生してロボットが進みます。",
     goals: [
-      "Service ClientとServerの役割を区別する",
-      "Request/Response型を理解する",
-      "TopicとServiceの選択基準を説明する",
+      "要求する側と応答する側を見分ける",
+      "接続することと要求を送ることを区別する",
+      "CALLを1回押したときの要求・応答・移動を対応させる",
     ],
     steps: [
-      "Service名とsrv型が一致するClientとServerのポートを接続する",
-      "CALLでRequestを送り、Responseと1段階の前進を確認する",
-      "GOALまでCALLを繰り返す（このLessonでは8回で到達）",
+      "同じService名とデータ形式（srv型）の端子をつなぐ",
+      "CALLを1回押し、要求（Request）と応答（Response）を見る",
+      "CALLを繰り返してゴールへ進む。この教材では8回で到着する",
     ],
     exercise:
-      "モーター停止、現在温度、カメラ画像のうちServiceに適するものを理由とともに選びましょう。",
+      "つないだ直後と、CALLを押した後で動きを比べましょう。接続だけでは動かなかった理由を、要求を送るタイミングに注目して説明してみましょう。",
     insight:
+      "Serviceは、要求とそれに対する応答を組にした通信です。前のLessonのTopicによる繰り返し配信と比べましょう。Topicは出来事に応じて配信することもあり、繰り返し送ることが定義ではありません。",
+    details: [
       "頻繁なセンサーデータはTopic、設定変更や単発の問い合わせはService、長時間処理はActionが基本です。",
+    ],
   },
   tf_puzzle: {
     overview:
-      "センサーの位置と向きを調整し、ずれている点群を壁に合わせます。このLessonでは親のbase_linkと子のlaserは固定されており、その間の平行移動tx・tyと回転yawをスライダーで変えます。TFが測定値の見える位置を変えることを確かめましょう。",
+      "位置を表す数値には、「どこを原点に、どちらを向いて測ったか」という基準が必要です。この基準を座標系と呼びます。センサーの観測点をロボット側の座標系で表し、壁に重なるよう設定を調整します。",
     goals: [
-      "親base_linkと子laserの関係を確認する",
-      "平行移動と回転の違いを理解する",
-      "座標変換を調整して点群を壁へ合わせる",
+      "位置を表すには基準が必要だと説明する",
+      "観測点を平行にずらす設定と回す設定を見分ける",
+      "1つずつ設定を変え、点の位置と壁を比べる",
     ],
     steps: [
-      "ずれた点群と壁の位置を見比べる",
-      "tx・ty・yawのスライダーを一つずつ調整する",
-      "点群を壁に合わせ、/tfのログで変換を確認する",
+      "観測点が壁からどちらにずれているか見る",
+      "tx・ty（位置のずれ）とyaw（向き）を1つずつ変える",
+      "点が壁に重なるか確かめ、/tf_staticの変換の記録を見る",
     ],
     exercise:
       "yawだけを変えたときと、txまたはtyだけを変えたときを比べましょう。点群を回転させる値と、平行に移動させる値を説明してみましょう。",
-    insight: "値が正しくても座標系を間違えるとロボットは誤動作します。frame_idはデータの一部です。",
+    insight:
+      "距離を正しく測っていても、座標系の関係が違えば点は違う場所に表示されます。ここで変えるのは変換の設定で、センサーの実際の取り付け位置ではありません。",
+    details: [
+      "この教材ではbase_linkがロボット側、laserがセンサー側の座標系です。平行移動tx・tyと回転yawで両者の関係を表します。データのframe_idは、その数値がどの座標系で表されているかを示します。",
+      "値が正しくても座標系を間違えるとロボットは誤動作します。frame_idはデータの一部です。",
+    ],
   },
   feedforward_controller: {
     overview:
-      "現在位置を見ず、速度と実行時間だけで1辺1.4mの正三角形を描きます。「距離＝速度×時間」「回転角＝角速度×時間」を使う、時間ベースの開ループ制御です。",
+      "「どれくらいの速さで、何秒動かすか」を決め、正三角形を描きます。距離は速度×時間、回転角は角速度×時間で求められます。角速度は1秒あたりに向きが変わる量です。",
     goals: [
-      "速度と時間から1.4mの直進を計算する",
-      "角速度と時間から120°の回転を計算する",
-      "計算した指令だけで始点へ戻る",
+      "距離と速度から直進の時間を決める",
+      "角度と角速度から回転の時間を決める",
+      "直進と回転を3回繰り返し、軌跡を三角形と比べる",
     ],
     steps: [
-      "1辺を進むlinearとdurationを決める",
-      "左へ120°回るangularとdurationを決める",
-      "直進と回転を3回繰り返して軌跡を比較する",
+      "1.4mを進む時間を「1.4÷速度」で求め、linear（速度）とduration（秒）に入れる",
+      "正三角形の角では進む向きを左へ120°変える。angular（角速度）とdurationを決める",
+      "直進と回転を3回並べてRUNし、始点へ戻るか確かめる",
     ],
-    exercise: "linearを変え、同じ1.4mを進むdurationを計算し直して、もう一度三角形を閉じましょう。",
-    insight: "センサーを見ないため、すべての辺は速度と時間のモデルが正しいことに依存します。",
+    exercise:
+      "直進の速度だけを2倍にすると、同じ距離を進む時間はどうなるでしょうか。時間を計算し直し、軌跡を比べてみましょう。",
+    insight:
+      "この方法は、実際に進んだ距離を確認せず、決めた時間で動作を終えます。速度と時間の関係が分かれば動きを予想できます。",
+    details: [
+      "回転には向きの変化を表す角度を使います。三角形の内角は60°ですが、進行方向は120°変わります。角速度がrad/s表示なら120°＝2π/3 rad（約2.09 rad）として、角度÷角速度で時間を求めます。",
+      "センサーを見ないため、すべての辺は速度と時間のモデルが正しいことに依存します。",
+    ],
   },
   feedforward_mission: {
     overview:
-      "速度と時間を決めた直進・旋回のブロックを並べ、壁を避けてGOAL領域を目指します。各ブロックは指定時間で終了し、測定した位置に応じて指令を修正することはありません。",
+      "直進する時間と曲がる時間を組み合わせ、壁を避けてゴールを目指します。まず最初の直進だけを調整し、どこから曲がり始めるかを見ます。各動作は指定した時間で終わります。",
     goals: [
-      "速度と時間から直進距離・旋回角度を計算する",
-      "壁を避ける動作の順序を組み立てる",
-      "時間で動作を終える開ループ制御を理解する",
+      "直進と旋回を必要な順に並べる",
+      "動かす時間と曲がり始める位置を対応させる",
+      "時間で止める方法の特徴を説明する",
     ],
     steps: [
-      "壁を避ける直進区間と旋回を考える",
-      "cmd_velブロックのlinear・angular・durationを設定してRUNする",
-      "衝突せずGOAL領域へ入るように順序と数値を調整する",
+      "壁を避けるため、どこまで直進してから曲がるか考える",
+      "linear（直進速度）・angular（角速度）・duration（秒）を設定してRUNする",
+      "同じ場所からやり直し、1つの時間だけ変えて軌跡を比べる",
     ],
     exercise:
       "一つの直進区間の速度を変え、同じ距離を進むようにdurationを計算し直しましょう。経路と壁を避けられるかどうかを比較します。",
     insight:
+      "直進時間を変えると、曲がり始める場所も変わります。この教材では、壁や現在位置を見て動作を自動で修正することはありません。",
+    details: [
       "このLessonは外乱のない理想的な動きを使います。実機ではモデルの誤差や外乱でずれることがあり、時間だけで動く開ループ制御は測定結果からそのずれを修正しません。",
+    ],
   },
   feedback_controller: {
     overview:
-      "Feedforward Controllerと同じ正三角形を、今度はOdometry（/robot/odometry/odometry）から推定した移動距離と回転角を使って描きます。時間ではなく、各目標へ到達したと推定されたかどうかで停止する閉ループ制御です。",
+      "今度は「何秒たったか」ではなく、「どれだけ進んだか」を見て止めます。移動情報から距離や向きの変化を推定するしくみをOdometry（オドメトリ）と呼びます。距離と角度を決めて、同じ正三角形を描いてみましょう。",
     goals: [
-      "Odometryから推定移動量を読む",
-      "1.4mと120°を停止条件にする",
-      "開ループとの情報の流れの違いを説明する",
+      "移動量の推定を使う停止条件を説明する",
+      "距離1.4mと回転角120°で三角形を組み立てる",
+      "同じ距離で速度だけを変え、時間と終点を比べる",
     ],
     steps: [
-      "go_straightで1.4mに達するまで進む",
-      "turn_leftで120°に達するまで回る",
-      "同じ動作を3回繰り返して始点へ戻る",
+      "go_straightにdistance（距離）1.4mと正のvelocity（速度）を設定する",
+      "turn_leftで左へ120°向きを変える",
+      "3辺分を並べてRUNし、速度だけを変えて同じ開始位置から比べる",
     ],
-    exercise: "velocityだけを変え、distanceは1.4mのままで三角形が閉じるか確認しましょう。",
+    exercise:
+      "distanceを1.4mに固定し、velocityを0より大きい範囲で変えましょう。終点と、そこへ着くまでの時間はそれぞれどう変わるでしょうか。",
     insight:
-      "フィードバックを各動作の終了判定に使います。ここではシミュレーションの姿勢を誤差のないOdometryとして扱い、車輪の滑りや計測誤差は再現しません。位置誤差に比例して速度を連続調整する制御は行いません。",
+      "目標の移動量に達したら止まるため、速度を変えても同じ距離を目指します。この教材では推定に誤差を加えていません。",
+    details: [
+      "Topic /robot/odometry/odometryには、位置・向きと速度を表すnav_msgs/msg/Odometry形式のデータが流れます。移動量の推定と停止条件を対応させて確認できます。",
+      "フィードバックを各動作の終了判定に使います。ここではシミュレーションの位置と向きを誤差のないOdometryとして扱い、車輪の滑りや計測誤差は再現しません。位置誤差に比例して速度を連続調整する制御は行いません。",
+    ],
   },
   feedback_mission: {
     overview:
-      "Feedforward Missionと同じマップを、Odometryが推定した移動距離と旋回角度を使って進みます。時間ではなく、各ブロックの目標距離・目標角度へ到達したと推定されたかどうかで指令を止めるLessonです。",
+      "直進する距離と曲がる角度を指定し、壁のあるコースを走ります。各動作は、移動量の推定が目標に達したときに終わります。まず1つの直進距離を変え、曲がり始める位置を比べましょう。",
     goals: [
-      "Odometryから推定移動距離を読む",
-      "旋回角度をROSの符号で扱う",
-      "時間による終了と位置による終了の違いを説明する",
+      "距離と角度を指定して動作を組み立てる",
+      "距離の変更と曲がり始める位置を対応させる",
+      "時間で終える方法との違いを説明する",
     ],
     steps: [
-      "ブロック開始時の位置または角度を記録する",
-      "現在のOdometryとの差を制御周期ごとに測る",
-      "指定した距離または角度へ到達したら停止する",
+      "コースに合わせ、最初の直進のdistance（距離）を決める",
+      "曲がるangle（角度）を決め、RUNで動きを見る",
+      "同じ開始位置から試し、1つの距離や角度だけ変えて比べる",
     ],
     exercise:
       "distanceとangleを変えずにvelocityやyawrateだけを変え、同じ位置で各ブロックが終了するか確認しましょう。",
     insight:
-      "シミュレーションの姿勢を誤差のないOdometryとして扱い、外乱も加えていません。フィードバックを各動作の終了判定に使い、経路のずれや速度を位置誤差に応じて連続修正する処理は行いません。",
+      "移動量で止められても、障害物の場所が自動で分かるわけではありません。壁を避ける順序と距離は、コースを見て自分で組み立てます。",
+    details: [
+      "シミュレーションの位置と向きを誤差のないOdometryとして扱い、外乱も加えていません。フィードバックを各動作の終了判定に使い、経路のずれや速度を位置誤差に応じて連続修正する処理は行いません。",
+    ],
   },
   lidar_avoidance: {
     overview:
-      "/robot/lidar/scanのLaserScanを購読し、前方の障害物を検知して進行方向を変えます。センサー入力から判断、速度出力までを短い周期で繰り返すリアクティブ制御です。",
+      "光で距離を測るセンサーLiDARの観測を使い、前進・旋回・停止を選びます。thresholdは、行動を切り替える距離の境目（閾値）です。この値を変え、壁にどれくらい近づくと動きが変わるか確かめます。",
     goals: [
-      "LaserScanから必要な角度範囲を抽出する",
-      "閾値を使った障害物回避判定を設計する",
-      "Callbackと制御周期の関係を理解する",
+      "前方・左右の距離とロボットの動きを対応させる",
+      "切り替えの距離を変え、行動の違いを比べる",
+      "壁を避けることと目的地へ到着することを区別する",
     ],
     steps: [
-      "前方の最小距離がthresholdより大きければ前進する",
-      "それ以外は、右がthreshold未満なら左旋回、次に左がthreshold未満なら右旋回する（左右とも近ければ左旋回を優先）",
-      "どれにも当てはまらなければ停止する。前方が閾値と同じ場合も左右の条件へ進む",
+      "RUNして、前方・右・左の距離を観察する",
+      "threshold（切り替えの距離）だけを変える",
+      "同じ開始位置から、どこで曲がるか、止まるかを比べる",
     ],
-    exercise: "狭い通路を通れる距離閾値と、衝突リスクを抑える距離閾値の違いを探しましょう。",
+    exercise:
+      "thresholdを小さくした場合と大きくした場合で、壁との間隔と通れる場所を比べましょう。障害物を避けるだけで、必ずゴールに着くでしょうか。",
     insight:
+      "近い障害物への反応だけでは、行き止まりや同じ動きの繰り返しに入る場合があります。道筋を先に決める経路計画とは役割が異なります。",
+    details: [
+      "Topic /robot/lidar/scanには、角度ごとの距離をまとめたsensor_msgs/msg/LaserScan形式のデータが流れます。この教材では前方・右・左の範囲ごとの最小距離を使います。",
+      "この教材では、前方の最小距離がthresholdより大きければ前進します。それ以外では右が近ければ左旋回、次に左が近ければ右旋回し、どれにも当てはまらなければ停止します。左右とも近ければ左旋回が優先されます。",
       "距離閾値は衝突リスクと行動可能範囲を同時に変えます。実機では速度に応じて閾値を変える設計も有効ですが、それだけで安全を保証するものではありません。",
+    ],
   },
   param_tuner: {
     overview:
-      "drive_paramsブロックの値を編集し、走行中の速度・旋回ゲイン・加速度を調整します。実機のros2 param setによる実行時変更を模した操作で、変更内容は/parameter_eventsに記録されます。概念端末は観察用で、値の変更はブロックから行います。",
+      "設定値（Parameter）を変えて、走り方の違いを確かめます。まず初期値で走らせ、次に速度の上限などを1つだけ変えます。値の変更はブロックの数値欄で行います。",
     goals: [
-      "ParameterとTopicの違いを説明する",
-      "実行時変更が制御へ反映される流れを知る",
-      "複数の値を比較して調整する",
+      "設定値とロボットの動きの関係を見つける",
+      "同じ条件で1つの設定だけ変えて比べる",
+      "速度を上げると曲がりやすさも変わることを確かめる",
     ],
     steps: [
-      "drive_paramsブロックの初期値でRUNする",
-      "走行中にブロックの値を一つ変更する",
-      "動きと/parameter_eventsの変化を確認する",
+      "drive_paramsブロックを初期値のままRUNする",
+      "max_speed（速度上限）など、1つの数値だけ変える",
+      "同じ開始位置から試し、曲がる位置や衝突の有無を比べる",
     ],
-    exercise: "一度に一つの値だけを変更し、結果を表に記録して最適値を探しましょう。",
+    exercise:
+      "初めの値と変更した値で、同じコースを走らせましょう。速さだけでなく、曲がれるか、壁にぶつからないかも比べます。",
     insight:
+      "1つずつ変えると、どの設定が結果に関係したかを考えやすくなります。速い設定が、いつも早いゴールにつながるとは限りません。",
+    details: [
+      "この教材では走行中にも値を変更でき、変更内容は/parameter_eventsに記録されます。実機のros2 param setによる設定変更を模した操作です。画面のターミナルは観察用で、設定値はブロックから変えます。",
       "調整では変更前の値と結果を記録することが重要です。感覚だけで複数値を同時に変えると原因が分からなくなります。",
+    ],
   },
   mapping_mission: {
     overview:
-      "既知のロボットの位置と向きを使い、LiDAR（Light Detection and Ranging）の距離観測を地図へ記録します。走行しながら、OccupancyGridの未知セルを空き・障害物へ更新する地図作成を体験します。",
+      "ロボットを動かし、周囲までの距離を地図へ記録します。地図のマスが「まだ分からない」「空いている」「障害物がある」に変わる様子を見ます。この教材では、ロボットの位置と向きは分かっているものとして扱います。",
     goals: [
-      "LaserScanを地図座標へ変換する",
-      "未知・空き・障害物セルを区別する",
-      "観測範囲を意識して探索する",
+      "地図の未知・空き・障害物を見分ける",
+      "センサーが見た場所だけ地図が更新されることを確かめる",
+      "走る場所を変え、地図に残る空白を比べる",
     ],
     steps: [
-      "走行し、LiDARが届く範囲を確認する",
-      "光線が通る空きセルと、壁に当たる終端セルを見比べる",
-      "未観測領域を減らすように走行する",
+      "ロボットを動かし、センサーが届く範囲を見る",
+      "観測した距離に応じて地図のマスが変わる様子を見る",
+      "まだ調べていない場所へ進み、地図の完成度を確かめる",
     ],
     exercise: "部屋の中央だけを走る場合と壁沿いを走る場合で、地図の完成度を比較しましょう。",
     insight:
-      "このLessonは自己位置を既知として地図を更新します。SLAM（Simultaneous Localization and Mapping：自己位置推定と地図作成の同時推定）で扱う、地図と姿勢を互いに関連付けて推定する処理は含みません。",
+      "まだ観測していない場所は、空いていると判断できません。地図を作るために、どこへ移動して観測するかが重要です。ここでは地図作成と自己位置の同時推定は行いません。",
+    details: [
+      "このLessonはロボットの位置と向きを既知として地図を更新します。SLAM（Simultaneous Localization and Mapping：自己位置推定と地図作成の同時推定）で扱う、地図とロボットの位置・向きを互いに関連付けて推定する処理は含みません。",
+    ],
   },
   localization_mission: {
     overview:
-      "既知の地図とLiDAR観測を照合し、位置と向きを推定します。MCL（Monte Carlo Localization：モンテカルロ自己位置推定）は姿勢の候補を粒子で表し、移動による予測と距離観測による重みの更新、再サンプリングを繰り返します。",
+      "よく似た部屋がある地図で、ロボットがどこにいるかを考えます。小さな点（粒子）は、あり得る位置と向きの候補です。壁までの距離を観測すると、地図に合う候補へ絞られる様子を見ます。",
     goals: [
-      "確率的な自己位置推定を直感的に理解する",
-      "Particle Cloudの広がりを読み取る",
-      "初期位置とセンサー観測の役割を知る",
+      "粒子を位置と向きの候補として読む",
+      "似た部屋では候補が複数残ることを確かめる",
+      "特徴のある壁を観測したとき、候補がどう変わるか説明する",
     ],
     steps: [
-      "地図上へ複数の位置候補を配置する",
-      "各候補から予測されるLiDARと実測を比較する",
-      "確からしい粒子を増やして位置を収束させる",
+      "2つの部屋に分かれた粒子の集まりを見る",
+      "★で示した特徴のある壁が見える位置へ移動する",
+      "壁までの距離に合う候補へ絞られる様子を見る",
     ],
     exercise:
       "よく似た部屋に残る2つの候補を観察し、★で示した特徴的な壁が見える位置へ移動しましょう。予測した距離と観測した距離が候補をどう区別するかを比べます。Gは粒子を配置し直す操作で、機体は移動しません。",
     insight:
-      "粒子が表すのは、姿勢についての不確かさです。このLessonは600粒子で固定し、Nav2のAMCL（Adaptive Monte Carlo Localization）のような粒子数の適応的調整は行いません。★は学習者向けの目印で、フィルタが使うのは壁までの距離です。",
+      "特徴のある壁までの距離は、似た場所の候補を区別する手掛かりになります。粒子が集まっただけで、必ず正しい位置だとは限りません。★は人のための目印で、ロボットは距離を使います。",
+    details: [
+      "MCL（Monte Carlo Localization）は、位置と向きの候補を多数の粒子で表す方法です。移動で候補を動かし、観測に合う候補の重みを大きくして、次の候補を選び直します。この選び直しを再サンプリングと呼びます。",
+      "粒子の分布は、位置と向きの推定についての不確かさを表します。このLessonは600粒子で固定し、Nav2のAMCL（Adaptive Monte Carlo Localization）のような粒子数の適応的調整は行いません。★は学習者向けの目印で、フィルタが使うのは壁までの距離です。",
+    ],
   },
   navigation: {
     overview:
-      "地図上で指定したGoal Poseまで、A*で経路を計画し、先読み点への向きの誤差を使う簡易制御で走行します。Nav2自体を動かすのではなく、経路計画・経路追従・速度指令の役割を小さなモデルで体験します。",
+      "地図上で目的地と到着時の向きを指定し、ロボットを走らせます。まず通る道筋（経路）を決め、その経路に沿うように動きます。計画した線と、実際に通った跡を見分けましょう。",
     goals: [
-      "Goal PoseとPathの違いを理解する",
-      "Global PlanとLocal Controlを区別する",
-      "ゴールの位置と向きが走行のどこに使われるかを説明する",
+      "目的地と、そこへ向かう経路を区別する",
+      "経路を決める処理と経路に沿って動く処理を区別する",
+      "目的地の向きを変えたとき、到着後の動きを比べる",
     ],
     steps: [
       "マウスでドラッグ、矢印で位置を決めてEnter／Spaceを押しながら矢印、または左スティック／十字で位置を決めてAを押しながら向きを指定し、離して/goal_poseへ送る（カーソルでの向き指定中はEsc／Bで取消）",
@@ -886,104 +1125,132 @@ const COPY: Record<string, GuideCopy> = {
     exercise:
       "毎回リセットしてから、同じゴール位置に異なる向きを指定しましょう。計画される経路は同じで、到着後のその場回転が変わることを観察しましょう。",
     insight:
+      "目的地の位置は行き先、向きは到着後にどちらを向くかを指定します。この教材は経路計画と走行を簡略化しており、Nav2（Navigation2）そのものは動かしません。",
+    details: [
+      "経路探索にはA*（A-star search）を使います。到達済みのコストと、残りの見込みのコストを使って道を探す方法です。走行側では経路の少し先の点へ向かう速度指令を更新します。",
       "このLessonはゴールを送ったときに経路を計画し、走行中は速度指令を更新します。ゴールの向きは到着後のその場回転に使います。実際のナビゲーションでは、障害物や自己位置の変化に応じて経路を再計画する構成もあります。",
+    ],
   },
   image_processing: {
     overview:
-      "カメラ画像には照明やセンサーによる細かなノイズが混ざります。そのまま輪郭を探すと、ノイズまで線として検出されます。このレッスンでは、最初にgaussian_blurで画像をなめらかにし、その後cannyで明るさが大きく変わる場所を輪郭として取り出します。「画像を整える → 輪郭を探す」という基本の順番を体験します。",
+      "果物とカップの画像を拡大すると、小さな色のマスが並んでいます。この1マスが画素（ピクセル）です。まず色のマスを見つけ、次に赤・緑・青を調整して色をつくります。灰色の濃淡にした画像や、ざらつきを減らした画像とも比べ、画像処理の入り口を体験しましょう。",
     goals: [
-      "ぼかしを先に行う理由を理解する",
-      "見つけた輪郭とお手本を見比べる",
-      "処理する順番で結果が変わることを知る",
+      "画素と呼ばれる小さな色のマスが集まって画像になると説明する",
+      "赤・緑・青の値で色をつくり、カラーと灰色の濃淡を比べる",
+      "ぼかしが、加えたノイズと残したい細部にどう作用するか比べる",
     ],
     steps: [
-      "ノイズのあるカメラ画像を見る",
-      "gaussian_blurで細かなノイズを減らす",
-      "cannyで輪郭を探してお手本と比べる",
+      "「画像を拡大」で画像の一部を選び、1つずつの色のマスを見る",
+      "「色をつくる」で画像の色を選ぶか、赤・緑・青のスライダーを動かす",
+      "「白黒にする」で、カラーと灰色の濃淡で表した画像の同じ場所を比べる",
+      "「ノイズを減らす」で弱いぼかしと強いぼかしを比べ、「比較を終える」を押す",
     ],
     exercise:
-      "まず輪郭の一致度を55%以上にしましょう。画面では分かりやすく百分率で表示します。採点にはF1スコアを使っていますが、最初は100%に近いほどお手本に近い、と考えれば大丈夫です。",
+      "青いカップと黄色いレモンの境目を拡大してみましょう。次に、赤255・緑255・青0で何色になるか、予想してから試します。ノイズの場面では、模様のない背景と布の細い縞模様を比べます。強くぼかすと、両方が見やすくなるでしょうか。",
     insight:
-      "このcannyは、線を細くする非最大値抑制（NMS：Non-Maximum Suppression）を省略した簡略版です。輪郭の一致度には、適合率と再現率の調和平均であるF1スコアを使い、1画素以内の位置のずれを許容します。",
+      "数値を変えると、画像の見え方が変わります。色の違いをなくす処理と、ノイズを減らす処理は別です。近くの画素の値を混ぜるぼかしは、ノイズだけでなく、残したい細部にも作用します。",
+    details: [
+      "pixelはpicture elementに由来する言葉です。この教材の画像は横220×縦160、合計35,200個の画素からなります。この拡大表示は、元の画素を大きく見せるもので、元の画像にない細部を新たに増やすものではありません。",
+      "RGBはRed, Green, Blue（赤・緑・青）の略です。画面では光を組み合わせるため、絵の具を混ぜる場合とは異なります。ここでは赤255・緑255・青0で黄色になります。各成分を8ビット、0から255の整数で表すので、色の情報は3成分で合計24ビットです。透明度を保存する場合、その情報は色の3成分とは別です。",
+      "グレースケールは白と黒の2色だけでなく、その間の灰色の濃淡も使います。ここでは0.299R + 0.587G + 0.114Bから求めた1つの値で表します。色の違いは失われ、違う色が同じ灰色になることもあります。この変換自体がノイズを減らすわけではありません。",
+      "果物・カップ・布の画像は、写真調に生成した教材用画像で、実機のカメラ撮影ではありません。比較のためにノイズを加えています。実際の細かな変化には、残したい質感や模様もあります。ガウシアン平滑化は近い画素ほど大きな重みで平均する処理で、sigma（シグマ）は重みの広がりを表します。ノイズと細部を見分けたり、元の画像を完全に復元したりする処理ではありません。",
+    ],
   },
   edge_detection: {
     overview:
-      "遠隔操作で走行しながら、疑似カメラ画像にgaussian_blurとcannyを適用します。ブロックの数値を調整して5色のターゲットの輪郭を捕捉し、すべて集めてGOALへ向かいます。このLessonで編集するのは処理ブロックと数値で、Topicの配線ではありません。",
+      "L15で扱った明るさとぼかしを使い、明るさが急に変わる場所（エッジ）を取り出します。物の外周だけでなく、模様や影の境目もエッジになります。「標準」のまま走行でき、調整したいときは画像を固定して比べられます。",
     goals: [
-      "エッジが画像の明るさなどの急な変化であることを理解する",
-      "ぼかし・Cannyの閾値・カメラの視点と検出結果を対応させる",
-      "5色のターゲットを捕捉してGOALへ到達する",
+      "物の境目・模様・影にある、画像の明るさの変化を見つける",
+      "同じ画像で、エッジを残す基準とぼかしを別々に変えて比べる",
+      "捕捉の表示を確認して5つの対象を集める",
     ],
     steps: [
-      "WASD / 矢印キーで走行し、カメラにターゲットを収める",
-      "ブロックの数値欄でblurのsigmaとcannyのlow / highを調整する（ゲームパッドはYでDRIVE / TUNE切り替え）",
-      "捕捉の表示を確認し、5色すべてを集めてGOALへ進む",
+      "調整するときは「画像を固定して比べる」を選び、「細かな変化も拾う」「標準」「検出を絞る」を切り替える",
+      "エッジを残す基準はそのままに、「なめらかにする強さ（L15）」だけを変え、ざらつきと物の境目を比べる",
+      "「走行に戻る」でカメラに対象を収め、5つすべての捕捉を確認したらGOALへ進む",
     ],
     exercise:
-      "視点を固定してsigma、次にlow / highを変え、対象の輪郭を残しながら内部のノイズを減らしましょう。その後、距離や角度を変えて捕捉のしやすさを比べてください。",
+      "画像を固定し、「検出を絞る」で消えそうな線を予想してから試しましょう。残したい物の境目も消えるでしょうか。「標準」に戻してぼかしだけを変えます。その後「走行に戻る」で距離や見る向きを変え、同じ設定の結果を比べましょう。",
     insight:
-      "簡略版Cannyが扱うのはグレースケールの明るさの変化で、色の分類は行いません。捕捉は既知の対象位置から求めた輪郭付近のエッジで判定します。一般的な物体認識ではなく、Image Processingと同じく非最大値抑制（NMS：Non-Maximum Suppression）も省略しています。",
+      "ぼかしは近くの画素の値を混ぜ、エッジの検出基準は明るさの変化をどこまで残すかを決めます。どちらも必要な線の意味を判断する処理ではありません。見る距離や向きも結果を変えるため、設定の影響と分けて確かめましょう。",
+    details: [
+      "Cannyはエッジ検出の方法です。検出の境目となる値（閾値）は、画素の明るさ自体ではなく、明るさが変化する強さに対する基準です。「検出を絞る」は2つの基準をともに上げる設定で、物の輪郭を選び分ける処理ではありません。先にぼかすとノイズの反応を減らせますが、強すぎると残したい境目も弱くなります。",
+      "「数値としくみを詳しく」ではlowとhighを個別に調整できます。high以上の反応を強いエッジとし、low以上の弱い候補は、強いエッジにつながるものを残します。2つの閾値を組み合わせるしくみで、暗い画素と明るい画素を別々に選ぶ数値ではありません。",
+      "簡略版Cannyが扱うのはグレースケールの明るさの変化で、色の分類は行いません。捕捉は既知の対象位置から求めた輪郭付近のエッジで判定するため、一般的な物体認識ではありません。輪郭を細くする非最大値抑制（NMS：Non-Maximum Suppression）を省き、強いエッジにつながる弱い候補を残す処理も、画像の2回の走査に限定しています。",
+    ],
   },
   object_detection: {
     overview:
-      "検出器の出力を模したシミュレーションで、Bounding Box・クラス・信頼度の読み方を学びます。実際の画像推論は行わず、既知の物体位置から検出結果と誤検出を生成し、処理時間も模擬します。modelとthresholdを調整して全ターゲットを捕捉し、GOALへ到達しましょう。",
+      "L16では明るさの境目を取り出しました。ここでは「何が、どこにあるか」を示す物体検出の出力を読みます。枠が位置、ラベルが種類、数値が信頼度スコアです。表示する基準を変え、残る枠と消える枠を比べましょう。検出結果は模擬生成しており、画像認識モデルは実行していません。",
     goals: [
-      "模擬検出結果のクラス・Bounding Box・信頼度を読む",
-      "信頼度による選別と、見逃し・誤検出の関係を比べる",
-      "全ターゲットを捕捉し、/obj_detection/objectsを観察する",
+      "検出枠・種類・信頼度スコアを読み取る",
+      "表示する基準を変え、誤検出と見逃しを比べる",
+      "対象を画面に収め、捕捉の表示を確かめる",
     ],
     steps: [
-      "detectのmodelとconfidence_filterのthresholdを設定し、RUNを押す",
-      "走行して各ターゲットを画面に収め、生成された検出結果を見る",
+      "用意されたobj（パレット名detect）とconfidence_filterのまま、値を変えずに走行する",
+      "対象の近くで止まり、枠とラベルを読んでから、thresholdだけ変えて残る検出を比べる",
       "全ターゲットを捕捉してGOALへ進む（誤検出の除去自体はクリア条件ではない）",
     ],
     exercise:
-      "視点を固定して信頼度閾値を変え、残る検出と見逃しを比べましょう。クラス・矩形・信頼度・誤検出・処理時間は、画像画素からの推論ではなく、物体位置やmodel設定から模擬生成しています。",
+      "同じ位置で止まり、modelを変えずにthreshold（残す信頼度スコアの下限）だけを調整します。不要な枠を減らすと、本当の対象も消えるでしょうか。L16の固定画像比較とは異なり、模擬検出結果は毎回揺らぐので何度か見比べます。ゲームパッドはYで走行（DRIVE）と調整（TUNE）を切り替えます。RUNで最初の位置からやり直せます。",
     insight:
-      "物体検出器の出力は推定であり、正解を保証しません。信頼度スコアも正しく校正された確率とは限らないため、行動側では誤検出と見逃しを考慮する必要があります。",
+      "thresholdは出力に残す結果を選ぶ基準で、検出器の理解を改善するものではありません。同じ出力なら、値を上げるほど残る検出は減るか同じになり、誤検出と一緒に本当の対象も除く場合があります。modelは別に変え、模擬処理時間とスコアの変化を比べましょう。",
+    details: [
+      "Bounding Boxは物体を囲む矩形、クラスは物体の種類です。エッジを囲むだけで種類がわかるわけではありません。この教材の枠・種類・信頼度・誤検出・処理時間は、既知の対象位置とmodel設定から生成します。信頼度が0.8でも、正解する確率が必ず80%という意味にはなりません。",
+      "modelの0〜4は、模擬検出器の設定det_n〜det_xに対応します。この教材では大きい設定ほど基準スコアと模擬処理時間が増えます。実機の精度や速度は学習データ・入力画像・計算機にも左右され、大きいモデルが常に優れるとは限りません。thresholdは生成後の出力を選別します。",
+    ],
   },
   joint_teleop: {
     overview:
-      "関節角を直接操作し、ロボットアームの姿勢がどう変わるか観察します。JointStateは関節名と、位置・速度・力またはトルクを表す状態メッセージです。このアームのような回転関節では、位置を角度で表します。",
+      "肩と肘の角度を動かし、アームの先端がどこへ移動するかを見ます。まず肩だけ、次に肘だけを変えて比べましょう。関節の角度から先端の位置を求める考え方を順運動学と呼びます。",
     goals: [
-      "関節空間と作業空間を区別する",
-      "JointStateのnameとpositionを対応させる",
-      "順運動学の考え方を理解する",
+      "肩と肘のどちらを動かしたかを見分ける",
+      "関節の動きと先端の移動を対応させる",
+      "同じ先端位置に異なる腕の形で届く場合を探す",
     ],
     steps: [
-      "入力から各関節の目標角を作る",
-      "関節角をControllerへ送る",
-      "順運動学で手先位置を更新する",
+      "肩だけを動かし、その先の腕と先端の動きを見る",
+      "肘だけを動かし、肩のときとの違いを比べる",
+      "2つの角度を調整して、先端を指定の場所へ近づける",
     ],
     exercise: "同じ手先位置を作れそうな複数の関節姿勢を探してみましょう。",
     insight:
+      "根元に近い関節を動かすと、その先につながる腕全体も動きます。先端だけを見ながら、どの関節を動かせばよいか考えてみましょう。",
+    details: [
+      "JointStateは関節の名前と位置・速度・力またはトルクを表すメッセージです。回転する関節の位置は角度で表します。「関節空間」は関節の値で姿勢を表す見方、「作業空間」は先端などの位置で作業を考える見方です。",
       "アームは関節を動かしますが、作業では手先の位置を考えます。この二つをつなぐのが運動学です。",
+    ],
   },
   ik_reach: {
     overview:
-      "指定された手先位置へ届く関節角を逆算します。Inverse Kinematicsは作業空間の目標Poseから関節空間の解を求める問題です。",
+      "今度は先端を置きたい場所を指定し、必要な関節角を計算してもらいます。これを逆運動学（Inverse Kinematics）と呼びます。同じ場所へ届く腕の形が複数ある場合や、届かない場所があることを確かめます。",
     goals: [
-      "順運動学と逆運動学の違いを説明する",
-      "到達可能範囲を理解する",
-      "複数解と特異姿勢の存在を知る",
+      "関節角を指定する操作と、先端位置を指定する操作を比べる",
+      "同じ目標へ届く肘の向きの違いを見つける",
+      "腕が届く範囲と届かない範囲を見分ける",
     ],
     steps: [
-      "手先のTarget Poseを受け取る",
-      "リンク長と幾何関係から関節角を求める",
-      "Joint Controllerへ目標角を送る",
+      "先端の目標位置を指定し、関節角の変化を見る",
+      "同じ目標で肘の向きを切り替える",
+      "目標を腕が届く範囲の外へ動かし、結果を比べる",
     ],
     exercise:
       "同じ目標で肘の向きを切り替えましょう。カーソルを作業領域の外や腕が伸び切る付近へ動かし、手先の位置・関節制限・manipの値を比べてください。Joint Teleopの記録があれば結果画面で所要時間も比較できます。",
     insight:
-      "このLessonは作業領域と関節制限を扱い、障害物との衝突課題はありません。manipは|sin(q2)|で、腕が伸び切ると0へ近づきます。実機でIKの解を選ぶ際には、周囲との衝突も確認する必要があります。",
+      "先端の目標だけでは、腕の形が1つに決まるとは限りません。腕の長さや関節が動ける範囲によって、届かない目標もあります。",
+    details: [
+      "腕が伸び切ると、手先を瞬間的に動かせない方向が生じます。これが特異姿勢です。その近くでは、手先を少し動かすために大きな関節角の変化が必要な方向があります。画面のmanipは、この状態への近さを見る簡易指標です。",
+      "このLessonは作業領域と関節制限を扱い、障害物との衝突課題はありません。manipは|sin(q2)|を時間方向に平滑化した表示で、少し遅れて値が変わり、腕が伸び切る付近で0に近づきます。実機でIKの解を選ぶ際には、周囲との衝突も確認する必要があります。",
+    ],
   },
   pick_place: {
     overview:
-      "2Dのアームでコンベア上の荷物をつかみ、同じ文字と色のドックへ運んで放します。手先の位置と把持・解放のタイミングを合わせ、6個の荷物を仕分けましょう。取り逃しや誤った場所での解放には、1回につき2秒のペナルティーが付きます。",
+      "アームで荷物をつかみ、同じ文字と色の置き場へ運んで放します。「近づく・つかむ・運ぶ・放す」の順序とタイミングを確かめましょう。6個の仕分けで完了し、取り逃しや誤った場所での解放には2秒ずつ加算されます。",
     goals: [
-      "接近・把持・搬送・解放の順序を理解する",
-      "荷物の文字と色をA・B・Cのドックに対応させる",
-      "取り逃しや誤配を減らすタイミングを探す",
+      "作業を近づく・つかむ・運ぶ・放すに分ける",
+      "荷物の文字と色をA・B・Cの置き場に対応させる",
+      "つかむ時刻と放す位置を変え、結果を比べる",
     ],
     steps: [
       "マウス / 矢印キーで手先を荷物に合わせる",
@@ -993,33 +1260,39 @@ const COPY: Record<string, GuideCopy> = {
     exercise:
       "コンベアの早い位置でつかむ場合と、遅い位置でつかむ場合を比べましょう。解放時の手先の位置を確認し、取り逃しや誤配による+2秒が結果にどう影響するか観察してください。",
     insight:
+      "先端が荷物に届くだけでは運べません。つかむ操作をしてから移動し、正しい置き場で放すまでを一連の作業として考えます。",
+    details: [
       "このLessonは既知の荷物位置と手先との距離で把持・解放を判定します。実機では認識、TFによる座標変換、接近・持ち上げ・退避の姿勢、衝突を避ける経路計画も必要ですが、それらはこの課題の操作や成功判定には含まれない発展内容です。",
+    ],
   },
   action_builder: {
     overview:
-      "同じAction名と型のポートを接続してGoalを開始し、途中のFeedbackから完了時のResultまで観察します。Serverは実行中に進み具合を返せるため、ナビゲーションなど時間のかかる処理に適しています。このLessonの操作は接続と成功完了の確認までです。",
+      "時間のかかる処理では、終わったかどうかに加えて、途中の進み具合も知りたくなります。Actionは、目標（Goal）を送り、最終結果（Result）や必要に応じた途中経過（Feedback）を受け取る通信です。この教材では接続すると移動が始まります。",
     goals: [
-      "同じAction名と型のClientとServerを接続する",
-      "Goal・Feedback・Resultを区別する",
-      "時間のかかる処理で途中経過が役立つ理由を説明する",
+      "名前とデータ形式を合わせて接続する",
+      "目標・途中経過・最終結果を見分ける",
+      "移動中にも進み具合が分かる利点を説明する",
     ],
     steps: [
-      "/navigate_to_poseのポートを接続し、Goalを開始する",
-      "ロボットと、Feedbackのdistance_remainingの変化を見る",
-      "診断ログで最後のResultとSUCCEEDEDを確認する",
+      "同じ名前と型の端子をつないで移動を始める",
+      "Feedbackのdistance_remaining（残りの距離）が変わる様子を見る",
+      "到着後にResultとSUCCEEDED（成功）の表示を確認する",
     ],
     exercise:
-      "/action_builder/eventsを確認し、goal_accepted・feedback・resultを見分けましょう。実行中に何度も出るのはどのイベントでしょうか。",
+      "移動中の記録と到着後の記録を比べましょう。途中に繰り返し届く情報と、完了時に届く情報はどれでしょうか。",
     insight:
-      "ROS 2のActionには途中経過の通知とキャンセル要求の仕組みがあります。このLessonで体験するのはGoalの受付・Feedback・成功完了で、キャンセル操作は実装していません。",
+      "途中経過が届いても、処理が終わったとは限りません。ロボットが動いている間の情報と、完了したことを示す結果を区別しましょう。",
+    details: [
+      "ROS 2のActionでは、ServerがGoalを受理または拒否します。受理した処理では必要に応じてFeedbackを送り、キャンセル要求を受理するかもServerが判断します。このLessonで体験するのはGoalの受付・Feedback・成功完了で、キャンセル操作は実装していません。",
+    ],
   },
   behavior_tree: {
     overview:
-      "通路の状態に応じて、直進か迂回を選ぶBT（Behavior Tree、ビヘイビアツリー）を組み立てます。変えるのは2つの親ノードの種類と、枝を試す順序です。1ステップずつ実行し、返り値から次の枝がどう選ばれるか確かめます。",
+      "「通路が空いていれば直進し、ふさがっていれば迂回する」という判断を、枝分かれした図で組み立てます。このしくみがBT（Behavior Tree）です。1ステップずつ進め、条件の結果によって次の行動がどう選ばれるか確かめます。",
     goals: [
-      "RUNNING（実行中）・SUCCESS（成功）・FAILURE（失敗）から次の枝をたどる",
-      "条件の成立と、移動の完了を区別する",
-      "同じ木を使い、2つの場面に応じた行動を選ぶ",
+      "条件を確かめる部分と移動する部分を見分ける",
+      "成功・失敗・実行中の表示から次の枝をたどる",
+      "同じ木で、通路が空いている場合とふさがっている場合に対応する",
     ],
     steps: [
       "初期の木を1ステップずつ実行し、返り値と理由を読む",
@@ -1029,7 +1302,11 @@ const COPY: Record<string, GuideCopy> = {
     exercise:
       "同じ木で、通路が空いていれば直進し、ふさがっていれば直進を試さず迂回しましょう。2つの親ノードのFallback／Sequence、または枝の順序を変えたら、両方の場面を確認します。木全体がSUCCESSなら、必ずゴールに到着しているでしょうか。",
     insight:
+      "「通路が空いている」という条件の成功と、移動が終わることは別です。木のSUCCESSだけでなく、実際に到着したか、どの道を通ったかも確かめましょう。",
+    details: [
+      "親ノードは、その下にある子ノードをどの順に実行するか決めます。Sequenceは子が成功したら次へ、Fallbackは子が失敗したら次へ進みます。RUNNING（実行中）なら、その処理が終わるまで待ちます。",
       "親ノードは子の返り値を使います。SequenceはSUCCESSで次へ進み、FallbackはFAILUREで次を試します。どちらもRUNNINGなら処理の完了を待ちます。条件のFAILUREは通常「条件が成立しない」という意味で、ロボットの故障ではありません。Fallbackが条件のSUCCESSを受けて移動せずに成功を返すのも正常な規則ですが、この課題を達成したとは限りません。直進と迂回の動作は用意された例で、Nav2や経路計画を実行する教材ではありません。",
+    ],
   },
 };
 
@@ -1052,7 +1329,7 @@ export function guideCopyFor(stage: StageMeta): GuideCopy {
           exercise:
             "目標を遠くしただけで、箱の動き方まで変わるでしょうか。箱が最初から動いていたらどうでしょう。表の「弱く押す」の予想を比べてみましょう。実際の結果が入るのは、動かして確かめた行だけです。予想が実際に近いことと、箱が目標に近いことも別です。3つの実験で確かめれば完了でき、正解を当てる必要はありません。",
           insight:
-            "世界モデルは、今の状態と押し方から次の状態を予想するために学んだしくみです。予想を実際の動きと比べ、目標を変えたときと箱が動いているときの違いを確かめましょう。",
+            "この教材の世界モデルは、今の状態と押し方から次の状態を予想するために学んだしくみです。予想を実際の動きと比べ、目標を変えたときと箱が動いているときの違いを確かめましょう。",
           details: [
             "箱を押す強さや、箱がすでに動いているかによって、その後の動きは変わります。このLessonでは、動きの記録から学んだ「今の状態と押し方から、次の状態を予想するしくみ」を世界モデルと呼びます。表に出る数字は、そのしくみを使って計算した予想です。予想を作るしくみと、予想という結果は別です。さらに、3つの予想を目標と比べて押し方を選ぶ処理を計画と呼びます。最初の2実験は、目標だけを0.47 m先から1.05 m先へ変えます。同じ押し方なら、箱の動き方は変わらないため、予想は同じです。3つ目では目標は同じでも、箱が最初から右へ動いているため予想が変わります。3実験とも、同じ学習済みのしくみを使っています。",
             "詳しく見ると、この教材の世界モデルは、箱の位置・速度・力を数値で受け取る小さなニューラルネットです。シミュレーションの4,000件の記録から事前に学び、次の状態の予測を40回つなげて2秒後を求めます。目標はこのモデルの入力に含めず、別の計画器が予想位置と目標の距離で押し方を選びます。予想を計算するときは、実行結果や正解の物理シミュレーターを参照しません。選んだ1候補だけを同じ開始状態・力の予定で実行し、同じ2秒時点で比べます。",
@@ -1075,7 +1352,7 @@ export function guideCopyFor(stage: StageMeta): GuideCopy {
           exercise:
             "Does moving the target farther away change how the box moves? What if the box is already moving? Compare the gentle-push predictions. An actual result appears only for the push you tried. Predicting the result accurately and reaching the target are different things. Check all three experiments to finish; you do not have to guess the right answer.",
           insight:
-            "A world model learns to predict the next state from the current state and an action. Compare its predictions with motion, then distinguish changing the target from changing the starting motion.",
+            "This lesson's world model has learned to predict the next state from the current state and an action. Compare its predictions with motion, then distinguish changing the target from changing the starting motion.",
           details: [
             "A box's motion depends on how hard it is pushed and whether it is already moving. In this lesson, a world model is a mechanism learned from motion records that predicts the next state from the current state and a push. The numbers in the table are predictions calculated using that mechanism. The mechanism and its predictions are different things. Comparing three predictions with a target to choose a push is called planning. The first two trials change only the target, from 0.47 m to 1.05 m right of the start. For the same push, how the box moves is unchanged, so its prediction stays the same. The third keeps the target but starts the box moving right, so the predictions change. All three use the same learned mechanism.",
             "In more detail, this lesson's world model is a small neural network that receives numerical position, velocity and force. It was trained beforehand on 4,000 simulated transitions and repeats its next-state prediction 40 times to predict two seconds ahead. The target is not an input to this model: a separate planner chooses the push whose predicted position is closest to it. Prediction does not consult the actual result or the ground-truth physics simulator. Only the selected candidate is executed with the same initial state and force schedule, then compared at the same two-second instant.",
@@ -1101,7 +1378,11 @@ export function guideCopyFor(stage: StageMeta): GuideCopy {
           exercise:
             "指示だけを変えたときと、配置だけを変えたときに、最初の動作はどう変わりましたか。画像・指示・動作のカードを見て、どの入力が変わったか説明してみましょう。",
           insight:
+            "VLA（Vision-Language-Action）は、画像と指示を入力として動作を選ぶモデルです。ここで使う指示は赤・青の2種類で、一般の写真や自由な文章を理解するモデルではありません。",
+          details: [
+            "画像や指示から動作を選ぶ規則を方策と呼びます。このモデルは動作ごとのスコアを計算し、softmaxで合計1の値に変えます。この教材は最も高い値の動作を選び、確率に従って抽選はしません。その値はゴール到達の成功確率でもありません。学習は事前に済んでおり、実行中は学び直しません。",
             "VLAはVision（画像）・Language（言葉）・Action（動作）をつなぐモデルの構成を表します。模倣学習や強化学習は学び方の名前なので、VLAと別の軸です。この教材は7×5の簡略RGB俯瞰画像と、選択した2種類の指示コードから、上下左右・停止の5動作を選びます。赤箱をR、ロボットをG、青箱をBに符号化した105個の画素値を入力し、指示に応じた線形softmax方策で動作を予測します。合成したお手本で事前に行動模倣（BC）を行い、実行中は固定の係数で推論するため学習待ちはありません。一般の写真や自由な文章を理解するモデルではなく、赤青の箱へ向かう限定タスクの教材です。OpenVLAそのものや実機の汎用性能を再現するものではありません。",
+          ],
         }
       : {
           overview:
@@ -1119,32 +1400,40 @@ export function guideCopyFor(stage: StageMeta): GuideCopy {
           exercise:
             "How does the first action change when you change only the instruction, or only the layout? Use the image, instruction and action cards to explain which input changed.",
           insight:
+            "A VLA (Vision-Language-Action) model selects actions from images and instructions. Here the instructions are limited to red and blue; the model does not understand general photographs or free-form language.",
+          details: [
+            "A rule for selecting actions from images and instructions is called a policy. This model computes action scores and uses softmax to convert them to values that sum to one. The lesson selects the highest-scoring action instead of sampling from that distribution. Its score is not the probability of reaching the goal. Training was completed beforehand, and execution does not retrain it.",
             "VLA connects Vision, Language and Action: it describes a model's inputs and outputs. Imitation learning and reinforcement learning describe ways to train, so they are a different axis. This lesson encodes a 7×5 overhead image as 105 RGB values: red box in R, robot in G and blue box in B. An instruction-conditioned linear softmax policy takes these pixels and one of two instruction codes, then chooses up, right, down, left or stop. It was trained by behavior cloning on synthetic demonstrations; the lesson uses fixed coefficients for inference, with no training wait. It is a limited red/blue-box task, not general photo or free-form language understanding, OpenVLA itself, or evidence of general robot performance.",
+          ],
         };
   }
   if (stage.id === "reinforcement_learning") {
     return getLang() === "ja"
       ? {
           overview:
-            "ごほうびを選び、ロボットに旗のゴールを目指してもらいましょう。ロボットは自分で動きを試して、ごほうび（報酬）から学びます。操作のお手本を渡す模倣学習とは違う学び方です。",
+            "試した行動の結果に点数（報酬）を与え、その点数を手掛かりに行動を学ぶ方法を強化学習と呼びます。ここではゴールへの到着に報酬を付け、学習前後の動きを同じ開始位置で比べます。操作のお手本は渡しません。",
           goals: [
-            "試行とごほうびから学んだ動きを、学習前と比べる",
-            "いろいろ試して学ぶ時間と、学んだ動きを見る時間を区別する",
-            "ごほうびを集めることと、ゴールに着くことを分けて考える",
+            "試した行動と報酬から学んだ変化を見つける",
+            "学習する時間と、学習済みの行動を比較する時間を区別する",
+            "報酬を多く得ることと、意図した目的の達成を分けて考える",
           ],
           steps: [
-            "「ゴール重視」で、ゴール到着にごほうびを付ける",
-            "「学習する（約2秒）」→「動きを見る」で、学習前後を比べる",
-            "結果を見てLessonを完了する。発展として「ボーナス追加」で学び直し、報酬の違いを比べる",
+            "「ゴール重視」を選び、ゴール到着への報酬を設定する",
+            "「学習する（約2秒）」→「動きを見る」で、同じ開始位置の動きを比べる",
+            "結果を確認して完了する。必要なら「ボーナス追加」で学び直し、報酬設定の影響を調べる",
           ],
           exercise:
-            "まず同じごほうび設定で学習前と学習後の3地点の結果を比べましょう。ここまででLessonを完了できます。発展課題は「ボーナス追加」での再学習です。★への寄り道でごほうびを集めても、ゴールへ行かないことはありますか。結果はすぐ表示され、短い動きの抜粋で様子を確認できます。",
+            "同じ報酬設定で、学習前後の3地点からの動きを比べましょう。ここまででLessonを完了できます。報酬変更は任意の発展課題です。「ボーナス追加」で学び直したとき、★への往復で報酬を得ても、ゴールへ進まない場合はあるでしょうか。",
           insight:
+            "ロボットは、報酬が増える行動を学びます。報酬の付け方によっては、意図したゴール到着と一致しない場合があります。合計点と実際の軌跡を両方確認しましょう。",
+          details: [
+            "Q学習では、ある行動の後も最善の行動を選んだ場合に得られる報酬を見積もります。この教材では、将来の報酬ほど重みを小さくして足し合わせた「割引累積報酬」を扱います。今回の報酬と次のマスの最大Q値を使って表を更新し、比較時は表を固定します。画面の報酬合計は割引なしで、Q値とは異なります。",
             "この実装は、マップ上の位置と上下左右の行動ごとに値を保存する表形式のQ学習です。ニューラルネットや操作のお手本は使いません。学習中は確率的に行動を試す探索を行い、比較中は探索と値の更新を止めます。各学習は同じ初期値と乱数シードから600回試行します。比較は80手を上限に同じマップの固定3開始位置で評価し、動きは最大16手の抜粋を再生します。3地点は学習にも使うため、未知のマップへの汎化や成功確率を示すものではありません。報酬設定が違うモデル同士では、報酬の合計だけで優劣を決められません。",
+          ],
         }
       : {
           overview:
-            "Choose a reward and help the robot reach the goal flag. The robot tries moves and learns from the rewards it receives. Unlike imitation learning, it learns without being shown example actions.",
+            "Reinforcement learning uses scores, called rewards, from the results of actions to learn how to act. Here arrival at the goal earns a reward. Compare the robot before and after training from the same starting positions; no example actions are provided.",
           goals: [
             "Compare behavior before and after learning from trials and rewards",
             "Distinguish trying moves to learn from watching a learned behavior",
@@ -1158,46 +1447,60 @@ export function guideCopyFor(stage: StageMeta): GuideCopy {
           exercise:
             "First compare the same three starts before and after learning with one reward setting; this is enough to finish. As an optional extension, learn again with Bonus reward. Can the robot collect rewards by revisiting ★ without reaching the flag? Results appear immediately, with a short motion excerpt.",
           insight:
+            "The robot learns behavior that earns reward. Depending on the reward rules, that may differ from reaching the intended goal. Inspect both the total score and the actual trajectory.",
+          details: [
+            "Q-learning estimates the return from an action followed by optimal behavior. Here discounted return adds rewards with smaller weights for more distant rewards. Updates combine the current reward with the largest Q value at the next cell; comparison keeps the table fixed. Displayed reward totals are undiscounted and differ from Q values.",
             "This lesson uses tabular Q-learning, storing a value for each grid position and each of four actions. It uses neither a neural network nor demonstrated actions. Training includes random exploration; evaluation disables both exploration and value updates. Each fit runs 600 trials from the same initial values and random seed. Evaluation allows up to 80 moves from three fixed starts; playback shows an excerpt of at most 16 moves. The starts also appear in training, so these results do not establish success probabilities or generalization to unseen maps. Reward totals under different rules are not directly comparable measures of performance.",
+          ],
         };
   }
   if (stage.id === "imitation_learning") {
     return getLang() === "ja"
       ? {
           overview:
-            "まず自分で操作を記録し、模倣学習の一種、Behavior Cloningを体験します。そのときの状況と操作のペアから、あなたの操作に近い値を予測するようニューラルネットの重みを学習します。操作の模倣誤差と、実際の走行成績を分けて確認します。",
+            "自分がロボットを操作した記録を使い、似た状況で似た操作を選ぶように学習させます。状況と操作の組を手掛かりにまねる方法を、行動模倣（Behavioral Cloning）と呼びます。学習前後を同じコースで走らせ、変化を比べましょう。",
           goals: [
-            "実演の操作をまねる学習目標と、走行の成功を区別する",
-            "同じ条件で学習前と学習後の走行を比べる",
-            "プログラムで生成した復帰データを追加し、走行の変化を比べる",
+            "記録した操作に近づくことと、走行に成功することを区別する",
+            "同じ条件で学習前後の走行を比べる",
+            "コースへ戻る例を加えたとき、走行がどう変わるかを比べる",
           ],
           steps: [
-            "「操作データを集める」から上下キー・タッチの説明を確認して開始する。3秒のカウントダウン後、約11秒の操作を失敗も含めて記録する",
-            "選択した記録が20件以上になったら学習する。記録した操作と学習前・学習後の予測を見て、同じ3条件で走行を比較する",
-            "必要なら復帰データ100件を追加して再学習する。前回と今回の使用データ・成功コース数・コース内にいた時間の割合を比較する",
+            "「操作データを集める」で操作方法を確認し、カウントダウン後に約11秒走らせる",
+            "20件以上の記録で学習し、学習前後を同じ3条件で比較する",
+            "必要なら「復帰データ」を加えて再学習し、コースに留まれた割合などを比べる",
           ],
           exercise:
-            "自分の操作データだけで学習したモデルと、同じ操作データに復帰データを加えたモデルを比較しましょう。操作をよくまねられても走行に失敗する場合はありますか。操作データ・復帰データは各100件まで。使うカテゴリを選べ、選択を外しても記録は消えません。復帰データは操作を20件以上記録すると用意できます。",
+            "自分の操作だけで学んだ場合と、コースへ戻る例（復帰データ）も加えた場合を比べましょう。記録した操作に近い出力でも、走行に失敗する場合はあるでしょうか。",
           insight:
-            "この実装は2→12→1のtanhネットで、記録した操作との二乗誤差をAdamで240エポック学習します。操作データはあなたの入力、復帰データはずれた位置から中央へ戻るプログラムの走行記録です。学習処理に制御式や試験成績は渡さず、失敗操作も学習対象になります。学習データでの一致は未知状態での成功を保証せず、閉ループでは小さな誤差から記録とは違う状態へ進むことがあります。固定試験の反復も実機への汎化を証明しません。",
+            "記録にはうまくいった操作だけでなく、失敗した操作も含まれます。記録をよくまねることと、走行に成功することを分けて確かめましょう。",
+          details: [
+            "ニューラルネットは、入力を受け取って出力を計算するしくみです。学習では、記録した操作とのずれが小さくなるよう、計算に使う重みを調整します。Adamはその調整方法、エポックは学習データを一巡する回数の単位です。",
+            "操作データと復帰データは各100件まで使えます。復帰データは、コースからずれた場所から戻るプログラムの記録で、自分の操作を20件以上集めると追加できます。",
+            "この実装は2→12→1のtanhネットで、記録した操作との平均二乗誤差（MSE: Mean Squared Error）をAdamで240エポック学習します。操作データはあなたの入力、復帰データはずれた位置から中央へ戻るプログラムの走行記録です。学習処理に制御式や試験成績は渡さず、失敗操作も学習対象になります。学習データでの一致は未知状態での成功を保証せず、閉ループでは小さな誤差から記録とは違う状態へ進むことがあります。固定試験の反復も実機への汎化を証明しません。",
+          ],
         }
       : {
           overview:
-            "Start by recording your own controls, then explore Behavior Cloning, one form of imitation learning. Fit a neural network to predict your recorded actions from observations, and inspect imitation error separately from driving performance.",
+            "Train a model on your driving records to choose similar actions in similar situations. Learning from observation–action pairs in this way is called Behavioral Cloning. Compare driving before and after training on the same courses.",
           goals: [
-            "Distinguish imitating demonstrated actions from succeeding at driving",
-            "Compare driving before and after training under identical conditions",
-            "Compare driving after adding Recovery data generated by a programmed controller",
+            "Distinguish matching recorded actions from successful driving",
+            "Compare before and after training under the same conditions",
+            "Compare driving after adding examples of returning to the course",
           ],
           steps: [
-            "Choose Record your driving, read the Up/Down keyboard and touch instructions, and start. After a 3-second countdown, record about 11 seconds of your controls, including mistakes",
-            "Train with at least 20 selected pairs. Inspect the recorded action and before/after predictions, then compare driving under the same 3 conditions",
-            "Optionally add 100 Recovery pairs and retrain. Compare previous and current models by their training data, successful courses and percentage of time inside the course band",
+            "Choose Record your driving, read the controls and drive for about 11 seconds after the countdown",
+            "Train with at least 20 records, then compare before and after in the same three conditions",
+            "Optionally add Recovery data, retrain and compare results such as time kept inside the course",
           ],
           exercise:
-            "Compare training on your controls alone with training on the same controls plus Recovery data. Can imitation error be low while driving fails? Each of the two categories holds up to 100 pairs. Choose which categories to use; turning one off does not delete its data. Recovery collection becomes available after recording at least 20 manual pairs.",
+            "Compare learning from your records alone with learning from those records plus examples of returning to the course. Can outputs match recorded actions well while the robot still fails to drive successfully?",
           insight:
-            "This implementation fits a 2→12→1 tanh network to recorded actions using MSE and Adam for 240 epochs. Manual data records your inputs; Recovery data records a programmed controller returning toward the course center from displaced positions. Fitting has no access to the controller formula or test scores. Mistakes remain training targets. A good fit does not guarantee success in unseen states; small errors in closed-loop execution can lead away from recorded states. Repeated fixed tests do not establish transfer to hardware.",
+            "The records include mistakes as well as successful controls. Check matching recorded actions separately from successful driving.",
+          details: [
+            "A neural network calculates outputs from inputs. Training adjusts its weights to reduce differences from the recorded actions. Adam is a method for making these adjustments; an epoch is one pass through the training data.",
+            "You can use up to 100 manual records and 100 recovery records. Recovery data is generated by a programmed controller returning from displaced positions and becomes available after at least 20 manual records.",
+            "This implementation fits a 2→12→1 tanh network to recorded actions using MSE (Mean Squared Error) and Adam for 240 epochs. Manual data records your inputs; Recovery data records a programmed controller returning toward the course center from displaced positions. Fitting has no access to the controller formula or test scores. Mistakes remain training targets. A good fit does not guarantee success in unseen states; small errors in closed-loop execution can lead away from recorded states. Repeated fixed tests do not establish transfer to hardware.",
+          ],
         };
   }
   if (getLang() === "en") {
@@ -1206,7 +1509,9 @@ export function guideCopyFor(stage: StageMeta): GuideCopy {
     if (seed) {
       const lowerFirst = (value: string): string => value.charAt(0).toLowerCase() + value.slice(1);
       return {
-        overview: `Your task is to ${lowerFirst(seed.action)}. This stage helps you ${lowerFirst(seed.goal)}. ${seed.observe}, then connect what you see to the underlying ROS 2 data flow.`,
+        overview: seed.details
+          ? `${seed.action}. ${seed.observe}.`
+          : `Your task is to ${lowerFirst(seed.action)}. This stage helps you ${lowerFirst(seed.goal)}. ${seed.observe}, then connect what you see to the underlying ROS 2 data flow.`,
         goals: seed.goals ?? [
           seed.goal,
           `Connect the onscreen behavior to ${interfaceName} and the ROS 2 graph`,
@@ -1219,6 +1524,7 @@ export function guideCopyFor(stage: StageMeta): GuideCopy {
         ],
         exercise: seed.exercise,
         insight: seed.insight,
+        details: seed.details,
       };
     }
     return {
@@ -1282,7 +1588,7 @@ export function cardPreviewFor(stage: StageMeta): CardPreview {
       icon: "↗",
       action:
         getLang() === "ja"
-          ? "ごほうびを選ぶ → 学習する → ロボットの動きを見る"
+          ? "報酬を設定 → 学習する → 動きの変化を比べる"
           : "Choose rewards → learn → watch the robots",
     };
   if (stage.id === "imitation_learning")

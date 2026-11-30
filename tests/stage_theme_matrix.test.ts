@@ -4,6 +4,7 @@
 // not rasterized: this checks runtime/lifecycle behavior, not visual contrast.
 import test, { after, afterEach, before } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import { Window } from "happy-dom";
 import { createServer, type ViteDevServer } from "vite";
@@ -21,11 +22,15 @@ let server: ViteDevServer;
 let stage: Stage | undefined;
 let theme: typeof import("../src/core/theme");
 const descriptors = new Map<string, PropertyDescriptor | undefined>();
-const recordings = new WeakMap<HTMLCanvasElement, { colors: string[]; paints: number }>();
+const recordings = new WeakMap<
+  HTMLCanvasElement,
+  { colors: string[]; images: string[]; paints: number }
+>();
 let totalPaints = 0;
+let recordImagePixels = false;
 
 function canvasContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
-  const recording = { colors: [] as string[], paints: 0 };
+  const recording = { colors: [] as string[], images: [] as string[], paints: 0 };
   recordings.set(canvas, recording);
   const pixels = (width: number, height: number) => ({
     width,
@@ -54,6 +59,16 @@ function canvasContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
         for (const value of args)
           if (typeof value === "number")
             assert.ok(Number.isFinite(value), `${String(key)} received a non-finite coordinate`);
+        if (recordImagePixels && key === "putImageData") {
+          const image = args[0] as ImageData;
+          recording.images.push(
+            `${image.width}x${image.height}:${createHash("sha256").update(image.data).digest("hex")}`,
+          );
+        }
+        if (recordImagePixels && key === "drawImage") {
+          const source = recordings.get(args[0] as HTMLCanvasElement);
+          if (source && source !== recording) recording.images.push(...source.images);
+        }
         if (/^(fill|stroke|drawImage|putImageData)/.test(String(key))) {
           recording.paints++;
           totalPaints++;
@@ -130,6 +145,7 @@ before(async () => {
 });
 
 afterEach(() => {
+  recordImagePixels = false;
   stage?.dispose();
   stage = undefined;
   document.getElementById("stage-overlay")!.replaceChildren();
@@ -183,14 +199,63 @@ for (const { category, id } of sources) {
       getBestTime: () => undefined,
     } as unknown as GameContext;
     stage = module.default.build();
+    recordImagePixels = id === "image_processing";
     stage!.init(context);
     stage!.update(0.1);
     const startsBeforeSwitch = starts;
-    const firstControl = overlay.querySelector<HTMLElement>("button, input, select");
+    const imagePanel =
+      id === "image_processing" ? document.getElementById("image-basics-lab") : null;
+    if (id === "image_processing") assert.ok(imagePanel);
+    const firstControl = (imagePanel ?? overlay).querySelector<HTMLElement>(
+      "button, input, select",
+    );
     firstControl?.focus();
 
     function drawColors(): string[] {
+      if (imagePanel) {
+        assert.equal(getComputedStyle(imagePanel).display === "none", false);
+        const snapshots: string[] = [];
+        for (const mode of ["pixels", "rgb", "gray", "noise"]) {
+          for (const image of imagePanel.querySelectorAll<HTMLCanvasElement>("canvas")) {
+            const previous = recordings.get(image);
+            if (previous) {
+              previous.colors.length = 0;
+              previous.images.length = 0;
+              previous.paints = 0;
+            }
+          }
+          imagePanel.querySelector<HTMLButtonElement>(`[data-mode="${mode}"]`)!.click();
+          stage!.draw();
+          const canvases = [
+            ...imagePanel.querySelectorAll<HTMLCanvasElement>("canvas[data-image]"),
+          ];
+          assert.equal(canvases.length, 2);
+          for (const image of canvases) {
+            assert.ok(image.isConnected);
+            assert.equal(getComputedStyle(image).display === "none", false);
+            assert.equal(image.closest("[hidden]"), null);
+            const frame = recordings.get(image)!;
+            assert.ok(frame?.paints > 0, `${mode}/${image.dataset.image} must draw its image`);
+            if (image.dataset.image === "before" || mode === "gray" || mode === "noise")
+              assert.ok(
+                frame.images.length > 0,
+                "Image views must draw their underlying pixel data",
+              );
+            snapshots.push(
+              JSON.stringify({
+                mode,
+                side: image.dataset.image,
+                colors: frame.colors,
+                images: frame.images,
+              }),
+            );
+          }
+        }
+        firstControl?.focus();
+        return snapshots;
+      }
       recording.colors.length = 0;
+      recording.images.length = 0;
       recording.paints = 0;
       stage!.draw();
       assert.ok(recording.paints > 0, `${id} must draw its scene`);
@@ -199,7 +264,15 @@ for (const { category, id } of sources) {
     const light = drawColors();
     theme.setTheme("dark");
     const dark = drawColors();
-    assert.notDeepEqual(dark, light, `${id} must respond to a live theme change`);
+    if (imagePanel) {
+      // CSS supplies the themed interface; browser review checks its actual
+      // appearance. The image data and RGB colour experiment must stay literal.
+      assert.deepEqual(
+        dark,
+        light,
+        "Changing the UI theme must not recolour image data or the RGB experiment",
+      );
+    } else assert.notDeepEqual(dark, light, `${id} must respond to a live theme change`);
     theme.setTheme("light");
     assert.deepEqual(drawColors(), light, `${id} must restore the light palette`);
     assert.equal(starts, startsBeforeSwitch, "Theme switching must not restart a recording");
@@ -213,6 +286,7 @@ for (const { category, id } of sources) {
     drawColors();
     stage!.dispose();
     stage = undefined;
+    if (imagePanel) assert.equal(document.getElementById("image-basics-lab"), null);
     const paintsAfterDispose = totalPaints;
     theme.setTheme("dark");
     theme.setTheme("light");

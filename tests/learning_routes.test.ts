@@ -234,7 +234,8 @@ test("completion explains only the next available lesson and removes stale guida
   );
   show("behavior_tree");
   assert.match(element("clear-next-lesson").textContent!, /L15/);
-  assert.match(element("clear-next-lesson").textContent!, /Reduce noise and extract edges/);
+  assert.match(element("clear-next-lesson").textContent!, /cells and colours form an image/);
+  assert.doesNotMatch(element("clear-next-lesson").textContent!, /extract edges/);
   show("world_model");
   assert.equal(document.getElementById("clear-next-lesson"), null);
   assert.equal(element("next-stage").hasAttribute("aria-describedby"), false);

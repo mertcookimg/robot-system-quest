@@ -590,16 +590,20 @@ export default defineStage({
       en: "Feedback mission — same map, closed loop",
     },
     learn: {
-      ja: "時間の代わりに、Odometryの距離と角度を終了条件にします。ここではシミュレーションの姿勢を誤差のないOdometryとして扱い、外乱も加えません。終了判定に使う情報をFeedforward制御と比べましょう。経路のずれを連続修正する制御は行いません。",
-      en: "Use odometry distance and angle as stopping conditions instead of elapsed time. Here the simulator's pose acts as error-free odometry, without added disturbances. Compare the stopping information with feedforward control; this controller does not continuously correct route errors.",
+      ja: "進む距離と曲がる角度を指定して、壁のあるコースを走ります。移動量の推定（Odometry）を読み、指定した量に達すると次の動作へ進みます。時間で動かすLessonと、動作を終えるために使う情報を比べましょう。",
+      en: "Specify distances and turning angles to navigate a course with walls. Each block reads estimated movement (odometry) and advances to the next block once its target is reached. Compare this stopping information with the lesson that uses elapsed time.",
     },
     goal: {
       ja: "go_straight / turn_left / turn_rightだけを使って壁を避け、GOALに到達しましょう。",
       en: "Use only go_straight / turn_left / turn_right to dodge the walls and reach GOAL.",
     },
     first: {
-      ja: "go_straight（distance）とturn_left（angle）を組み合わせてブロックを並べ、▶ RUNで確認しましょう。",
-      en: "Combine go_straight(distance) and turn_left(angle) blocks, then press ▶ RUN to verify.",
+      ja: "go_straightでdistance（進む距離）、turn_leftまたはturn_rightでangle（曲がる角度）を指定します。ブロックを並べて▶ RUNを押し、まず最初の直進の距離だけを調整しましょう。",
+      en: "Set distance in go_straight and angle in turn_left or turn_right. Arrange the blocks, press ▶ RUN, and first adjust only the initial straight-move distance.",
+    },
+    details: {
+      ja: "フィードバックに使うのは、各動作を終えるための距離・角度です。壁の位置を検出したり、経路からのずれを連続修正したりする制御は含みません。この教材は外からの影響を加えず、正確な位置・向きをOdometryとして使います。実機では移動量の推定誤差や停止までの移動も考える必要があります。",
+      en: "Feedback here supplies the distance and angle for deciding when each move ends. It does not detect walls or continuously correct route deviations. This simulation has no added disturbances and supplies exact pose as odometry. Real robots also need to account for estimation error and motion before coming to a stop.",
     },
   },
   build: makeFeedbackMission,

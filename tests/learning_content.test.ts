@@ -93,4 +93,14 @@ test("unknown IDs and callers changing returned term arrays do not corrupt guida
     assert.equal(getGlossaryTerm(id, "ja"), undefined);
   getLessonLearning("pubsub_builder", "ja")!.terms.length = 0;
   assert.ok(getLessonLearning("pubsub_builder", "ja")!.terms.includes("pubsub"));
+  const imageBasics = getLessonLearning("image_processing", "ja")!;
+  assert.deepEqual(imageBasics.introTerms, []);
+  assert.ok(imageBasics.terms.includes("rgb"));
+  imageBasics.introTerms!.push("rgb");
+  imageBasics.terms.length = 0;
+  for (const lang of ["ja", "en"] as const) {
+    const fresh = getLessonLearning("image_processing", lang)!;
+    assert.deepEqual(fresh.introTerms, [], "An introductory term override must also be copied");
+    assert.ok(fresh.terms.includes("rgb"), "Detailed terms remain independently available");
+  }
 });

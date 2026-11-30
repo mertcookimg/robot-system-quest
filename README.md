@@ -348,10 +348,10 @@ gamepads. Check both Japanese and English.
 | L13 | `navigation` | Navigation — send a goal and follow an A* path |
 | L14 | `behavior_tree` | Behavior Tree |
 | L15 | `image_processing` | Image Processing |
-| L16 | `edge_detection` | Camera + Teleop — observe Image Processing while driving |
+| L16 | `edge_detection` | Extract edges from brightness changes |
 | L17 | `object_detection` | Simulated Object Detection |
 | L18 | `joint_teleop` | JointState — jog each joint directly and watch the tip (forward kinematics) |
-| L19 | `ik_reach` | Inverse Kinematics — command the tip pose, solve back for joint angles |
+| L19 | `ik_reach` | Inverse Kinematics — command the tip position, solve back for joint angles |
 | L20 | `pick_place` | Pick & Place — grasp and transport |
 | L21 | `imitation_learning` | Imitation Learning Mini Lab |
 | L22 | `reinforcement_learning` | Reinforcement Learning Mini Lab |

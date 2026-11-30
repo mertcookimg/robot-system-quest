@@ -9,6 +9,7 @@ export interface LessonLearning {
   question: string;
   answer: string;
   terms: string[];
+  introTerms?: string[];
   next?: { id: string; reason: string };
 }
 
@@ -20,6 +21,7 @@ interface LessonSource {
   question: Copy;
   answer: Copy;
   terms: string[];
+  introTerms?: string[];
   nextReason?: Copy;
 }
 
@@ -28,18 +30,18 @@ const lessons: Record<string, LessonSource> = {
     group: "communication",
     purpose: ["メッセージを送り、受け取る", "Send and receive messages"],
     observe: [
-      "まずTopic名とMessage型が同じ端子どうしをつなぎ、流れるメッセージとロボットの動きを見ましょう。",
-      "First connect endpoints with matching topic names and message types, then watch the messages and the robot's motion.",
+      "まず送り先の名前（Topic名）とデータの形式（Message型）が同じ端子をつなぎます。メッセージが流れると、ロボットの動きはどう変わるでしょうか。",
+      "First connect ports with the same destination name (Topic) and data format (Message type). Watch how the robot's motion changes when messages begin to flow.",
     ],
     question: [
       "Topic名が同じなら、Message型が違っていてもつなげられるでしょうか？",
       "Can endpoints connect if their topic names match but message types differ?",
     ],
     answer: [
-      "この教材ではTopic名とMessage型の両方が一致する必要があります。実際のROS 2ではQoS設定の互換性なども必要です。",
-      "Both the topic name and message type must match here. Real ROS 2 communication also requires compatible QoS policies and other conditions.",
+      "つなげられません。届け先の名前が同じでも、情報の項目や形式が違うと受け取れないためです。この教材は名前と型を確認します。実際のROS 2ではQoS（Quality of Service：通信の設定）の互換性なども必要です。",
+      "No. The destination name can match while the data fields and format differ. This lesson checks the name and type. Real ROS 2 also needs compatible QoS (Quality of Service) communication settings and other conditions.",
     ],
-    terms: ["ros2", "pubsub", "qos"],
+    terms: ["ros2", "pubsub", "topic", "message_type"],
     nextReason: [
       "Topicへ配信する方式と、要求ごとに応答を受け取る方式を比べます。",
       "Compare publishing to a topic with receiving a response to each request.",
@@ -49,18 +51,18 @@ const lessons: Record<string, LessonSource> = {
     group: "communication",
     purpose: ["要求と応答を1往復させる", "Exchange a request and response"],
     observe: [
-      "まず名前と型が一致するClientとServerをつなぎ、CALLを押します。接続だけでは送られなかった要求と、その応答を見ましょう。",
-      "First connect a Client and Server with matching names and types, then press CALL. Watch the request and response; connecting alone did not send a request.",
+      "名前と型が一致する、依頼する側（Client）と処理する側（Server）をつなぎ、CALLを押します。要求が送られ、応答が返る1往復を見ましょう。",
+      "Connect the requester (Client) and worker (Server) with matching names and types, then press CALL. Watch one request go out and one response return.",
     ],
     question: [
       "接続しただけで、要求は繰り返し送られるでしょうか？",
       "Does connecting alone repeatedly send requests?",
     ],
     answer: [
-      "送られません。ClientがCALLで要求を送り、その要求に対してServerが応答します。",
-      "No. The client sends a request with CALL, and the server responds to that request.",
+      "送られません。この教材ではCALLを押すたびにClientから要求を送り、Serverがその要求への応答を返します。つなぐことと、処理を頼むことは別の操作です。",
+      "No. Each CALL sends a request from the client and the server returns a response to it. Connecting and requesting work are separate steps here.",
     ],
-    terms: ["ros2", "service"],
+    terms: ["service", "client", "server"],
     nextReason: [
       "処理の途中経過も受け取れるActionへ進みます。",
       "Explore actions, which can also report progress during execution.",
@@ -70,8 +72,8 @@ const lessons: Record<string, LessonSource> = {
     group: "communication",
     purpose: ["処理の途中経過と結果を受け取る", "Receive progress and a final result"],
     observe: [
-      "まず名前と型が一致するClientとServerをつなぎます。この教材では接続するとGoalが送られます。途中のFeedbackと完了時のResultを見分けましょう。",
-      "First connect a Client and Server with matching names and types. This lesson then sends a Goal automatically. Distinguish progress Feedback from the final Result.",
+      "名前と型が一致するClientとServerをつなぐと、この教材では目標（Goal）が送られます。動作中に届く途中経過（Feedback）と、最後に届く結果（Result）を見分けましょう。",
+      "Connect a Client and Server with matching names and types; this lesson then sends a target (Goal). Distinguish the progress reports (Feedback) during motion from the final outcome (Result).",
     ],
     question: [
       "Feedbackを受け取ったら、処理は完了したと言えるでしょうか？",
@@ -81,7 +83,7 @@ const lessons: Record<string, LessonSource> = {
       "Feedbackは途中経過です。完了時のResultとは役割が異なります。Actionはキャンセル要求も扱えます。",
       "Feedback reports progress; it has a different role from the final result. Actions also support cancellation requests.",
     ],
-    terms: ["ros2", "action"],
+    terms: ["action", "client", "server"],
     nextReason: [
       "通信の種類を比べた後は、Nodeの設定値と動きの関係を試します。",
       "After comparing communication patterns, explore node settings and motion.",
@@ -102,7 +104,7 @@ const lessons: Record<string, LessonSource> = {
       "そうとは限りません。旋回や加速との組み合わせで経路から外れたり、衝突したりします。同じ条件で1つずつ変えて確かめましょう。",
       "Not necessarily. Turning and acceleration also matter; the robot may leave the path or collide. Compare one change at a time under the same conditions.",
     ],
-    terms: ["ros2", "parameter"],
+    terms: ["node", "parameter"],
     nextReason: [
       "設定を調整する経験を使い、速度と時間から移動量を計算します。",
       "Use your experience with settings to calculate motion from speed and time.",
@@ -112,16 +114,16 @@ const lessons: Record<string, LessonSource> = {
     group: "motion",
     purpose: ["速度と時間から移動量を決める", "Determine motion from speed and time"],
     observe: [
-      "直進の時間を同じにしてlinearだけ変え、進む距離を比べましょう。",
-      "Keep a straight block's duration fixed, change only linear, and compare distance travelled.",
+      "直進の時間（duration）を同じにして、速度（linear）だけを変えます。「距離＝速度×時間」で予想し、実際に進む距離と比べましょう。",
+      "Keep the straight block's time (duration) fixed and change only its speed (linear). Predict the distance using distance = speed × time, then compare with the motion.",
     ],
     question: [
       "一定速度で同じ距離を進むとき、速度を2倍にしたら時間はどうなりますか？",
       "For constant speed over the same distance, how does time change when speed doubles?",
     ],
     answer: [
-      "加減速や滑りを考えない一定速度のモデルでは、時間は半分です。距離＝速度×時間の関係を使います。",
-      "In a constant-speed model without acceleration or slip, time halves: distance = speed × time.",
+      "加減速や滑りを考えない一定速度のモデルでは、時間は半分です。「距離＝速度×時間」を使います。たとえば0.5 m/sで2秒、または1 m/sで1秒進むと、どちらも1 mです。m/sは1秒あたりに進むメートル数です。",
+      "In a constant-speed model without acceleration or slip, time halves: distance = speed × time. For example, 0.5 m/s for 2 seconds and 1 m/s for 1 second both give 1 metre. m/s means metres travelled per second.",
     ],
     terms: ["feedforward", "ros2"],
     nextReason: [
@@ -133,16 +135,16 @@ const lessons: Record<string, LessonSource> = {
     group: "motion",
     purpose: ["時間で区切った指令で壁を避ける", "Navigate around walls using timed commands"],
     observe: [
-      "まずRUNで曲がり始める位置を見ます。最初の直進ブロックの時間だけを変え、同じ開始位置から軌跡を比べましょう。",
-      "First press RUN and watch where turning begins. Change only the first straight block's duration, then compare paths from the same start.",
+      "まずRUNで曲がり始める位置を見ます。最初の直進ブロックの時間（duration）だけを変え、同じ開始位置から通った道筋を比べましょう。",
+      "First press RUN and watch where turning begins. Change only the first straight block's time (duration), then compare the paths travelled from the same start.",
     ],
     question: [
       "途中で進む距離が予定より短くなった場合、この方式は自動で補正するでしょうか？",
       "If a move falls short of the planned distance, does this method correct it automatically?",
     ],
     answer: [
-      "この教材の時間ベースの指令は、移動結果を停止条件に使いません。実機で滑りなどが起きても、それだけでは距離を補正できません。",
-      "These timed commands do not use the resulting motion as a stopping condition. On a real robot, this alone cannot correct distance errors such as those caused by slip.",
+      "自動では補正しません。決めた時間が来たら次へ進むため、実際に進んだ距離を確認していないからです。実機で車輪が滑るなどして距離がずれても、この方法だけでは修正できません。",
+      "No. The command ends when its set time expires, without checking the distance actually travelled. On real robots, this alone cannot correct distance errors such as those caused by wheel slip.",
     ],
     terms: ["feedforward", "ros2"],
     nextReason: [
@@ -154,8 +156,8 @@ const lessons: Record<string, LessonSource> = {
     group: "motion",
     purpose: ["推定した移動量で動作を終える", "End motion using estimated displacement"],
     observe: [
-      "同じ開始位置でdistanceを固定し、velocityを0より大きい範囲で変えて、距離と動作時間を比べましょう。",
-      "From the same start, keep distance fixed and vary positive velocity; compare travelled distance and motion time.",
+      "同じ開始位置で目標距離（distance）を固定し、速度（velocity）を0より大きい範囲で変えます。止まるまでの距離と時間を比べましょう。",
+      "From the same start, keep the target distance fixed and vary positive velocity (speed). Compare the distance travelled and time taken before stopping.",
     ],
     question: [
       "障害物に阻まれず同じ距離を直進するとき、速度を上げると何が変わるでしょうか？",
@@ -196,8 +198,8 @@ const lessons: Record<string, LessonSource> = {
     group: "motion",
     purpose: ["周囲の距離から進む向きを選ぶ", "Choose motion from surrounding distances"],
     observe: [
-      "まずRUNで前方・左右の距離を見ます。threshold（切り替えの閾値）だけを変え、前進をやめる距離と、その後の旋回・停止を比べましょう。",
-      "First press RUN and watch the front and side ranges. Change only threshold; compare where forward motion ends and whether the robot then turns or stops.",
+      "まずRUNで前方・左右の距離を見ます。threshold（動作を切り替える境目の距離。閾値）だけを変え、どこで前進をやめ、曲がるか止まるかを比べましょう。",
+      "First press RUN and watch the front and side distances. Change only threshold, the distance boundary for changing action. Compare where forward motion ends and whether the robot turns or stops.",
     ],
     question: [
       "障害物を避けられれば、必ず目的地へ到着できるでしょうか？",
@@ -217,16 +219,16 @@ const lessons: Record<string, LessonSource> = {
     group: "spatial",
     purpose: ["観測点を別の座標系で表す", "Express observations in another coordinate frame"],
     observe: [
-      "まずyaw（向き）の設定だけを変え、壁に対するスキャン点のずれを見ましょう。変えているのは座標変換の設定で、センサーの実際の取り付け位置ではありません。",
-      "First change only yaw, the orientation setting, and watch scan points shift relative to the walls. You are editing the coordinate transform, not moving the actual sensor mount.",
+      "まずyaw（向き）の設定だけを変え、測った点と壁のずれを見ましょう。点の位置を表す基準の関係（座標変換）を調整しており、センサーの実際の取り付け位置は変わりません。",
+      "First change only yaw, the orientation setting, and watch measured points shift relative to the walls. You are changing the relationship between position references (a coordinate transform); the actual sensor mount stays fixed.",
     ],
     question: [
       "距離の測定が正しくても、座標変換が違うと点は正しい場所に表示されますか？",
       "If range measurements are correct but the transform is wrong, are points displayed in the right place?",
     ],
     answer: [
-      "正しく表示されません。距離だけでなく、センサーの位置と向きの関係も必要です。",
-      "No. Correct placement needs the sensor's relative position and orientation as well as the ranges.",
+      "正しく表示されません。同じ距離の点でも、どこからどの向きに測ったかで位置が変わるためです。センサーとロボットの位置・向きの関係も必要です。",
+      "No. A point at the same measured distance can be in different places depending on where the measurement starts and which direction it faces. The sensor's position and orientation relative to the robot are also needed.",
     ],
     terms: ["tf2", "lidar"],
     nextReason: [
@@ -236,7 +238,7 @@ const lessons: Record<string, LessonSource> = {
   },
   mapping_mission: {
     group: "spatial",
-    purpose: ["観測を重ねて格子地図を作る", "Build a grid map from observations"],
+    purpose: ["観測を重ねてマス目の地図を作る", "Build a grid map from observations"],
     observe: [
       "WASDまたは矢印キーでロボットを動かし、まだ見ていない場所へ進みます。地図の未知のマスが、空き・障害物の観測で更新される様子を見ましょう。",
       "Use WASD or the arrow keys to move into an unexplored area. Watch unknown map cells update as free or occupied space is observed.",
@@ -246,7 +248,7 @@ const lessons: Record<string, LessonSource> = {
       "Does this lesson estimate the robot's location while building its map?",
     ],
     answer: [
-      "この教材では位置・姿勢を既知として地図だけを作ります。地図と自己位置を同時に推定するSLAM全体とは区別します。",
+      "この教材では、ロボットの位置と向きは分かっているものとして地図だけを作ります。自分の居場所も同時に見積もるSLAM全体は実行していません。",
       "This lesson assumes known poses and constructs only the map. Distinguish this from full SLAM, which jointly estimates location and a map.",
     ],
     terms: ["lidar", "slam"],
@@ -267,8 +269,8 @@ const lessons: Record<string, LessonSource> = {
       "Does a concentrated particle cloud always mean the estimated position is correct?",
     ],
     answer: [
-      "必ずとは言えません。似た形の場所や観測の誤りで、違う候補へ集中する場合もあります。地図と観測の対応を確かめます。",
-      "No. Similar-looking places or observation errors can concentrate particles at an incorrect hypothesis. Check agreement between map and observations.",
+      "必ずとは言えません。似た形の部屋や測定のずれによって、間違った場所に候補が集まることもあります。地図の壁と、実際に観測した壁の位置関係が合うかも確かめます。",
+      "No. Similar-looking rooms or measurement errors can concentrate candidates in the wrong place. Also check whether the mapped walls agree with the walls observed by the robot.",
     ],
     terms: ["amcl", "mcl", "lidar", "slam"],
     nextReason: [
@@ -280,16 +282,16 @@ const lessons: Record<string, LessonSource> = {
     group: "behavior",
     purpose: ["目標までの経路と走行を確かめる", "Explore planning and motion to a goal"],
     observe: [
-      "目標の位置と向きを指定し、計算された経路と実際の走行軌跡を区別して見ましょう。",
-      "Set a goal position and heading; distinguish the planned path from the travelled trajectory.",
+      "目標の位置と向きを指定します。計算された予定の道筋（経路）と、実際に通った道筋（軌跡）を見比べましょう。",
+      "Set a goal position and heading. Compare the planned path with the trace of the robot's actual movement.",
     ],
     question: [
       "経路を計算することと、その経路に沿って動くことは同じ処理でしょうか？",
       "Are calculating a path and moving along it the same operation?",
     ],
     answer: [
-      "異なります。計画器が経路を求め、制御器が追従する速度指令を決めます。この教材は両者を簡略化しています。",
-      "No. A planner finds a path; a controller chooses velocity commands to follow it. Both are simplified in this lesson.",
+      "異なります。計画器は「どの道を通るか」を求め、制御器は「その道に沿うには、どの速さで進み、曲がるか」を決めます。この教材は両方を簡略化して再現しています。",
+      "No. A planner finds which route to take; a controller chooses how fast to move and turn to follow it. Both are simplified in this lesson.",
     ],
     terms: ["nav2", "astar", "odometry"],
     nextReason: [
@@ -304,8 +306,8 @@ const lessons: Record<string, LessonSource> = {
       "Choose straight motion or a detour from a condition",
     ],
     observe: [
-      "条件の返り値と、親ノードが次に選ぶ枝。同じ木で通路が空いている場合と、ふさがっている場合を確かめます。",
-      "The condition's return status and the parent's next branch. Test the same tree with the passage open and blocked.",
+      "同じ木を、通路が空いている場合と、ふさがっている場合で動かします。「通路が空いている？」の判定結果と、その後に実行される枝を見ましょう。",
+      "Run the same tree with the passage open and blocked. Watch the result of “Is the passage open?” and which branch executes next.",
     ],
     question: [
       "「通路が空いている？」がSUCCESSを返したら、ゴールに着いたと言えるでしょうか？",
@@ -323,41 +325,49 @@ const lessons: Record<string, LessonSource> = {
   },
   image_processing: {
     group: "vision",
-    purpose: ["ノイズを減らし、輪郭を取り出す", "Reduce noise and extract edges"],
+    purpose: [
+      "画像のマスと色のしくみを知り、ざらつきを減らす",
+      "Explore how cells and colours form an image, then reduce graininess",
+    ],
     observe: [
-      "まずRUNで抽出した輪郭とお手本を見比べます。ぼかしのsigmaだけを変え、残るノイズ・失われる輪郭・F1スコアの変化を見ましょう。",
-      "First press RUN and compare the extracted edges with the reference. Change only the blur's sigma; watch remaining noise, missing edges and the F1 score.",
+      "カップとレモンの境目を拡大し、色のマスを見つけましょう。次に赤・緑・青で色をつくり、白黒の画像と比べます。ノイズ低減では、背景のざらつきと布の細い模様に注目します。",
+      "Magnify the cup–lemon boundary to find coloured cells. Then make colours with red, green and blue, and compare a grayscale image. For noise reduction, watch the background's speckles and the cloth's fine pattern.",
     ],
     question: [
-      "ぼかしを強めれば、輪郭の抽出はいつでも良くなるでしょうか？",
-      "Does stronger blur always improve edge extraction?",
+      "ざらつきを減らすために強くぼかすと、細い線はどうなるでしょうか？",
+      "What happens to fine lines when you use stronger blur to reduce graininess?",
     ],
     answer: [
-      "ノイズは減っても、細かい輪郭も失われる場合があります。正解との一致を見ながら調整します。簡易Cannyでは非最大値抑制を省略しています。",
-      "Blur can reduce noise but also remove fine edges. Compare with reference edges when tuning. This simplified Canny omits non-maximum suppression.",
+      "ざらつきが目立たなくなる一方、細い線や物の境目もぼやけます。近くの画素の値を混ぜる処理は、ノイズだけを選んで消すわけではありません。処理前後の同じ場所を比べましょう。",
+      "Graininess becomes less noticeable, but fine lines and object boundaries also become blurred. Combining nearby pixel values does not selectively remove only noise. Compare the same area before and after processing.",
     ],
-    terms: ["opencv", "nms", "f1"],
+    terms: ["pixel", "rgb", "grayscale", "gaussian"],
+    introTerms: [],
     nextReason: [
-      "同じ画像処理を、視点が変わる走行中の画像で試します。",
-      "Apply the same operations to images whose viewpoint changes while driving.",
+      "次は、明るさが大きく変わる場所（エッジ）を取り出し、どの境目が残るかを比べます。",
+      "Next, extract edges where image brightness changes sharply.",
     ],
   },
   edge_detection: {
     group: "vision",
-    purpose: ["視点と設定を変えて輪郭を比べる", "Compare edges across viewpoints and settings"],
+    purpose: [
+      "明るさの変化から、画像の境目を取り出す",
+      "Find image edges from changes in brightness",
+    ],
     observe: [
-      "設定を固定して位置や向きを変え、入力画像と輪郭画像の変化を比べましょう。",
-      "Keep processing settings fixed, change position or heading, and compare input and edge images.",
+      "調整するときは「画像を固定して比べる」で同じ画像を使い、「細かな変化も拾う」と「検出を絞る」を比べましょう。次に、L15で試したなめらかにする強さだけを変えてみます。",
+      "When adjusting settings, choose Freeze image to compare. Compare Pick up fine changes with Narrow detection on the same image. Then change only the smoothing strength you explored in L15.",
     ],
     question: [
-      "設定が同じでも、見る向きや距離が変わると輪郭は変わるでしょうか？",
-      "With identical settings, can viewing angle and distance change the edges?",
+      "検出を絞ると、必要な線だけが残るでしょうか？",
+      "Does narrowing detection leave only the edges you need?",
     ],
     answer: [
-      "変わります。視点によって画像内の形・大きさ・見える範囲が変わるためです。設定の影響と視点の影響を分けて確かめましょう。",
-      "Yes. Viewpoint changes image shapes, sizes and visibility. Check viewpoint effects separately from setting effects.",
+      "そうとは限りません。明るさの変化が弱い線を除くと、ざらつきの反応が減る一方、残したい物の境目も消えることがあります。処理は線の意味を判断していません。同じ画像で設定を比べてから、見る向きや距離を変えて確かめましょう。",
+      "Not necessarily. Rejecting weaker brightness changes can reduce responses to noise, but also remove object boundaries you want to keep. The processing does not understand what an edge means. Compare settings on one image before changing viewing angle or distance.",
     ],
     terms: ["opencv", "nms"],
+    introTerms: [],
     nextReason: [
       "輪郭を取り出す処理と、物体の種類・領域を出力する検出を比べます。",
       "Compare extracting edges with detecting object classes and regions.",
@@ -366,12 +376,12 @@ const lessons: Record<string, LessonSource> = {
   object_detection: {
     group: "vision",
     purpose: [
-      "信頼度の閾値で検出結果を比べる",
-      "Compare detections at different confidence thresholds",
+      "物体の種類・位置・信頼度を読み、残す基準を比べる",
+      "Read object classes, positions and confidence, then compare selection thresholds",
     ],
     observe: [
-      "視点とmodelを固定し、thresholdだけを変えて残る検出枠を比べます。模擬の検出結果は毎回揺らぐため、1回の増減だけで判断せず何度か見ましょう。",
-      "Keep the viewpoint and model fixed; change only threshold and compare retained boxes. Simulated detections vary between evaluations, so compare several results rather than a single increase or decrease.",
+      "枠が位置、ラベルが種類、数値が信頼度スコアを表します。対象の近くで止まり、model（模擬検出器の設定）を変えずにthreshold（残すスコアの下限）だけを調整しましょう。結果は毎回揺らぐため、何度か見比べます。",
+      "Boxes show positions, labels show classes, and numbers are confidence scores. Stop near a target, keep model (the simulated detector setting) unchanged, and adjust only threshold, the minimum retained score. Results vary from frame to frame, so compare several outputs.",
     ],
     question: [
       "信頼度の閾値を上げれば、物体をより多く見つけられるでしょうか？",
@@ -394,16 +404,16 @@ const lessons: Record<string, LessonSource> = {
       "Move joints to change the end-effector position",
     ],
     observe: [
-      "まず肩の角度だけを変え、肘と手先も動く様子を見ます。次に肘だけを動かし、動くリンクの違いを比べましょう。",
-      "First change only the shoulder angle and watch the elbow and end effector move too. Then move only the elbow and compare which links move.",
+      "まず肩の角度だけを変え、肘と手先も動く様子を見ます。次に肘だけを動かし、関節の間の棒状の部分（リンク）のどこが動くかを比べましょう。",
+      "First change only the shoulder angle and watch the elbow and end effector move too. Then move only the elbow and compare which rigid arm segments (links) move.",
     ],
     question: [
-      "根元の関節を動かすと、その先のリンクはどうなるでしょうか？",
-      "What happens to downstream links when you move a joint near the base?",
+      "根元に近い肩の関節を動かすと、肘と手先はどうなるでしょうか？",
+      "What happens to the elbow and end effector when you move the shoulder joint near the base?",
     ],
     answer: [
-      "その関節より先のリンクと手先の位置・向きが変わります。関節角から手先を求めるのが順運動学です。",
-      "The positions and orientations of downstream links and the end effector change. Computing the end effector from joint values is forward kinematics.",
+      "その関節につながる先の部分も一緒に動くため、肘や手先の位置・向きが変わります。関節の角度から手先の位置や向きを求める計算を、順運動学と呼びます。",
+      "The connected parts farther along the arm move too, changing the elbow and end-effector positions and orientations. Computing the end-effector position and orientation from joint angles is called forward kinematics.",
     ],
     terms: ["fk", "ros2"],
     nextReason: [
@@ -423,8 +433,8 @@ const lessons: Record<string, LessonSource> = {
       "Does every target position have a reachable set of joint angles?",
     ],
     answer: [
-      "見つかるとは限りません。リンクの長さや関節の制約で届かない位置があり、届く位置でも複数の解がある場合があります。",
-      "No. Link lengths and joint constraints limit reachability; a reachable target may also have multiple solutions.",
+      "見つかるとは限りません。アームの長さや関節の曲がる範囲によって、届かない位置があります。同じ位置に、違う関節の組み合わせで届く場合もあります。",
+      "No. Arm lengths and how far joints can turn limit which positions are reachable. Different joint-angle combinations can sometimes reach the same target.",
     ],
     terms: ["ik", "fk"],
     nextReason: [
@@ -444,8 +454,8 @@ const lessons: Record<string, LessonSource> = {
       "Is reaching the object sufficient to complete transport?",
     ],
     answer: [
-      "到達に加えて、つかむ操作、運搬先への移動、適切な場所での解放が必要です。この教材で表す把持は簡略化されています。",
-      "You also need to grasp, move to the destination and release at the right place. Grasping is simplified in this lesson.",
+      "まだ完了ではありません。つかむ、運ぶ、目的の場所で放す操作が必要です。物体をつかんで保持することを把持と呼び、この教材ではその動作を簡略化しています。",
+      "Not yet. You also need to grasp the object, carry it and release it at the destination. Grasping means taking and holding an object; it is simplified in this lesson.",
     ],
     terms: ["ik", "ros2"],
     nextReason: [
@@ -457,16 +467,16 @@ const lessons: Record<string, LessonSource> = {
     group: "learning",
     purpose: ["お手本から学んだ行動を確かめる", "Evaluate behavior learned from demonstrations"],
     observe: [
-      "まず自分の操作を記録して学習し、学習前後を同じ3条件で走らせます。記録した操作への適合と、実際の走行の変化を分けて見ましょう。",
-      "First record your driving and train a model, then compare before and after training under the same three conditions. Distinguish fitting the recorded actions from changes in actual driving.",
+      "自分の操作を記録して学習し、学習前後を同じ3条件で走らせます。「記録した操作をどれだけ再現できたか」と「コースを走れたか」を分けて見ましょう。",
+      "Record your driving, train a model and compare before and after training under the same three conditions. Look separately at how closely it matches recorded actions and how well it drives the course.",
     ],
     question: [
       "お手本との操作のずれが小さくなれば、どのコースでも成功しますか？",
       "Does lower action error on demonstrations guarantee success on every course?",
     ],
     answer: [
-      "保証されません。学習記録への適合と、走行での成功は別です。違うコースや開始条件でも動きを確かめる必要があります。",
-      "No. Fitting demonstration records differs from succeeding during a rollout. Check behavior on other courses and starting conditions.",
+      "保証されません。操作を少し間違えると、お手本では通らなかった場所へ進むことがあるためです。記録した操作との一致に加え、違うコースや開始条件でも走れるかを確かめる必要があります。",
+      "No. A small action error can take the robot to a situation absent from the demonstrations. Check driving on other courses and starting conditions as well as the match to recorded actions.",
     ],
     terms: ["il", "bc"],
     nextReason: [
@@ -478,16 +488,16 @@ const lessons: Record<string, LessonSource> = {
     group: "learning",
     purpose: ["報酬から学んだ行動を確かめる", "Evaluate behavior learned from rewards"],
     observe: [
-      "学習前後を同じ開始位置で比べ、報酬の合計とゴールへの到達を分けて見ましょう。",
-      "Compare before and after training from identical starts, distinguishing total reward from goal reaching.",
+      "学習前後を同じ開始位置で比べます。報酬（行動の結果に付ける点数）の合計と、実際にゴールへ着いたかを分けて見ましょう。",
+      "Compare before and after training from identical starts. Look separately at total reward (numerical feedback for outcomes) and whether the robot actually reaches the goal.",
     ],
     question: [
       "報酬の合計が高ければ、必ず意図した行動を学んだと言えますか？",
       "Does a higher total reward always mean the intended behavior was learned?",
     ],
     answer: [
-      "報酬の設計によっては一致しません。報酬値だけでなく、実際の軌跡とゴールへの到達を確認します。",
-      "Not necessarily; it depends on reward design. Inspect trajectories and goal reaching as well as reward values.",
+      "必ずとは言えません。点数を集める行動と、ゴールへ向かう行動が一致しないことがあります。どこへ動いたか、ゴールへ着いたかも確かめます。",
+      "Not necessarily. Collecting points and moving toward the goal can lead to different behavior. Also check where the robot moves and whether it reaches the goal.",
     ],
     terms: ["rl", "qlearning"],
     nextReason: [
@@ -507,8 +517,8 @@ const lessons: Record<string, LessonSource> = {
       "Does repeatedly running this lesson retrain the model?",
     ],
     answer: [
-      "学び直しません。合成したお手本から事前学習した重みを固定して使います。入力は画像と2種類の指示コードで、自由な文章を理解するモデルではありません。",
-      "No. It uses frozen weights pretrained on synthetic demonstrations. Inputs are images and two instruction codes, not unrestricted natural-language understanding.",
+      "学び直しません。人工的に作ったお手本で事前に学んだ数値（重み）を固定して使います。入力は簡略な画像と赤・青の2種類の指示で、自由な文章を理解するモデルではありません。",
+      "No. It uses frozen weights, numerical settings learned in advance from synthetic demonstrations. Inputs are simplified images and two instruction codes, red or blue; it does not understand unrestricted text.",
     ],
     terms: ["vla", "il"],
     nextReason: [
@@ -520,16 +530,16 @@ const lessons: Record<string, LessonSource> = {
     group: "learning",
     purpose: ["動かす前の予測と結果を比べる", "Compare predictions with resulting motion"],
     observe: [
-      "まず「予想を見る」で、各候補の2秒後の予測位置を見ます。実行した候補について、予測と2秒後のシミュレーション結果を同じ表で比べましょう。",
-      "First select “See predictions” to inspect each candidate's predicted position at two seconds. For the executed candidate, compare its prediction and simulated result at two seconds in the same table.",
+      "まず「予想を見る」で、押し方ごとの2秒後の予測位置を見ます。実際に試した押し方について、予測と2秒後の結果を同じ表で比べましょう。",
+      "First select “See predictions” to inspect the predicted position after two seconds for each push. For the push you actually try, compare its prediction and result at two seconds in the same table.",
     ],
     question: [
       "未来を予測するモデルと、どの動作を選ぶか決める計画器は同じ役割でしょうか？",
       "Do a model predicting the future and a planner choosing actions have the same role?",
     ],
     answer: [
-      "役割は異なります。学習済みモデルは各候補の未来を予測し、計画器は予測位置と目標の距離で候補を選びます。結果との比較は2秒時点で、停止位置ではありません。",
-      "No. The pretrained model predicts each candidate's future; the planner selects using predicted distance to the goal. Results are compared at two seconds, not at rest.",
+      "役割は異なります。モデルは「この押し方ならどこへ動くか」を予測します。計画器は、その予測位置が目標に近い押し方を選びます。比べるのは2秒後の位置で、止まった位置ではありません。",
+      "No. The model predicts where each push would move the box. The planner chooses the push whose predicted position is closest to the target. Results are compared at two seconds, not at rest.",
     ],
     terms: ["worldmodel"],
   },
@@ -566,6 +576,7 @@ export function getLessonLearning(id: string, lang: "ja" | "en"): LessonLearning
     question: source.question[i],
     answer: source.answer[i],
     terms: [...source.terms],
+    introTerms: source.introTerms ? [...source.introTerms] : undefined,
     next: nextId && source.nextReason ? { id: nextId, reason: source.nextReason[i] } : undefined,
   };
 }

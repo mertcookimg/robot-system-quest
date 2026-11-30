@@ -190,6 +190,20 @@ test("each lesson exposes full term names and optional meanings in both language
   }
 });
 
+test("image basics Guide postpones technical names while retaining the complete optional glossary", () => {
+  for (const lang of ["ja", "en"] as const) {
+    setLang(lang);
+    openStage("image_processing");
+    assert.equal(content().querySelector(".lesson-term-names"), null);
+    const terms = content().querySelector<HTMLDetailsElement>(".guide-terms")!;
+    assert.ok(terms);
+    assert.equal(terms.open, false);
+    assert.match(terms.textContent!, /picture element/);
+    assert.match(terms.textContent!, /Red, Green, Blue/);
+    assert.match(terms.textContent!, /Gaussian smoothing/);
+  }
+});
+
 test("Behavior Tree guide asks learners to edit both parents and evaluate both passage scenes", () => {
   for (const lang of ["ja", "en"] as const) {
     setLang(lang);
@@ -237,11 +251,11 @@ test("Guide distinguishes simulated mapping and localization from full SLAM and 
   for (const lang of ["ja", "en"] as const) {
     setLang(lang);
     openStage("mapping_mission");
-    const mapping = content().querySelector(".insight-box")!.textContent!;
+    const mapping = content().querySelector(".lesson-main")!.textContent!;
     assert.match(mapping, /Simultaneous Localization and Mapping/);
-    assert.match(mapping, lang === "ja" ? /自己位置を既知/ : /pose is known/);
+    assert.match(mapping, lang === "ja" ? /位置と向きを既知/ : /pose is known/);
     openStage("localization_mission");
-    const localization = content().querySelector(".insight-box")!.textContent!;
+    const localization = content().querySelector(".lesson-main")!.textContent!;
     assert.match(localization, /600/);
     assert.match(localization, /Adaptive Monte Carlo Localization/);
     assert.match(localization, lang === "ja" ? /壁までの距離/ : /distance measurements/);
@@ -258,15 +272,20 @@ test("Guide states the feedback and vision simplifications in both languages", (
     for (const stage of ["feedback_controller", "feedback_mission"]) {
       openStage(stage);
       assert.match(
-        content().querySelector(".insight-box")!.textContent!,
+        content().querySelector(".lesson-main")!.textContent!,
         lang === "ja" ? /誤差のないOdometry/ : /error-free odometry/,
       );
     }
     openStage("image_processing");
-    assert.match(content().querySelector(".insight-box")!.textContent!, /Non-Maximum Suppression/);
+    const imageBasics = content().querySelector(".lesson-main")!.textContent!;
+    assert.match(imageBasics, /RGB/);
+    assert.match(imageBasics, lang === "ja" ? /画素/ : /pixel/i);
+    assert.match(imageBasics, lang === "ja" ? /なめらか|平滑化/ : /smooth/i);
+    assert.doesNotMatch(imageBasics, /F1|Canny|Non-Maximum Suppression/);
     openStage("edge_detection");
+    assert.match(content().querySelector(".lesson-main")!.textContent!, /Non-Maximum Suppression/);
     assert.match(
-      content().querySelector(".insight-box")!.textContent!,
+      content().querySelector(".lesson-main")!.textContent!,
       lang === "ja" ? /色の分類は行いません/ : /not colour classes/,
     );
   }
@@ -350,12 +369,38 @@ test("World Model starts with a short insight and keeps technical scope in close
     setLang(lang);
     openStage("world_model");
     const insight = content().querySelector(".insight-box p")!.textContent!;
-    const details = content().querySelector<HTMLDetailsElement>(".guide-details")!;
+    const details = content().querySelector<HTMLDetailsElement>(".guide-deepening")!;
     assert.ok(insight.length < (lang === "ja" ? 150 : 240));
     assert.equal(details.open, false);
     assert.match(details.textContent!, /4,000/);
     assert.match(details.textContent!, /40/);
     assert.ok(content().querySelector(".exercise-section")!.compareDocumentPosition(details) & 4);
+  }
+});
+
+test("learning-model implementation details and ROS references remain optional", () => {
+  for (const lang of ["ja", "en"] as const) {
+    setLang(lang);
+    for (const [stage, technical] of [
+      ["imitation_learning", /Adam/],
+      ["reinforcement_learning", /600/],
+      ["vla_lab", /softmax/],
+    ] as const) {
+      openStage(stage);
+      const details = content().querySelector<HTMLDetailsElement>(".guide-deepening")!;
+      assert.ok(details, stage);
+      assert.equal(details.open, false);
+      assert.doesNotMatch(content().querySelector(".insight-box")!.textContent!, technical);
+      assert.match(details.textContent!, technical);
+      details.querySelector("summary")!.click();
+      assert.equal(details.open, true);
+      for (const reference of content().querySelectorAll<HTMLDetailsElement>(
+        ".guide-communication, .guide-reference",
+      ))
+        assert.equal(reference.open, false);
+    }
+    openStage("delivery");
+    assert.equal(content().querySelector(".guide-reference, .guide-communication"), null);
   }
 });
 

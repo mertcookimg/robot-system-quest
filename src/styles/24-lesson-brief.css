@@ -106,6 +106,10 @@
 .learning-details[open] > summary {
   color: var(--accent);
 }
+#lesson-deepening > summary {
+  min-height: 44px;
+  align-content: center;
+}
 .lesson-brief-steps {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -154,7 +158,8 @@
   margin: 3px 0 14px;
 }
 #lesson-question,
-#lesson-answer {
+#lesson-answer,
+#lesson-deepening-text {
   font-size: 16px;
   line-height: 1.8;
 }

@@ -1,6 +1,7 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
+import { drawVisionPreview, type VisionPreview } from "./vision_previews";
 import { COLORS as C, drawRobotBody } from "../lib/draw";
 import { getTheme, theme, themeColor, withA, onThemeChange } from "../core/theme";
 
@@ -857,42 +858,6 @@ function imageProcess(ctx: CanvasRenderingContext2D, w: number, _h: number, t: n
   label(ctx, "BINARY", panels[2] + 42, 17, C.OK);
 }
 
-function edges(ctx: CanvasRenderingContext2D, w: number, h: number, t: number): void {
-  const split = w / 2;
-  ctx.fillStyle = withA(theme.accent, 0.18);
-  ctx.fillRect(38, 25, 72, 52);
-  ctx.fillStyle = withA(theme.danger, 0.2);
-  ctx.beginPath();
-  ctx.arc(145, 54, 24, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = C.FG;
-  ctx.strokeRect(split + 38, 25, 72, 52);
-  ctx.beginPath();
-  ctx.arc(split + 145, 54, 24, 0, Math.PI * 2);
-  ctx.stroke();
-  const scan = (t * 70) % split;
-  ctx.strokeStyle = C.ACCENT_2;
-  ctx.beginPath();
-  ctx.moveTo(scan, 12);
-  ctx.lineTo(scan, h - 7);
-  ctx.stroke();
-  label(ctx, "IMAGE", split / 2, 14, C.ACCENT);
-  label(ctx, "EDGES", split + split / 2, 14, C.ACCENT_2);
-}
-
-function objects(ctx: CanvasRenderingContext2D, _w: number, _h: number, t: number): void {
-  const targets = [
-    { x: 65 + Math.sin(t) * 12, y: 48, w: 34, h: 30, name: "BOX", color: C.WARN },
-    { x: 180 + Math.cos(t * 0.8) * 18, y: 30, w: 42, h: 45, name: "ROBOT", color: C.ACCENT },
-    { x: 266, y: 60 + Math.sin(t * 1.4) * 8, w: 30, h: 24, name: "BALL", color: C.OK },
-  ];
-  targets.forEach((o) => {
-    ctx.strokeStyle = o.color;
-    ctx.strokeRect(o.x - o.w / 2, o.y - o.h / 2, o.w, o.h);
-    label(ctx, `${o.name} 0.${8 + (o.name.length % 2)}`, o.x, o.y - o.h / 2 - 5, o.color);
-  });
-}
-
 function arm(ctx: CanvasRenderingContext2D, w: number, h: number, t: number, target = false): void {
   const bx = 72,
     by = h - 14;
@@ -1031,9 +996,23 @@ function behavior(ctx: CanvasRenderingContext2D, w: number, h: number, t: number
 function draw(canvas: DemoCanvas, t: number): void {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
+  const id = canvas.dataset.stageDemo ?? "";
+  if (["edge_detection", "object_detection"].includes(id)) {
+    // Keep schematic shapes and labels proportional at each card width.
+    const bounds = canvas.getBoundingClientRect();
+    const width = bounds.width || 320,
+      height = bounds.height || 104;
+    const scale = Math.min(2, window.devicePixelRatio || 1);
+    const pixelWidth = Math.round(width * scale),
+      pixelHeight = Math.round(height * scale);
+    if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+    if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    drawVisionPreview(ctx, width, height, t, id as VisionPreview);
+    return;
+  }
   const w = canvas.width,
     h = canvas.height;
-  const id = canvas.dataset.stageDemo ?? "";
   const isLesson = LESSON_IDS.has(id);
   grid(ctx, w, h, isLesson);
   const demos: Record<
@@ -1246,8 +1225,6 @@ function draw(canvas: DemoCanvas, t: number): void {
     localization_mission: localization,
     navigation: navLesson,
     image_processing: imageProcess,
-    edge_detection: edges,
-    object_detection: objects,
     joint_teleop: arm,
     ik_reach: (c, width, height, time) => arm(c, width, height, time, true),
     pick_place: pickPlace,

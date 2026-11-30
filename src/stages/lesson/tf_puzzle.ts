@@ -607,7 +607,7 @@ export function makeTfPuzzle(): Stage {
         "TF — describe a sensor mount with a transform",
       ),
       summary:
-        "ロボットの各部品（LiDAR / camera / wheel）は、base_linkに対して固定された相対的な位置と向きを持ちます。ROS 2では、これをTF Tree（map → odom → base_link → laser ...）で表します。" +
+        "ROS 2では、部品や地図などの座標系の位置・向きの関係をTF Treeで表します。固定されたセンサーの取り付け関係は一定ですが、車輪やアームの関節に対応する関係は動作に応じて変わります。" +
         "このステージは、base_link → laserのTransformを推定するパズルです。設定が間違っていると、スキャン点が壁から外れて表示されます。",
       msgTypes: [
         "geometry_msgs/msg/TransformStamped",
@@ -738,16 +738,20 @@ export default defineStage({
       en: "TF — describe a sensor mount with a transform",
     },
     learn: {
-      ja: "ROS 2では、ロボットの各部品（base_link / laser / camera）の相対的な位置と向きをTF Treeで表します。LiDARがどこにどの向きで取り付けられているかをbase_link → laserのTransformで定義する仕組みです。これが間違っていると、SLAMやNav2も正しく動作しません。",
-      en: "ROS 2 represents the positions and orientations of robot frames in a TF tree. In this lesson, the LiDAR is rigidly mounted, so base_link → laser is a fixed transform. An incorrect mount transform misplaces scan data and affects SLAM and navigation; TF can also represent moving joints and other time-varying transforms.",
+      ja: "同じ点でも、どこを基準に位置を表すかで数値が変わります。このLessonでは、センサーを基準に測った点を、ロボットを基準とする位置へ直します。基準どうしの位置と向きの関係を変え、壁の点がどこに表示されるか見ましょう。",
+      en: "The same point has different coordinates depending on the reference used. Here, convert points measured relative to the sensor into positions relative to the robot. Change the position and orientation between those references and watch where wall points appear.",
     },
     goal: {
-      ja: "ロボットに描かれた青いLiDAR（正解）の位置と向きを観察し、tx / ty / yawのスライダーでbase_link → laserのTFを再現しましょう。LiDARのスキャン点が壁と95%以上一致すればクリアです。",
-      en: "Look at the cyan LiDAR icon drawn on the robot (the physical truth) and tune the tx / ty / yaw sliders so your base_link → laser TF matches it. Reach 95% scan-to-wall alignment to clear.",
+      ja: "青いLiDARの位置と向きを見て、tx・ty（位置のずれ）とyaw（向き）のスライダーを調整します。測定点が壁と95%以上一致すればクリアです。",
+      en: "Use the blue LiDAR position and orientation as a reference. Adjust tx and ty (position offsets) and yaw (orientation) until at least 95% of scan points align with the walls.",
     },
     first: {
-      ja: "画面下のスライダーを動かし、紫の点線（設定したTF）を青いLiDAR（正解）に重ねます。設定が間違っているとスキャン点が赤くなり、壁から外れて表示されます。",
-      en: "Drag the sliders below to move the dashed purple ring (your TF) onto the cyan LiDAR (truth). Wrong values colour the scan points red and scatter them off the walls.",
+      ja: "まずスライダーを1つだけ動かし、紫の点線と測定点の動きを見ます。設定が合うと紫の点線が青いLiDARに重なり、赤い点が壁へ近づきます。センサー自体の取り付け位置は変わりません。",
+      en: "Move one slider first and watch the dashed purple marker and scan points. Correct settings align the marker with the blue LiDAR and bring the red points toward the walls. The actual sensor mount does not move.",
+    },
+    details: {
+      ja: "位置を表す基準を座標系（frame）、座標系どうしの位置・向きの対応を座標変換（transform）と呼びます。ここでは親のbase_linkを基準に、子のlaserの位置と向きを設定します。この関係を使い、laserで表した観測点をbase_linkでの座標へ直します。ROS 2のtf2は、固定された取り付け関係だけでなく、動く関節など時間とともに変わる関係も扱うライブラリです。",
+      en: "A coordinate frame is a reference for expressing position. A transform describes the position and orientation relating two frames. Here you specify the child frame laser's position and orientation relative to the parent base_link. This relationship converts points expressed in laser into base_link coordinates. ROS 2's tf2 library handles both fixed mounts and relationships that change over time, such as moving joints.",
     },
   },
   strings: {
