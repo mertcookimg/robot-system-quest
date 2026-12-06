@@ -186,6 +186,17 @@ body.intro-open {
   line-height: 1.65;
   text-wrap: pretty;
 }
+.intro-mini-scope,
+.intro-mini-closing {
+  display: block;
+}
+.intro-mini-scope {
+  text-wrap: balance;
+}
+.intro-mini-phrase {
+  display: inline-block;
+  white-space: nowrap;
+}
 
 /* Feature pills row */
 .intro-pills {
