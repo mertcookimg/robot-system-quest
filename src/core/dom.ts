@@ -76,7 +76,6 @@ export const ui = {
   helpClose: $<HTMLButtonElement>("help-close"),
 
   // Lesson modal
-  lessonToggle: $<HTMLElement>("lesson-toggle"),
   lessonModal: $<HTMLElement>("lesson-modal"),
   lessonClose: $<HTMLButtonElement>("lesson-close"),
   lessonTitle: $<HTMLElement>("lesson-title"),

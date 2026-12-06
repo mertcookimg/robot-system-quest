@@ -60,7 +60,9 @@ let prevButtons: boolean[] = [];
 // stick doesn't fire repeatedly across frames.
 type DirKey =
   | "clearLeft"
-  | "clearRight" // clear overlay Restart/Next focus
+  | "clearRight" // completion controls
+  | "allclearLeft"
+  | "allclearRight" // all-clear controls
   | "introLeft"
   | "introRight" // intro/home screen GAME/LESSON focus
   | "dialogLeft"
@@ -70,6 +72,8 @@ type DirKey =
 const prevDir: Record<DirKey, boolean> = {
   clearLeft: false,
   clearRight: false,
+  allclearLeft: false,
+  allclearRight: false,
   introLeft: false,
   introRight: false,
   dialogLeft: false,
@@ -123,8 +127,8 @@ function findPad(): Gamepad | null {
 }
 
 function pollClearOverlayPad(pad: Gamepad, aEdge: boolean, startEdge: boolean): void {
-  if (dirEdge("clearLeft", dpadOrStick(pad, 14, 0, -1))) clearOverlay.setFocus("restart");
-  if (dirEdge("clearRight", dpadOrStick(pad, 15, 0, +1))) clearOverlay.setFocus("next");
+  if (dirEdge("clearLeft", dpadOrStick(pad, 14, 0, -1))) clearOverlay.stepFocus(-1);
+  if (dirEdge("clearRight", dpadOrStick(pad, 15, 0, +1))) clearOverlay.stepFocus(1);
   if (aEdge || startEdge) clearOverlay.confirmFocus();
 }
 
@@ -245,7 +249,9 @@ export function poll(dt = 1 / 60): void {
   }
   if (allclear.isOpen()) {
     scrollDialog(pad, ui.allclearStars, dt);
-    if (aEdge || startEdge) ui.allclearRestart.click();
+    if (dirEdge("allclearLeft", dpadOrStick(pad, 14, 0, -1))) allclear.stepFocus(-1);
+    if (dirEdge("allclearRight", dpadOrStick(pad, 15, 0, +1))) allclear.stepFocus(1);
+    if (aEdge || startEdge) allclear.confirmFocus();
     prevButtons = pad.buttons.map((b) => b.pressed);
     return;
   }

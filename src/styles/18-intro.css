@@ -63,9 +63,19 @@ body.intro-open {
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: rgba(var(--accent-rgb), 0.34) transparent;
-  border: 1px solid rgba(var(--accent-rgb), 0.22);
+  border: 1px solid transparent;
   border-radius: 22px;
-  background: linear-gradient(180deg, var(--panel), var(--surface-top));
+  /* Keep the accent border on the card frame while its contents scroll. */
+  background:
+    linear-gradient(180deg, var(--panel), var(--surface-top)) padding-box,
+    linear-gradient(
+        135deg,
+        var(--accent),
+        rgba(var(--accent-rgb), 0.22) 12%,
+        rgba(var(--accent-rgb), 0.22) 88%,
+        var(--accent-2)
+      )
+      border-box;
   box-shadow:
     0 0 0 1px rgba(var(--accent-rgb), 0.08),
     0 24px 80px rgba(var(--shadow-rgb), 0.21),
@@ -91,29 +101,6 @@ body.intro-open {
   border-radius: 999px;
   background: rgba(var(--accent-rgb), 0.34);
   background-clip: padding-box;
-}
-
-.intro-card::before,
-.intro-card::after {
-  content: "";
-  position: absolute;
-  width: 52px;
-  height: 52px;
-  pointer-events: none;
-}
-.intro-card::before {
-  top: -1px;
-  left: -1px;
-  border-top: 2px solid var(--accent);
-  border-left: 2px solid var(--accent);
-  border-radius: 22px 0 0;
-}
-.intro-card::after {
-  right: -1px;
-  bottom: -1px;
-  border-right: 2px solid var(--accent-2);
-  border-bottom: 2px solid var(--accent-2);
-  border-radius: 0 0 22px;
 }
 
 .intro-language-row {

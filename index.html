@@ -182,6 +182,18 @@
           </span>
           <b aria-hidden="true">↗</b>
         </a>
+        <p class="intro-community">
+          <a
+            href="https://github.com/mertcookimg/robot-system-quest/discussions"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span class="i18n-ja">記録・感想を投稿 ↗</span>
+            <span class="i18n-en">Share a result or thought ↗</span>
+          </a>
+          <span class="intro-community-note i18n-ja">日本語でも英語でもお気軽に</span>
+          <span class="intro-community-note i18n-en">Japanese or English welcome</span>
+        </p>
         <p class="intro-foot">
           <a
             href="https://mertcookimg.github.io/"
@@ -222,6 +234,7 @@
         <div id="allclear-stars" class="allclear-stars"></div>
         <div id="allclear-stats" class="stats"></div>
         <button id="allclear-restart" class="primary">Play Again</button>
+        <div id="allclear-community"></div>
       </div>
     </div>
 
@@ -285,18 +298,6 @@
               <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z" /></svg
             ><span data-header-label>ホーム</span>
           </button>
-          <button
-            class="hdr-btn"
-            id="lesson-toggle"
-            type="button"
-            title="このステージのガイド / Stage guide"
-          >
-            <svg class="header-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path
-                d="M12 5v16M3 4h5a4 4 0 0 1 4 2 4 4 0 0 1 4-2h5v15h-5a5 5 0 0 0-4 2 5 5 0 0 0-4-2H3Z"
-              /></svg
-            ><span data-header-label>ステージガイド</span>
-          </button>
           <a
             class="hdr-btn robotics-guide-link"
             href="./guide/"
@@ -307,6 +308,18 @@
               <path d="M4 4v16M8 4v16M12 4v16M16 4l5 15M3 20h10M15 5l4-1M19 20l4-1" /></svg
             ><span data-header-label>学習ガイド</span></a
           >
+          <a
+            class="hdr-btn header-community-link"
+            href="https://github.com/mertcookimg/robot-system-quest/discussions"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="記録・感想をGitHub Discussionsに投稿。日本語でも英語でもお気軽に / Share in Japanese or English on GitHub Discussions"
+          >
+            <svg class="header-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M4 4h16v12H9l-5 4V4ZM8 8h8M8 12h5" />
+            </svg>
+            <span class="i18n-ja">記録・感想</span><span class="i18n-en">Discuss</span>
+          </a>
           <button class="hdr-btn" id="help-toggle" type="button" title="操作ヘルプ / Controls help">
             <svg class="header-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <circle cx="12" cy="12" r="9" />
@@ -350,7 +363,7 @@
         <h2>How to Play</h2>
         <div class="i18n-ja">
           <p class="help-note">
-            操作はステージによって変わります。Lessonでは「説明・ヒント」、Gameでは「ステージガイド」で、操作とクリア条件を確認できます。
+            操作はステージによって変わります。Lessonでは「説明・ヒント」で操作とクリア条件を確認できます。「学習ガイド」では各Game・Lessonの内容を紹介しています。
             長い説明は、ゲームパッドの十字キー上下または左スティック上下でスクロールできます。
           </p>
           <h3>共通操作・手動走行</h3>
@@ -427,9 +440,9 @@
         </div>
         <div class="i18n-en">
           <p class="help-note">
-            Controls vary by stage. Check Help with this lesson in Lessons or Stage guide in Games
-            for the current controls and completion conditions. Scroll long explanations with the
-            gamepad D-Pad or left stick up/down.
+            Controls vary by stage. In Lessons, check Help with this lesson for the current controls
+            and completion conditions. Learning guide introduces each Game and Lesson. Scroll long
+            explanations with the gamepad D-Pad or left stick up/down.
           </p>
           <h3>Common controls / manual driving</h3>
           <table>
@@ -509,8 +522,8 @@
             the stage controls. Automatic execution, timers and messages continue while you use the
             terminal. Keyboard and gamepad input goes to the terminal, so it does not control the
             robot manually. Esc / 🎮 B releases terminal input. Pressing the game canvas or touchpad
-            also returns control with that first gesture. Menus, Stage guide, Help and completion
-            dialogs pause the simulation, as does switching to another window.
+            also returns control with that first gesture. Menus, stage introductions, Help and
+            completion dialogs pause the simulation, as does switching to another window.
           </p>
           <p class="help-note">
             Learning guide introduces the concepts and experiments for each stage.
@@ -520,7 +533,7 @@
       </div>
     </div>
 
-    <!-- Stage intro — reopens through Lesson support or the Game Stage guide button -->
+    <!-- First-visit stage intro — Lesson explanations also reopen through inline support -->
     <div
       id="lesson-modal"
       class="lesson-modal"
@@ -709,6 +722,7 @@
             <button id="restart">Retry</button>
             <button id="next-stage" class="primary">Next →</button>
           </div>
+          <div id="clear-community"></div>
         </div>
       </div>
     </div>

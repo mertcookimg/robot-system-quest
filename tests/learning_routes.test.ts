@@ -225,7 +225,11 @@ test("completion explains only the next available lesson and removes stale guida
   assert.equal(element("next-stage").getAttribute("aria-describedby"), "clear-next-lesson");
   language.setLang("en");
   assert.match(element("clear-next-lesson").textContent!, /Learn next/);
-  assert.equal(element("clear-overlay").querySelectorAll("button").length, 2);
+  assert.deepEqual(
+    [...element("clear-overlay").querySelectorAll(".actions > button")].map((button) => button.id),
+    ["restart", "next-stage"],
+    "Lesson guidance keeps Retry and Next as the primary completion actions",
+  );
   show("navigation");
   assert.match(element("clear-next-lesson").textContent!, /L14/);
   assert.match(

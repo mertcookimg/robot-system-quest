@@ -1,8 +1,8 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
-// Per-stage introduction. Reopens from inline Lesson support or the Game
-// Stage guide button. "Seen" state is per stage id, persisted to localStorage.
+// Per-stage first-visit introduction. Lessons can reopen it from inline support.
+// "Seen" state is per stage id, persisted to localStorage.
 
 import { sfx } from "./audio";
 import { ui } from "./dom";
@@ -81,12 +81,8 @@ export function lessonControls(): HTMLElement[] {
 export function renderBrief(stageId: string): void {
   const game = isGameStage(stageId);
   const lesson = !game && hasContent(stageId);
-  const moveGuideFocus = !game && document.activeElement === ui.lessonToggle;
-  // Lessons already expose the same explanation through their inline support.
-  ui.lessonToggle.hidden = !game;
   ui.lessonBrief.hidden = !lesson;
   renderLearningSupport(stageId);
-  if (moveGuideFocus) restoreDialogFocus(lesson ? ui.lessonBriefGuide : ui.homeToggle);
   if (!lesson) return;
 
   ui.lessonBriefNumber.textContent = stagePrefix(stageId);
@@ -231,11 +227,6 @@ export function setupLessonModal(
 ): void {
   onAutoDismiss = onAutoDismissCb ?? null;
   setDialogVisible(ui.lessonModal, isOpen());
-  ui.lessonToggle.addEventListener("click", () => {
-    autoOpenedFor = null; // manual open, no reset on dismiss
-    open(getCurrentStageId());
-    sfx.click();
-  });
   setupLearningSupport(() => {
     autoOpenedFor = null;
     open(getCurrentStageId());

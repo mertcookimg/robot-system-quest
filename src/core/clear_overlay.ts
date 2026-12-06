@@ -1,9 +1,8 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
-// Stage clear overlay: shows stars, time, leaderboard, and Restart/Next
-// buttons. Both the keyboard and the gamepad share a single focus state
-// (Restart / Next) which follows the native keyboard focus as well.
+// Stage clear overlay: results, Restart/Next, and optional community sharing.
+// Keyboard and gamepad traversal follow the same visible controls.
 
 import { sfx } from "./audio";
 import { ui, shake } from "./dom";
@@ -20,10 +19,11 @@ import { cancelStageTimeout, setStageTimeout, type StageTimeout } from "./stage_
 import { trackStageComplete } from "./analytics";
 import { getStageModes } from "./stage_def";
 import { setDialogVisible } from "./modal_visibility";
+import { renderCommunityShare } from "./community_share";
 
 type Focus = "restart" | "next";
 export type ClearOverlayCloseReason = "dismiss" | "restart" | "next" | "allclear";
-let focus: Focus = "next";
+let focusedControl: HTMLElement | null = null;
 let allclearTimeout: StageTimeout | null = null;
 let pendingShowTimeout: StageTimeout | null = null;
 let focusBeforeOpen: HTMLElement | null = null;
@@ -31,6 +31,36 @@ let completionSlot: Comment | null = null;
 /** True when the open result just completed every stage for the first time. */
 let nextShowsAllClear = false;
 let nextLesson: { currentId: string; nextId: string; number: number } | null = null;
+let communityMode: "game" | "lesson" | null = null;
+
+function renderCommunityResult(): void {
+  const host = document.getElementById("clear-community");
+  if (!host || !communityMode) return;
+  const active = document.activeElement as HTMLElement | null;
+  const activeControl =
+    active && host.contains(active) ? active.dataset.communityControl : undefined;
+  renderCommunityShare(host, { mode: communityMode });
+  if (activeControl) {
+    focusedControl =
+      controls().find((control) => control.dataset.communityControl === activeControl) ??
+      host.querySelector<HTMLElement>(".community-share-link");
+    applyFocus(true);
+  }
+}
+
+function controls(): HTMLElement[] {
+  return [
+    ui.restartBtn,
+    ui.nextBtn,
+    ...ui.clearOverlay.querySelectorAll<HTMLElement>("[data-community-control]"),
+  ].filter((control) => !control.matches(":disabled") && !control.closest("[hidden]"));
+}
+
+function cancelAllClearTransition(): void {
+  if (allclearTimeout === null) return;
+  cancelStageTimeout(allclearTimeout);
+  allclearTimeout = null;
+}
 
 function renderNextLesson(): void {
   document.getElementById("clear-next-lesson")?.remove();
@@ -56,29 +86,47 @@ export function isOpen(): boolean {
 }
 
 function applyFocus(moveFocus = false): void {
-  ui.restartBtn.classList.toggle("gp-focus", focus === "restart");
-  ui.nextBtn.classList.toggle("gp-focus", focus === "next");
-  if (moveFocus) {
-    (focus === "restart" ? ui.restartBtn : ui.nextBtn).focus({ preventScroll: true });
-  }
+  for (const control of controls())
+    control.classList.toggle("gp-focus", control === focusedControl);
+  if (moveFocus) focusedControl?.focus({ preventScroll: true });
 }
 
 export function setFocus(target: Focus): void {
-  const changed = focus !== target;
-  focus = target;
+  const control = target === "restart" ? ui.restartBtn : ui.nextBtn;
+  const changed = focusedControl !== control;
+  focusedControl = control;
   applyFocus(true);
   if (changed) sfx.click();
 }
 
+export function stepFocus(direction: -1 | 1): void {
+  const available = controls();
+  const active = document.activeElement as HTMLElement | null;
+  const activeIndex = active ? available.indexOf(active) : -1;
+  const index = activeIndex >= 0 ? activeIndex : available.indexOf(focusedControl!);
+  const next =
+    index < 0
+      ? direction > 0
+        ? 0
+        : available.length - 1
+      : (index + direction + available.length) % available.length;
+  focusedControl = available[next];
+  applyFocus(true);
+  focusedControl.scrollIntoView?.({ block: "nearest" });
+  sfx.click();
+}
+
 export function confirmFocus(): void {
   sfx.click();
-  if (focus === "next") ui.nextBtn.click();
-  else ui.restartBtn.click();
+  const available = controls();
+  const active = document.activeElement as HTMLElement | null;
+  const target = active && available.includes(active) ? active : (focusedControl ?? ui.nextBtn);
+  target.click();
 }
 
 export function clearOverlayFocus(): void {
-  ui.restartBtn.classList.remove("gp-focus");
-  ui.nextBtn.classList.remove("gp-focus");
+  for (const control of controls()) control.classList.remove("gp-focus");
+  focusedControl = null;
 }
 
 export function close(reason: ClearOverlayCloseReason = "dismiss"): void {
@@ -226,6 +274,8 @@ export function show(
   nextShowsAllClear = completedAllNow;
   const modes = getStageModes();
   const mode = modes.get(deps.current.id);
+  communityMode = mode === "lesson" ? "lesson" : "game";
+  renderCommunityResult();
   const modeStages = deps.stages.filter((stage) => modes.get(stage.id) === mode);
   const isModeEnd = mode !== undefined && modeStages.at(-1)?.id === deps.current.id;
   const currentIndex = modeStages.findIndex((stage) => stage.id === deps.current.id);
@@ -243,7 +293,7 @@ export function show(
         : ["ゲーム一覧へ", "Game list"]
       : ["次へ →", "Next →"];
   ui.nextBtn.innerHTML = `<span class="i18n-ja">${nextJa}</span><span class="i18n-en">${nextEn}</span>`;
-  focus = "next";
+  focusedControl = ui.nextBtn;
   applyFocus(true);
   shake();
   deps.onRenderSelector();
@@ -278,7 +328,9 @@ interface WireDeps {
 
 export function setupClearOverlay(deps: WireDeps): void {
   onLangChange(() => {
-    if (isOpen()) renderNextLesson();
+    if (!isOpen()) return;
+    renderNextLesson();
+    renderCommunityResult();
   });
   ui.clearOverlay.setAttribute("role", "dialog");
   ui.clearOverlay.setAttribute("aria-modal", "true");
@@ -288,14 +340,17 @@ export function setupClearOverlay(deps: WireDeps): void {
     ui.clearOverlay.setAttribute("aria-labelledby", title.id);
   }
   setDialogVisible(ui.clearOverlay, isOpen());
-  for (const [target, button] of [
-    ["restart", ui.restartBtn],
-    ["next", ui.nextBtn],
-  ] as const) {
-    button.addEventListener("focus", () => {
-      if (!isOpen()) return;
-      focus = target;
-      applyFocus();
+  ui.clearOverlay.addEventListener("focusin", (event) => {
+    if (!isOpen()) return;
+    const target = event.target as HTMLElement;
+    if (!controls().includes(target)) return;
+    focusedControl = target;
+    applyFocus();
+    if (target.closest("#clear-community")) cancelAllClearTransition();
+  });
+  for (const eventName of ["pointerdown", "click"] as const) {
+    ui.clearOverlay.addEventListener(eventName, (event) => {
+      if ((event.target as HTMLElement)?.closest("#clear-community")) cancelAllClearTransition();
     });
   }
   ui.clearOverlay.addEventListener("keydown", (event) => {
@@ -315,7 +370,7 @@ export function setupClearOverlay(deps: WireDeps): void {
     if (event.key !== "Tab") return;
     event.preventDefault();
     event.stopPropagation();
-    setFocus(focus === "next" ? "restart" : "next");
+    stepFocus(event.shiftKey ? -1 : 1);
   });
   ui.restartBtn.addEventListener("click", () => {
     sfx.click();

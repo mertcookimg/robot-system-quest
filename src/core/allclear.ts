@@ -8,11 +8,67 @@ import { sfx } from "./audio";
 import { ui } from "./dom";
 import { spawnConfetti } from "./ambient";
 import { loadProgress, totalStars } from "./progress";
-import { t, getLang } from "../i18n";
+import { t, getLang, onLangChange } from "../i18n";
 import type { Stage } from "../types";
 import { setDialogVisible, restoreDialogFocus } from "./modal_visibility";
+import { renderCommunityShare } from "./community_share";
 
 let previousFocus: HTMLElement | null = null;
+let focusedControl: HTMLElement | null = null;
+
+function controls(): HTMLElement[] {
+  return [
+    ui.allclearRestart,
+    ...ui.allclearScreen.querySelectorAll<HTMLElement>("[data-community-control]"),
+  ].filter((control) => !control.matches(":disabled") && !control.closest("[hidden]"));
+}
+
+function applyFocus(): void {
+  for (const control of controls())
+    control.classList.toggle("gp-focus", control === focusedControl);
+}
+
+function renderCommunityResult(): void {
+  const host = document.getElementById("allclear-community");
+  if (!host) return;
+  const active = document.activeElement as HTMLElement | null;
+  const activeControl =
+    active && host.contains(active) ? active.dataset.communityControl : undefined;
+  renderCommunityShare(host, { mode: "allclear" });
+  if (activeControl) {
+    focusedControl =
+      controls().find((control) => control.dataset.communityControl === activeControl) ??
+      host.querySelector<HTMLElement>(".community-share-link");
+    applyFocus();
+    focusedControl?.focus({ preventScroll: true });
+  }
+}
+
+export function stepFocus(direction: -1 | 1): void {
+  const available = controls();
+  const active = document.activeElement as HTMLElement | null;
+  const activeIndex = active ? available.indexOf(active) : -1;
+  const index = activeIndex >= 0 ? activeIndex : available.indexOf(focusedControl!);
+  const next =
+    index < 0
+      ? direction > 0
+        ? 0
+        : available.length - 1
+      : (index + direction + available.length) % available.length;
+  focusedControl = available[next];
+  applyFocus();
+  focusedControl.focus({ preventScroll: true });
+  focusedControl.scrollIntoView?.({ block: "nearest" });
+  sfx.click();
+}
+
+export function confirmFocus(): void {
+  const available = controls();
+  const active = document.activeElement as HTMLElement | null;
+  const target =
+    active && available.includes(active) ? active : (focusedControl ?? ui.allclearRestart);
+  target.click();
+}
 
 export function isOpen(): boolean {
   return ui.allclearScreen.classList.contains("show");
@@ -37,9 +93,11 @@ export function show(stages: readonly Stage[]): void {
   ui.allclearStats.innerHTML =
     `<b>${total} / ${max}</b> ${starsLabel}` +
     (total === max ? "  ・ " + t("ui.toast.perfect") : "");
+  renderCommunityResult();
   ui.allclearScreen.classList.add("show");
   setDialogVisible(ui.allclearScreen, true);
-  ui.allclearRestart.classList.add("gp-focus");
+  focusedControl = ui.allclearRestart;
+  applyFocus();
   ui.allclearRestart.focus({ preventScroll: true });
   sfx.victory();
   spawnConfetti(220);
@@ -48,20 +106,32 @@ export function show(stages: readonly Stage[]): void {
 export function hide(): void {
   ui.allclearScreen.classList.remove("show");
   setDialogVisible(ui.allclearScreen, false);
-  ui.allclearRestart.classList.remove("gp-focus");
+  focusedControl = null;
+  applyFocus();
   restoreDialogFocus(previousFocus);
   previousFocus = null;
 }
 
 export function setupAllClear(onRestart: () => void): void {
+  onLangChange(() => {
+    if (isOpen()) renderCommunityResult();
+  });
   ui.allclearScreen.setAttribute("role", "dialog");
   ui.allclearScreen.setAttribute("aria-modal", "true");
   ui.allclearScreen.setAttribute("aria-labelledby", "allclear-title");
   setDialogVisible(ui.allclearScreen, isOpen());
+  ui.allclearScreen.addEventListener("focusin", (event) => {
+    if (!isOpen()) return;
+    const target = event.target as HTMLElement;
+    if (!controls().includes(target)) return;
+    focusedControl = target;
+    applyFocus();
+  });
   ui.allclearScreen.addEventListener("keydown", (event) => {
     if (isOpen() && event.key === "Tab") {
       event.preventDefault();
-      ui.allclearRestart.focus({ preventScroll: true });
+      event.stopPropagation();
+      stepFocus(event.shiftKey ? -1 : 1);
       return;
     }
     if (

@@ -264,12 +264,12 @@ test("leaving a lesson cancels a pending prompt; a fresh automatic prompt resets
   assert.equal(resets, 1);
 });
 
-test("Lesson support replaces the header guide; Games retain their guide in both languages", () => {
+test("Lessons retain inline explanations without a separate header guide in either mode", () => {
   for (const lang of ["ja", "en"] as const) {
     setLang(lang);
     activeId = "feedforward_controller";
     lesson.renderBrief(activeId);
-    assert.equal(el("lesson-toggle").hidden, true);
+    assert.equal(document.getElementById("lesson-toggle"), null);
     assert.equal(el("lesson-brief").hidden, false);
     assert.equal(el("help-toggle").hidden, false);
     assert.equal(document.querySelector<HTMLElement>(".robotics-guide-link")!.hidden, false);
@@ -285,29 +285,36 @@ test("Lesson support replaces the header guide; Games retain their guide in both
 
     activeId = "delivery";
     lesson.renderBrief(activeId);
-    assert.equal(el("lesson-toggle").hidden, false);
+    assert.equal(document.getElementById("lesson-toggle"), null);
     assert.equal(el("lesson-brief").hidden, true);
-    el("lesson-toggle").focus();
-    el("lesson-toggle").click();
-    assert.equal(lesson.isOpen(), true);
-    assert.equal(el("lesson-modal").dataset.kind, "game");
-    lesson.dismiss(activeId);
-    assert.equal(document.activeElement, el("lesson-toggle"));
   }
 });
 
-test("switching to a Lesson moves focus from the hidden header guide, but language changes keep focus", () => {
+test("switching modes and languages preserves focus on available header controls", () => {
   activeId = "delivery";
   lesson.renderBrief(activeId);
-  el("lesson-toggle").focus();
+  el("help-toggle").focus();
   activeId = "feedforward_controller";
   lesson.renderBrief(activeId);
-  assert.equal(el("lesson-toggle").hidden, true);
-  assert.equal(document.activeElement, el("lesson-brief-guide"));
-  el("help-toggle").focus();
-  setLang("en");
-  assert.equal(el("lesson-toggle").hidden, true);
   assert.equal(document.activeElement, el("help-toggle"));
+  setLang("en");
+  assert.equal(document.activeElement, el("help-toggle"));
+});
+
+test("Game introductions still open on the first visit without a header guide button", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  activeId = "delivery";
+  lesson.renderBrief(activeId);
+  lesson.maybeAutoOpen(activeId, false, {
+    introOpen: false,
+    allclearOpen: false,
+    helpOpen: false,
+  });
+  t.mock.timers.tick(220);
+  assert.equal(lesson.isOpen(), true);
+  assert.equal(el("lesson-modal").dataset.kind, "game");
+  lesson.dismiss(activeId);
+  assert.equal(resets, 1, "Dismissing the initial Game explanation starts its timer at zero");
 });
 
 test("predict/check is optional; answer and disclosures reset on lesson change", () => {

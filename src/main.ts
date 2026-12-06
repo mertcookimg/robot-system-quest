@@ -89,7 +89,6 @@ function refreshLangLabel(): void {
       lang === "ja" ? ja : en;
   };
   headerLabel(ui.homeToggle, "ホーム", "Home");
-  headerLabel(ui.lessonToggle, "ステージガイド", "Stage guide");
   headerLabel(ui.helpToggle, "操作ヘルプ", "Help");
   const learningGuide = document.querySelector<HTMLElement>(".header-nav .robotics-guide-link");
   if (learningGuide) headerLabel(learningGuide, "学習ガイド", "Learning guide");

@@ -14,7 +14,6 @@ import * as allclear from "./allclear";
 import * as clearOverlay from "./clear_overlay";
 import * as stageMenu from "./stage_menu";
 import * as crash from "./crash";
-import { ui } from "./dom";
 import { isNavpadActive, onNavpadKeyDown, onNavpadKeyUp } from "../lib/navpad";
 import { isStageInteractionBlocked, ownsNativeKey, setupInputGuard } from "../lib/input_guard";
 import { releaseStageInputs } from "./input_reset";
@@ -140,26 +139,33 @@ export function setupKeyboard(deps: Deps): void {
       return;
     }
 
-    // 4. All-clear screen: Enter triggers the restart button.
+    // 4. All-clear screen: native sharing controls and horizontal pad-style navigation.
     if (allclear.isOpen()) {
       if (ownsNativeKey(e)) return;
-      if (e.key === "Enter") {
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
         e.preventDefault();
-        ui.allclearRestart.click();
+        allclear.stepFocus(e.key === "ArrowLeft" ? -1 : 1);
+        return;
+      }
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        allclear.confirmFocus();
         return;
       }
     }
 
     // Completion owns input before the canvas, including Navigation's cursor.
     if (clearOverlay.isOpen()) {
+      if ((e.target as HTMLElement | null)?.closest?.("#clear-community") && ownsNativeKey(e))
+        return;
       if (e.key === "ArrowLeft") {
         e.preventDefault();
-        clearOverlay.setFocus("restart");
+        clearOverlay.stepFocus(-1);
         return;
       }
       if (e.key === "ArrowRight") {
         e.preventDefault();
-        clearOverlay.setFocus("next");
+        clearOverlay.stepFocus(1);
         return;
       }
       if (e.key === "Enter" || e.key === " ") {

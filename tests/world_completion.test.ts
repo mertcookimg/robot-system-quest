@@ -139,6 +139,10 @@ before(async () => {
     },
     showAllClear: () => allclear.show(manager.getStages()),
   });
+  allclear.setupAllClear(() => {
+    restarts++;
+    manager.resetCurrent();
+  });
   const keyboard = await server.ssrLoadModule("/src/core/keyboard.ts");
   keyboard.setupKeyboard({
     getCurrentStageId: manager.getCurrentId,
@@ -336,6 +340,8 @@ test("Escape restores completed review controls and Start again resets without a
 test("Tab keeps completion focus inside and Enter follows native button focus", (t) => {
   complete(t);
   key("Tab");
+  assert.ok(document.activeElement?.matches(".community-share-link"), "Tab reaches Discussions");
+  key("Tab");
   assert.ok(document.activeElement === ui.restartBtn, "Tab must cycle to Retry");
   key("Tab");
   assert.ok(document.activeElement === ui.nextBtn, "Tab must cycle to Next");
@@ -349,6 +355,73 @@ test("Tab keeps completion focus inside and Enter follows native button focus", 
   assert.equal(nexts, 0);
   assert.equal(clear.isOpen(), false);
   assert.equal(primary().dataset.intent, "plan");
+});
+
+test("sharing link retains native activation without starting or resetting a stage", (t) => {
+  complete(t);
+  const link = ui.clearOverlay.querySelector<HTMLElement>(".community-share-link")!;
+  link.focus();
+  for (const value of ["Enter", " "]) {
+    const event = new KeyboardEvent("keydown", { key: value, bubbles: true, cancelable: true });
+    link.dispatchEvent(event);
+    assert.equal(event.defaultPrevented, false, `Discussions keeps native ${value}`);
+    assert.equal(clear.isOpen(), true);
+    assert.equal(restarts, 0);
+    assert.equal(nexts, 0);
+  }
+  setLang("ja");
+  assert.match(ui.clearOverlay.querySelector(".community-share-link")!.textContent!, /気づき|感想/);
+  assert.ok(document.activeElement?.matches(".community-share-link"), "translation retains focus");
+});
+
+test("sharing the final result pauses automatic all-clear and preserves its Next action", (t) => {
+  useStageList([stage]);
+  complete(t);
+  ui.clearOverlay.querySelector<HTMLElement>(".community-share-link")!.focus();
+  t.mock.timers.tick(3000);
+  assert.equal(clear.isOpen(), true);
+  assert.equal(allclear.isOpen(), false);
+  ui.nextBtn.click();
+  assert.equal(allclear.isOpen(), true);
+  assert.ok(ui.allclearScreen.querySelector(".community-share-link"));
+  key("Tab");
+  assert.ok(document.activeElement?.matches(".community-share-link"));
+  key("Tab");
+  assert.ok(document.activeElement === ui.allclearRestart);
+  key("Tab", true);
+  assert.ok(document.activeElement?.matches(".community-share-link"));
+});
+
+test("gamepad traversal reaches community controls and confirms the focused action", (t) => {
+  complete(t);
+  const link = ui.clearOverlay.querySelector<HTMLElement>(".community-share-link")!;
+  let shares = 0;
+  link.addEventListener("click", (event) => {
+    event.preventDefault();
+    shares++;
+  });
+  const press = (button?: number) => {
+    pads = [
+      {
+        axes: [0, 0],
+        buttons: Array.from({ length: 17 }, (_, index) => ({
+          pressed: index === button,
+          touched: index === button,
+          value: index === button ? 1 : 0,
+        })),
+      } as Gamepad,
+    ];
+    gamepad.poll();
+  };
+  press();
+  press(15);
+  assert.ok(document.activeElement === link);
+  press();
+  press(0);
+  assert.equal(shares, 1);
+  assert.equal(nexts, 0);
+  assert.equal(restarts, 0);
+  assert.equal(clear.isOpen(), true);
 });
 
 test("gamepad B restores completed review controls and consumes the held dismissal button", (t) => {
