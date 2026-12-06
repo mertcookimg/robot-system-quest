@@ -52,6 +52,7 @@ before(async () => {
     "KeyboardEvent",
     "MutationObserver",
     "IntersectionObserver",
+    "ResizeObserver",
     "requestAnimationFrame",
     "cancelAnimationFrame",
     "matchMedia",

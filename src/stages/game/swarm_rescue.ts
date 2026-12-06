@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { stageColor } from "../../lib/stage_colors";
+import { drawRescueVictim } from "../../lib/stage_actors";
 import { drawCanvasLabel } from "../../lib/canvas_text";
 
 // swarm_rescue — coordinate three friendly robots to find lost mini-bots and
@@ -437,23 +438,7 @@ export function makeSwarmRescue(): Stage {
 
   function drawVictim(c: CanvasRenderingContext2D, v: Victim, i: number) {
     if (v.rescued || (!v.carried && !visible(v.x, v.y))) return;
-    c.fillStyle = stageColor("#925b00");
-    c.strokeStyle = stageColor("#0a0f1f");
-    c.lineWidth = 2;
-    c.beginPath();
-    c.arc(v.x, v.y, 10, 0, Math.PI * 2);
-    c.fill();
-    c.stroke();
-    c.fillStyle = theme.panel;
-    c.font = "900 10px monospace";
-    c.textAlign = "center";
-    c.textBaseline = "middle";
-    c.fillText("☺", v.x, v.y + 1);
-    if (!v.carried) {
-      c.fillStyle = stageColor("#925b00");
-      c.font = "700 8px monospace";
-      drawCanvasLabel(c, `BOT ${i + 1}`, v.x, v.y - 17);
-    }
+    drawRescueVictim(c, v, i);
   }
 
   function drawBot(c: CanvasRenderingContext2D, b: Bot, i: number) {

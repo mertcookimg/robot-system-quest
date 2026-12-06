@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { stageColor } from "../../lib/stage_colors";
+import { drawSumoOpponent } from "../../lib/stage_actors";
 import { drawCanvasLabel } from "../../lib/canvas_text";
 
 // sumo_battle: Sumo Battle — push the rival robot out of the dohyo ring
@@ -501,37 +502,7 @@ export function makeSumoBattle(): Stage {
 
   function drawEnemy(c: CanvasRenderingContext2D) {
     const flash = !mode2P && ai.state === "windup" && Math.sin(animTime * 22) > 0;
-    c.save();
-    c.translate(enemy.x, enemy.y);
-    // Ground shadow.
-    c.fillStyle = stageColor("rgba(0, 0, 0, 0.32)");
-    c.fillRect(-9, 14, 19, 1);
-    c.rotate(enemy.theta);
-    // Body.
-    c.fillStyle = stageColor(flash ? "#7f1d1d" : "#3d1526");
-    c.strokeStyle = stageColor(flash ? "#fecaca" : "#be2949");
-    c.lineWidth = 2;
-    c.beginPath();
-    c.roundRect(-11, -11, 22, 22, 5);
-    c.fill();
-    c.stroke();
-    // Tires.
-    c.fillStyle = stageColor("#2d2540");
-    c.fillRect(-4, -13, 8, 2);
-    c.fillRect(-4, 11, 8, 2);
-    // Forward ram spike.
-    c.fillStyle = stageColor("#be2949");
-    c.beginPath();
-    c.moveTo(11, -4);
-    c.lineTo(17, 0);
-    c.lineTo(11, 4);
-    c.closePath();
-    c.fill();
-    // Angry eyes.
-    c.fillStyle = stageColor("#fecaca");
-    c.fillRect(2, -6, 4, 2);
-    c.fillRect(2, 4, 4, 2);
-    c.restore();
+    drawSumoOpponent(c, enemy, flash);
     // Boost exhaust behind a boosting P2 rival.
     if (mode2P && p2Boosting) {
       c.save();

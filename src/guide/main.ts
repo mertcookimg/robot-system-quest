@@ -78,7 +78,7 @@ function stageCard(stage: StageMeta, index: number, mode: "game" | "lesson"): st
       <p class="stage-concept">${escapeHtml(concept)}</p>
       <h3>${escapeHtml(displayName)}</h3>
       <div class="stage-card-preview" aria-hidden="true">
-        <canvas class="card-demo card-demo--${mode}" width="320" height="104" data-stage-demo="${escapeHtml(stage.id)}"></canvas>
+        <canvas class="card-demo card-demo--${mode}" width="320" height="160" data-stage-demo="${escapeHtml(stage.id)}"></canvas>
       </div>
       <div class="stage-at-glance">
         <div>
@@ -214,7 +214,7 @@ function openStage(stage: StageMeta, syncUrl = true): void {
         <div class="lesson-visual-stage">
           ${
             mode === "game"
-              ? `<canvas id="lesson-demo-canvas" width="760" height="190" aria-label="${escapeHtml(displayName)} gameplay animation"></canvas>`
+              ? `<canvas id="lesson-demo-canvas" width="760" height="380" aria-label="${escapeHtml(displayName)} gameplay animation"></canvas>`
               : `<div class="guide-diagram">${
                   diagram ||
                   `

@@ -29,7 +29,9 @@ const fixtures = ["game", "lesson"].map((mode) => ({
 
 before(async () => {
   browser = new Window({ url: "http://localhost/" });
-  browser.matchMedia = (() => ({ matches: true })) as typeof browser.matchMedia;
+  const reducedMotion = browser.matchMedia("(prefers-reduced-motion: reduce)");
+  Object.defineProperty(reducedMotion, "matches", { value: true });
+  browser.matchMedia = (() => reducedMotion) as typeof browser.matchMedia;
   browser.HTMLCanvasElement.prototype.getContext = (() =>
     null) as typeof browser.HTMLCanvasElement.prototype.getContext;
   for (const key of [
@@ -43,6 +45,8 @@ before(async () => {
     "HTMLInputElement",
     "HTMLSelectElement",
     "MutationObserver",
+    "IntersectionObserver",
+    "ResizeObserver",
     "matchMedia",
   ]) {
     descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));

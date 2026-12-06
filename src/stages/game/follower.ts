@@ -4,6 +4,7 @@
 import { themeColor, getTheme } from "../../core/theme";
 
 import { stageColor } from "../../lib/stage_colors";
+import { drawFollowerBuddy } from "../../lib/stage_actors";
 
 // follower: Follower — tail a leader robot via Subscribe + TF lookup.
 import { W, H, type Stage, type GameContext } from "../../types";
@@ -261,7 +262,7 @@ export function makeFollower(): Stage {
     ctx.save();
     ctx.translate(leader.x, leader.y);
     ctx.rotate(leaderTheta);
-    drawLeader(ctx, elapsed);
+    drawFollowerBuddy(ctx, elapsed, leaderTheta);
     ctx.restore();
 
     // Robot.
@@ -277,63 +278,6 @@ export function makeFollower(): Stage {
 
     drawTimer(ctx, elapsed, g.getBestTime());
     drawHint(ctx, t("follower.hint"));
-  }
-
-  function drawLeader(ctx: CanvasRenderingContext2D, t: number) {
-    const px = (x: number, y: number, w: number, h: number, c: string) => {
-      ctx.fillStyle = c;
-      ctx.fillRect(x, y, w, h);
-    };
-    // Pulse aura (drawn behind so it sits below the body).
-    const pulse = 0.5 + 0.5 * Math.sin(t * 3);
-    ctx.save();
-    ctx.rotate(-leaderTheta);
-    ctx.globalAlpha = 0.18 * pulse;
-    ctx.strokeStyle = stageColor("#7dd3fc");
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(0, 0, 16 + pulse * 4, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = themeColor("#075f93", stageColor("rgba(125, 211, 252, 0.85)"));
-    ctx.font = "700 10px ui-monospace, monospace";
-    ctx.textAlign = "center";
-    ctx.fillText("LEADER", 0, -18);
-    ctx.restore();
-
-    // Breathing.
-    const bob = Math.round(Math.sin(t * 1.6));
-    ctx.save();
-    ctx.translate(0, bob);
-
-    // Silhouette outline via 4-direction shift.
-    const sil = (color: string, dx = 0, dy = 0) => {
-      const row = (y: number, halfW: number) => px(-halfW + dx, y + dy, halfW * 2 + 1, 1, color);
-      row(-10, 6);
-      row(-9, 8);
-      row(-8, 9);
-      for (let y = -7; y <= 7; y++) row(y, 10);
-      row(8, 9);
-      row(9, 8);
-      row(10, 6);
-    };
-    sil("#0c4a6e", 0, -1);
-    sil("#0c4a6e", 0, 1);
-    sil("#0c4a6e", -1, 0);
-    sil("#0c4a6e", 1, 0);
-    sil("#7dd3fc");
-    // Bottom-edge shadow.
-    px(-9, 7, 19, 1, "#0c4a6e");
-
-    // Eyes — navy, to match this robot's blue palette.
-    px(2, -3, 2, 2, "#0c4a6e");
-    px(2, 1, 2, 2, "#0c4a6e");
-    px(3, -3, 1, 1, "#ffffff");
-    px(3, 1, 1, 1, "#ffffff");
-    // Forward dot.
-    px(10, -1, 1, 3, "#fcd34d");
-
-    ctx.restore();
   }
 
   function drawProgress(ctx: CanvasRenderingContext2D, frac: number, inZone: boolean) {

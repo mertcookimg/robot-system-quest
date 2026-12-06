@@ -512,32 +512,31 @@ main {
 }
 .hero-robot-stage {
   position: relative;
-  height: 270px;
   overflow: hidden;
+  background: var(--canvas-bg);
 }
 #hero-robot-canvas {
   display: block;
   width: 100%;
-  height: 270px;
+  height: auto;
+  aspect-ratio: 2 / 1;
 }
 .hero-scene-tabs {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  top: 11px;
+  position: relative;
   z-index: 2;
   display: flex;
-  justify-content: flex-end;
+  justify-content: center;
   gap: 5px;
+  margin: 0 12px 12px;
   flex-wrap: wrap;
   pointer-events: none;
 }
 .hero-scene-tabs span {
-  padding: 4px 6px;
+  padding: 6px 9px;
   color: var(--muted);
-  border: 1px solid var(--line-bright);
-  border-radius: 4px;
-  background: rgba(var(--surface-rgb), 0.94);
+  border: 1px solid var(--guide-card-border);
+  border-radius: 999px;
+  background: rgba(var(--surface-rgb), 0.65);
   font: 700 12px/1 var(--mono);
   letter-spacing: 0.7px;
   transition:
@@ -1567,17 +1566,18 @@ main {
 }
 .stage-card-preview {
   position: relative;
-  height: 104px;
+  flex: none;
+  aspect-ratio: 2 / 1;
   margin: 8px 0 15px;
   overflow: hidden;
   border: 1px solid var(--guide-card-border);
-  border-radius: 7px;
+  border-radius: 12px;
   background: var(--canvas-bg);
 }
 .card-demo {
   display: block;
   width: 100%;
-  height: 104px;
+  height: 100%;
 }
 .preview-grid {
   position: absolute;
@@ -2312,7 +2312,8 @@ main {
   z-index: 1;
   display: block;
   width: 100%;
-  height: 190px;
+  height: auto;
+  aspect-ratio: 2 / 1;
 }
 .guide-diagram {
   position: relative;
@@ -2884,10 +2885,6 @@ main {
   .system-map {
     height: 220px;
   }
-  .hero-robot-stage,
-  #hero-robot-canvas {
-    height: 220px;
-  }
   .hero-scene-tabs span {
     padding: 3px 4px;
     font-size: 12px;
@@ -2998,9 +2995,6 @@ main {
   }
   .lesson-visual-stage {
     min-height: 150px;
-  }
-  #lesson-demo-canvas {
-    height: 150px;
   }
   .guide-diagram {
     width: 100%;

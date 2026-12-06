@@ -401,10 +401,9 @@
 .lesson-demo canvas {
   width: 100%;
   height: auto;
+  aspect-ratio: 2 / 1;
   display: block;
   border-radius: 8px;
-  image-rendering: pixelated; /* preserve crisp pixel-art */
-  image-rendering: -moz-crisp-edges;
 }
 
 @media (max-width: 480px) {

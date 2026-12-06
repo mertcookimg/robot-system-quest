@@ -12,12 +12,16 @@ body.stage-menu-open .stage-selector {
   z-index: 102;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
   gap: 12px;
   width: min(1060px, calc(100vw - 40px));
   max-height: calc(100dvh - 116px);
   padding: 0 14px 14px;
   overflow: auto;
   overscroll-behavior: contain;
+  /* Keep focused cards below the sticky heading when scrollIntoView runs. */
+  scroll-padding-top: 84px;
   transform: translateX(-50%);
   background:
     linear-gradient(180deg, rgba(var(--accent-rgb), 0.055), transparent 110px), var(--panel);
@@ -102,9 +106,8 @@ body.stage-menu-open .stage-selector {
 }
 .stage-pill {
   position: relative;
-  display: grid;
-  grid-template-rows: 92px auto auto;
-  align-content: start;
+  display: flex;
+  flex-direction: column;
   gap: 8px;
   min-width: 0;
   min-height: 220px;
@@ -140,39 +143,18 @@ body.stage-menu-open .stage-selector {
 
 .stage-card-preview {
   position: relative;
+  flex: none;
   width: 100%;
-  height: 92px;
+  aspect-ratio: 2 / 1;
   overflow: hidden;
-  border: 1px solid rgba(var(--accent-rgb), 0.2);
-  border-radius: 9px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
   background: var(--canvas-bg);
 }
 .stage-card-preview .card-demo {
   display: block;
   width: 100%;
   height: 100%;
-}
-.stage-card-icon {
-  position: absolute;
-  top: 7px;
-  right: 7px;
-  z-index: 2;
-  display: grid;
-  width: 28px;
-  height: 28px;
-  place-items: center;
-  border: 1px solid rgba(var(--accent-rgb), 0.38);
-  border-radius: 7px;
-  background: rgba(var(--scrim-rgb), 0.94);
-  color: var(--accent);
-  font: 800 14px/1 var(--mono);
-  text-shadow: none;
-  backdrop-filter: blur(4px);
-}
-/* Keep the edge/detection diagrams and labels unobstructed. */
-.stage-pill:is([data-stage-id="edge_detection"], [data-stage-id="object_detection"])
-  .stage-card-icon {
-  display: none;
 }
 .stage-pill-meta {
   display: flex;
@@ -257,6 +239,8 @@ body.stage-menu-open .stage-selector {
     width: calc(100vw - 16px);
     max-height: none;
     padding: 0 8px 10px;
+    /* Leave room for the heading's two-line English title on narrow phones. */
+    scroll-padding-top: 90px;
     border-radius: 18px 18px 12px 12px;
     animation-name: stage-sheet-in;
   }
@@ -282,13 +266,9 @@ body.stage-menu-open .stage-selector {
     font-size: 12px;
   }
   .stage-pill {
-    grid-template-rows: 72px auto auto;
     gap: 6px;
     min-height: 210px;
     padding: 9px;
-  }
-  .stage-card-preview {
-    height: 72px;
   }
   .stage-pill .info {
     gap: 3px;
@@ -305,12 +285,5 @@ body.stage-menu-open .stage-selector {
   }
   .stage-pill .ministar {
     font-size: 12px;
-  }
-  .stage-card-icon {
-    top: 5px;
-    right: 5px;
-    width: 24px;
-    height: 24px;
-    font-size: 14px;
   }
 }

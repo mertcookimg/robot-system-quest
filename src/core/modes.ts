@@ -97,42 +97,6 @@ const LOCAL_2P_GAMES = new Set([
   "sumo_battle",
   "robo_tennis",
 ]);
-const STAGE_PREVIEW_ICONS: Readonly<Record<string, string>> = {
-  delivery: "📦",
-  follower: "◎",
-  lidar_explorer: "⌁",
-  patrol: "◈",
-  racing: "⚑",
-  robo_soccer: "⚽",
-  treasure_map: "◆",
-  tag_chase: "◉",
-  sumo_battle: "土",
-  battery_rush: "▰",
-  robo_kitchen: "☷",
-  swarm_rescue: "⋈",
-  robo_baseball: "⚾",
-  robo_tennis: "🎾",
-  pubsub_builder: "⇄",
-  service_builder: "↔",
-  tf_puzzle: "⌗",
-  feedforward_controller: "△",
-  feedforward_mission: "┄",
-  feedback_controller: "△",
-  feedback_mission: "⌖",
-  lidar_avoidance: "⌁",
-  param_tuner: "☷",
-  mapping_mission: "▦",
-  localization_mission: "⁙",
-  navigation: "⚑",
-  image_processing: "▧",
-  edge_detection: "◫",
-  object_detection: "▣",
-  joint_teleop: "⌇",
-  ik_reach: "✣",
-  pick_place: "♢",
-  action_builder: "▷",
-  behavior_tree: "⑂",
-};
 const LESSON_CATEGORY_LABELS: Readonly<Record<string, readonly [string, string]>> = {
   communication: ["通信・設定", "Communication"],
   motion: ["移動・制御", "Motion"],
@@ -210,8 +174,7 @@ export function renderSelector(): void {
     pill.className = "stage-pill" + (s.id === deps!.getCurrentStageId() ? " active" : "");
     pill.innerHTML = `
       <span class="stage-card-preview" aria-hidden="true">
-        <canvas class="card-demo" width="320" height="104" data-stage-demo="${s.id}"></canvas>
-        <span class="stage-card-icon">${STAGE_PREVIEW_ICONS[s.id] ?? "◆"}</span>
+        <canvas class="card-demo" width="320" height="160" data-stage-demo="${s.id}"></canvas>
       </span>
       <span class="stage-pill-meta">
         <span class="num">${prefix}${localIdx + 1}</span>

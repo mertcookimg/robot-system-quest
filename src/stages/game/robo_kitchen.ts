@@ -2,6 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { stageColor } from "../../lib/stage_colors";
+import {
+  drawKitchenFood as drawFood,
+  KITCHEN_FOOD as FOOD,
+  type KitchenFood as Food,
+} from "../../lib/stage_actors";
 
 // robo_kitchen — arm-powered cooking score attack. Read the live order, catch
 // the right ingredients and stack them in sequence. A return conveyor loops
@@ -15,8 +20,6 @@ import * as armpad from "../../lib/armpad";
 import { withA, themeColor } from "../../core/theme";
 import { t, tx } from "../../i18n";
 
-type Food = "bun" | "patty" | "cheese" | "lettuce" | "tomato";
-
 interface Ingredient {
   kind: Food;
   x: number;
@@ -28,14 +31,6 @@ interface Recipe {
   name: string;
   layers: Food[];
 }
-
-const FOOD: Record<Food, { color: string; label: string }> = {
-  bun: { color: "#f6c66b", label: "BUN" },
-  patty: { color: "#9a5b42", label: "MEAT" },
-  cheese: { color: "#facc15", label: "CHEESE" },
-  lettuce: { color: "#4ade80", label: "LETTUCE" },
-  tomato: { color: "#be2949", label: "TOMATO" },
-};
 
 const RECIPES: Recipe[] = [
   { name: "CLASSIC", layers: ["bun", "patty", "cheese", "bun"] },
@@ -329,59 +324,6 @@ export function makeRoboKitchen(): Stage {
       `ORDER      ${recipe().name}`,
       `NEXT       ${FOOD[needed()].label}  (${layerIdx + 1}/${recipe().layers.length})`,
     ]);
-  }
-
-  function drawFood(
-    c: CanvasRenderingContext2D,
-    kind: Food,
-    x: number,
-    y: number,
-    scale = 1,
-    angle = 0,
-  ) {
-    c.save();
-    c.translate(x, y);
-    c.rotate(angle);
-    c.scale(scale, scale);
-    const col = FOOD[kind].color;
-    c.fillStyle = stageColor(col);
-    c.strokeStyle = stageColor("#0a0f1f");
-    c.lineWidth = 2.5;
-    if (kind === "bun") {
-      c.beginPath();
-      c.roundRect(-16, -9, 32, 18, 9);
-      c.fill();
-      c.stroke();
-      c.fillStyle = stageColor("#fff3");
-      for (const sx of [-8, 0, 8]) c.fillRect(sx - 1, -5, 3, 2);
-    } else if (kind === "cheese") {
-      c.beginPath();
-      c.moveTo(-17, -8);
-      c.lineTo(17, -8);
-      c.lineTo(13, 9);
-      c.lineTo(-15, 7);
-      c.closePath();
-      c.fill();
-      c.stroke();
-    } else if (kind === "lettuce") {
-      c.beginPath();
-      for (let i = 0; i < 12; i++) {
-        const a = (i / 12) * Math.PI * 2;
-        const r = i % 2 ? 12 : 17;
-        const px = Math.cos(a) * r,
-          py = Math.sin(a) * r * 0.55;
-        i ? c.lineTo(px, py) : c.moveTo(px, py);
-      }
-      c.closePath();
-      c.fill();
-      c.stroke();
-    } else {
-      c.beginPath();
-      c.roundRect(-16, -8, 32, 16, 6);
-      c.fill();
-      c.stroke();
-    }
-    c.restore();
   }
 
   function drawBelt(c: CanvasRenderingContext2D) {

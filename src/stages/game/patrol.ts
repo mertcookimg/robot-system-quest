@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { stageColor } from "../../lib/stage_colors";
+import { drawPatrolEnemy } from "../../lib/stage_actors";
 
 // patrol: Patrol — evade WARDEN units (Service & Lifecycle)
 // Evade the rogue AI "WARDEN", hack 3 terminals, then escape through
@@ -430,87 +431,7 @@ export function makeWarden(): Stage {
   }
 
   function drawSingleEnemy(ctx: CanvasRenderingContext2D, e: Enemy, disabled: boolean) {
-    // Shadow.
-    ctx.save();
-    ctx.fillStyle = stageColor("rgba(0, 0, 0, 0.45)");
-    ctx.beginPath();
-    ctx.ellipse(e.x, e.y + 18, 22, 5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // Body.
-    ctx.save();
-    ctx.translate(e.x, e.y);
-    ctx.rotate(e.theta);
-
-    // Outer shell.
-    ctx.fillStyle = stageColor(disabled ? "#374151" : "#7f1d1d");
-    ctx.beginPath();
-    ctx.roundRect(-20, -14, 40, 28, 6);
-    ctx.fill();
-
-    // Main body.
-    const grad = ctx.createLinearGradient(0, -12, 0, 12);
-    if (disabled) {
-      grad.addColorStop(0, stageColor("#9ca3af"));
-      grad.addColorStop(1, stageColor("#374151"));
-    } else {
-      grad.addColorStop(0, stageColor("#fecaca"));
-      grad.addColorStop(0.5, stageColor("#dc2626"));
-      grad.addColorStop(1, stageColor("#7f1d1d"));
-    }
-    ctx.fillStyle = stageColor(grad);
-    ctx.beginPath();
-    ctx.roundRect(-17, -12, 34, 24, 5);
-    ctx.fill();
-    ctx.strokeStyle = stageColor(disabled ? "#6b7280" : "#be2949");
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    // Central core.
-    if (!disabled) {
-      const corePulse = 0.6 + 0.4 * Math.sin(animTime * 5);
-      ctx.fillStyle = stageColor(`rgba(220, 38, 38, ${0.5 * corePulse})`);
-      ctx.fillRect(-12, -9, 24, 14);
-      ctx.fillStyle = stageColor("#be2949");
-      ctx.beginPath();
-      ctx.arc(0, -2, 2.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = stageColor("#fff");
-      ctx.beginPath();
-      ctx.arc(0, -2, 1, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.strokeStyle = stageColor("#6b7280");
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-5, -6);
-      ctx.lineTo(5, 4);
-      ctx.moveTo(5, -6);
-      ctx.lineTo(-5, 4);
-      ctx.stroke();
-    }
-
-    // Wheels.
-    ctx.fillStyle = stageColor("#edf3fb");
-    ctx.fillRect(-20, -14, 4, 5);
-    ctx.fillRect(16, -14, 4, 5);
-    ctx.fillRect(-20, 9, 4, 5);
-    ctx.fillRect(16, 9, 4, 5);
-
-    // Front sensor.
-    if (!disabled) {
-      ctx.fillStyle = stageColor("#d8e2ef");
-      ctx.beginPath();
-      ctx.arc(13, 0, 4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = stageColor("#be2949");
-      ctx.beginPath();
-      ctx.arc(13, 0, 2.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    ctx.restore();
+    drawPatrolEnemy(ctx, e, disabled, animTime);
   }
 
   function drawHackPoint(
