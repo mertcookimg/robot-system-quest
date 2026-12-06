@@ -13,18 +13,7 @@
 
 import { spawnSync } from "node:child_process";
 
-const ALLOWLIST = [
-  {
-    id: "GHSA-fc5q-39xc-vjpf",
-    package: "picomatch",
-    reason:
-      "ReDoS through attacker-controlled glob patterns. picomatch runs only inside Vite at " +
-      "build and dev time with glob patterns written in this repository, and it is not part " +
-      "of the published site. No patched release exists yet (affects <=4.0.7, the latest), " +
-      "and `npm audit fix --force` would downgrade Vite 8 to 6.2.7.",
-    expires: "2027-01-31",
-  },
-];
+const ALLOWLIST = [];
 
 const FAILING = new Set(["high", "critical"]);
 const today = new Date().toISOString().slice(0, 10);
