@@ -12,6 +12,7 @@ import { W, type Stage, type GameContext } from "../../types";
 import { theme, themeColor, withA } from "../../core/theme";
 
 import { defineStage } from "../../core/stage_def";
+import { lessonFlow } from "../../learning/lesson_flow";
 import { drawHint, drawRobotBody, drawRobotLabel, COLORS, clearBackground } from "../../lib/draw";
 import { Particles } from "../../lib/particles";
 import { canvasInteractionRadius } from "../../lib/canvas_touch";
@@ -734,71 +735,64 @@ export function makeAction(): Stage {
 export default defineStage({
   mode: "lesson",
   order: 3,
-  diagram: `
-<svg viewBox="0 0 420 120" role="img" aria-label="action goal once, optional feedback during execution, result at the end">
-  <defs>
-    <marker id="ld-action-arrow-goal" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
-      <polygon points="0 0, 10 4, 0 8" fill="light-dark(#087764, #5eead4)"/>
-    </marker>
-    <marker id="ld-action-arrow-fb" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
-      <polygon points="0 0, 10 4, 0 8" fill="light-dark(#925b00, #fbbf24)"/>
-    </marker>
-    <marker id="ld-action-arrow-res" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
-      <polygon points="0 0, 10 4, 0 8" fill="light-dark(#be2949, #fda4af)"/>
-    </marker>
-  </defs>
-  <!-- client -->
-  <rect x="8" y="14" width="138" height="92" rx="8" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="1.5"/>
-  <text x="77" y="36" text-anchor="middle" fill="light-dark(#075f93, #7dd3fc)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">client</text>
-  <text x="77" y="98" text-anchor="middle" fill="light-dark(#425570, #c2cfe3)" font-family="ui-monospace, monospace" font-size="9">Action Client</text>
-  <!-- server with progress bar working -->
-  <rect x="274" y="14" width="138" height="92" rx="8" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#6d42b5, #c4b5fd)" stroke-width="1.5"/>
-  <text x="343" y="36" text-anchor="middle" fill="light-dark(#6d42b5, #c4b5fd)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">server</text>
-  <rect x="290" y="50" width="106" height="10" rx="2" fill="light-dark(#f1f5fb, #131f35)" stroke="light-dark(#586a82, #627895)" stroke-width="1"/>
-  <rect x="291" y="51" width="0" height="8" rx="1" fill="light-dark(#925b00, #fbbf24)">
-    <animate attributeName="width" values="0;104;0" keyTimes="0;0.85;1" dur="3s" repeatCount="indefinite"/>
-  </rect>
-  <text x="343" y="76" text-anchor="middle" fill="light-dark(#425570, #c2cfe3)" font-family="ui-monospace, monospace" font-size="9">working...</text>
-  <text x="343" y="98" text-anchor="middle" fill="light-dark(#425570, #c2cfe3)" font-family="ui-monospace, monospace" font-size="9">Action Server</text>
-  <!-- Goal arrow + 1 dot -->
-  <line x1="146" y1="32" x2="272" y2="32" stroke="light-dark(#087764, #5eead4)" stroke-width="2" marker-end="url(#ld-action-arrow-goal)"/>
-  <text x="209" y="26" text-anchor="middle" fill="light-dark(#087764, #5eead4)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">Goal (1 回)</text>
-  <circle r="3" fill="light-dark(#087764, #5eead4)">
-    <animateMotion dur="3s" repeatCount="indefinite" path="M 148 32 L 270 32"/>
-  </circle>
-  <!-- Feedback arrow + example periodic updates -->
-  <line x1="272" y1="64" x2="146" y2="64" stroke="light-dark(#925b00, #fbbf24)" stroke-width="2" marker-end="url(#ld-action-arrow-fb)"/>
-  <text x="209" y="58" text-anchor="middle" fill="light-dark(#925b00, #fbbf24)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">Feedback (必要時)</text>
-  <circle r="2.5" fill="light-dark(#925b00, #fbbf24)">
-    <animateMotion dur="1.4s" repeatCount="indefinite" path="M 270 64 L 148 64"/>
-  </circle>
-  <circle r="2.5" fill="light-dark(#925b00, #fbbf24)" opacity="0.85">
-    <animateMotion dur="1.4s" repeatCount="indefinite" begin="0.45s" path="M 270 64 L 148 64"/>
-  </circle>
-  <circle r="2.5" fill="light-dark(#925b00, #fbbf24)" opacity="0.7">
-    <animateMotion dur="1.4s" repeatCount="indefinite" begin="0.9s" path="M 270 64 L 148 64"/>
-  </circle>
-  <!-- Result arrow + 1 dot at end -->
-  <line x1="272" y1="92" x2="146" y2="92" stroke="light-dark(#be2949, #fda4af)" stroke-width="2" marker-end="url(#ld-action-arrow-res)"/>
-  <text x="209" y="106" text-anchor="middle" fill="light-dark(#be2949, #fda4af)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">Result (1 回)</text>
-</svg>
-`,
+  diagram: () =>
+    lessonFlow({
+      caption: {
+        ja: "依頼はGoal、途中経過はFeedback、最後の返事はResult。",
+        en: "Goal requests the task, Feedback reports progress, and Result finishes it.",
+      },
+      steps: [
+        {
+          icon: "goal",
+          title: {
+            ja: "Goalを送る",
+            en: "Send a Goal",
+          },
+          text: {
+            ja: "接続すると目的地への移動を依頼。",
+            en: "Connecting requests travel to the destination.",
+          },
+        },
+        {
+          icon: "move",
+          title: {
+            ja: "Feedbackを見る",
+            en: "Watch Feedback",
+          },
+          text: {
+            ja: "移動中に残りの距離が届く。",
+            en: "Remaining-distance updates arrive during motion.",
+          },
+        },
+        {
+          icon: "goal",
+          title: {
+            ja: "Resultで完了",
+            en: "Finish with Result",
+          },
+          text: {
+            ja: "到着時に成功の結果を受け取る。",
+            en: "Arrival returns a successful result.",
+          },
+        },
+      ],
+    }),
   lessonModal: {
     title: {
-      ja: "Action — Goal・Feedback・Result",
-      en: "Action — Goal / Feedback / Result",
+      ja: "Action — 進み具合と結果を受け取る",
+      en: "Action — follow progress and results",
     },
     learn: {
-      ja: "目的地までの移動など、完了まで時間がかかる依頼にはActionが使えます。目標（Goal）を送り、必要に応じて実行中の途中経過（Feedback）、終わったときに結果（Result）を受け取ります。途中経過が届いたことと、処理が完了したことを区別して見ましょう。",
-      en: "An Action can handle requests that take time, such as travelling to a destination. It sends a Goal, may report progress as Feedback, and returns a Result when finished. Distinguish receiving progress from completing the task.",
+      ja: "長くかかる仕事は、Goal（目標）を送って頼みます。動作中のFeedback（途中経過）と、完了時のResult（結果）を、ロボットの動きと合わせて見分けましょう。",
+      en: "Request a longer task by sending a Goal. Follow the robot and distinguish Feedback during motion from the Result returned when the task finishes.",
     },
     goal: {
-      ja: "依頼するClientと、実行するServerを、同じAction名と型でつなぎます。目標を送り、途中経過を受け取り、最後に結果が返る流れを完成させましょう。",
-      en: "Connect the requesting Client and executing Server with matching action names and types. Complete the flow from sending a goal through progress updates to receiving the final result.",
+      ja: "nav_clientとnav_serverをつなぎ、ロボットがGOALへ到着してResultが返るとクリアです。",
+      en: "Connect nav_client and nav_server. Reach GOAL and receive the Result to clear the lesson.",
     },
     first: {
-      ja: "左右のポートを順にタップするか、ポート間をドラッグします。この教材ではAction名と型が一致すると接続し、自動でGoalを送ります。",
-      en: "Tap the two ports in turn or drag between them. In this lesson, matching action names and types form a connection and automatically send the goal.",
+      ja: "左右の丸いポートを順にタップ／クリックします。名前と型が合うと、この教材では自動でGoalを送り、移動が始まります。",
+      en: "Tap or click the two round ports in turn. Matching names and types connect them; this lesson then sends the Goal automatically and starts moving.",
     },
     details: {
       ja: "実際のActionでは、ServerはGoalを受け付けるか拒否するかを判断します。受け付けた処理では、Feedbackの有無や頻度は実装によって異なります。終了時には結果のデータに加えて、成功・中断・キャンセルなどの状態（Goal Status）を扱います。途中でキャンセルを要求することもできますが、受け付けるかどうかはServerが判断します。",

@@ -11,6 +11,7 @@ import { W, type Stage, type GameContext } from "../../types";
 import { theme, themeColor, withA } from "../../core/theme";
 
 import { defineStage } from "../../core/stage_def";
+import { lessonFlow } from "../../learning/lesson_flow";
 import { drawHint, drawRobotBody, drawRobotLabel, COLORS, clearBackground } from "../../lib/draw";
 import { Particles } from "../../lib/particles";
 import { canvasInteractionRadius } from "../../lib/canvas_touch";
@@ -747,61 +748,64 @@ export function makeService(): Stage {
 export default defineStage({
   mode: "lesson",
   order: 2,
-  diagram: `
-<svg viewBox="0 0 420 120" role="img" aria-label="press a button, the server toggles a lamp and replies">
-  <defs>
-    <marker id="ld-service-arrow-req" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
-      <polygon points="0 0, 10 4, 0 8" fill="light-dark(#087764, #5eead4)"/>
-    </marker>
-    <marker id="ld-service-arrow-res" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
-      <polygon points="0 0, 10 4, 0 8" fill="light-dark(#925b00, #fbbf24)"/>
-    </marker>
-    <radialGradient id="ld-service-lamp-glow" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#fef3c7" stop-opacity="1"/>
-      <stop offset="60%" stop-color="light-dark(#925b00, #fbbf24)" stop-opacity="0.85"/>
-      <stop offset="100%" stop-color="light-dark(#925b00, #fbbf24)" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <!-- left: client with big push button -->
-  <rect x="8" y="14" width="148" height="92" rx="8" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="1.5"/>
-  <text x="82" y="32" text-anchor="middle" fill="light-dark(#075f93, #7dd3fc)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">client</text>
-  <circle cx="82" cy="68" r="22" fill="#7f1d1d" stroke="light-dark(#be2949, #fda4af)" stroke-width="2"/>
-  <circle cx="82" cy="66" r="17" fill="light-dark(#be2949, #fda4af)"/>
-  <text x="82" y="70" text-anchor="middle" fill="var(--on-accent)" font-family="ui-monospace, monospace" font-size="10" font-weight="700">PRESS</text>
-  <text x="82" y="100" text-anchor="middle" fill="light-dark(#425570, #c2cfe3)" font-family="ui-monospace, monospace" font-size="9">Service Client</text>
-  <!-- right: server with lamp -->
-  <rect x="264" y="14" width="148" height="92" rx="8" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#6d42b5, #c4b5fd)" stroke-width="1.5"/>
-  <text x="338" y="32" text-anchor="middle" fill="light-dark(#6d42b5, #c4b5fd)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">server</text>
-  <!-- lamp glow -->
-  <circle cx="338" cy="60" r="22" fill="url(#ld-service-lamp-glow)"/>
-  <circle cx="338" cy="60" r="11" fill="#fef3c7" stroke="light-dark(#925b00, #fbbf24)" stroke-width="1.5"/>
-  <rect x="332" y="71" width="12" height="6" rx="1" fill="light-dark(#425570, #c2cfe3)"/>
-  <rect x="334" y="77" width="8" height="4" fill="light-dark(#586a82, #a4b5cd)"/>
-  <text x="338" y="100" text-anchor="middle" fill="light-dark(#425570, #c2cfe3)" font-family="ui-monospace, monospace" font-size="9">lamp_server</text>
-  <!-- request -->
-  <line x1="156" y1="48" x2="262" y2="48" stroke="light-dark(#087764, #5eead4)" stroke-width="2" marker-end="url(#ld-service-arrow-req)"/>
-  <text x="210" y="42" text-anchor="middle" fill="light-dark(#087764, #5eead4)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">/toggle_lamp</text>
-  <!-- response -->
-  <line x1="262" y1="80" x2="156" y2="80" stroke="light-dark(#925b00, #fbbf24)" stroke-width="2" marker-end="url(#ld-service-arrow-res)"/>
-  <text x="210" y="98" text-anchor="middle" fill="light-dark(#925b00, #fbbf24)" font-family="ui-monospace, monospace" font-size="10">success: true</text>
-</svg>
-`,
+  diagram: () =>
+    lessonFlow({
+      caption: {
+        ja: "CALLを1回押すと、RequestとResponseが1往復します。",
+        en: "One press of CALL produces one Request and one Response.",
+      },
+      steps: [
+        {
+          icon: "connect",
+          title: {
+            ja: "要求を送る",
+            en: "Send a request",
+          },
+          text: {
+            ja: "CALLでClientから処理を依頼。",
+            en: "CALL sends a request from the Client.",
+          },
+        },
+        {
+          icon: "settings",
+          title: {
+            ja: "処理して返す",
+            en: "Process and reply",
+          },
+          text: {
+            ja: "Serverがランプを切り替え、応答を返す。",
+            en: "The Server switches the lamp and sends a response.",
+          },
+        },
+        {
+          icon: "move",
+          title: {
+            ja: "結果を確かめる",
+            en: "Check the result",
+          },
+          text: {
+            ja: "応答のたびにロボットが1段階進む。",
+            en: "Each response advances the robot one step.",
+          },
+        },
+      ],
+    }),
   lessonModal: {
     title: {
-      ja: "Service — Request/Responseを1回実行する",
-      en: "Service — request/response, one call at a time",
+      ja: "Service — 頼んで、返事を受け取る",
+      en: "Service — request and reply",
     },
     learn: {
-      ja: "Serviceは、処理を頼んで、その返事を受け取る通信です。依頼する側をClient、処理して応答する側をServerと呼びます。接続しただけでは動かず、CALLを押すたびに要求と応答が1往復する様子を確かめます。",
-      en: "A Service sends a request and receives a response. The Client makes the request and the Server handles it and replies. Connecting alone does not move the robot: each press of CALL creates one request–response exchange.",
+      ja: "接続は依頼の準備です。CALLを押すとClientが要求を送り、Serverがランプを切り替えて応答します。1回の操作と1往復の通信を対応させて見ましょう。",
+      en: "Connecting prepares the request path. CALL sends a request from the Client; the Server switches the lamp and replies. Watch one call produce one request–response exchange.",
     },
     goal: {
-      ja: "ClientとServerを、同じService名とデータ形式（srv型）でつなぎます。CALLを8回繰り返し、ロボットをGOALまで進めましょう。",
-      en: "Connect the Client and Server with matching service names and data formats (srv types). Press CALL eight times to move the robot to GOAL.",
+      ja: "CALLを8回行い、ロボットをGOALまで進めるとクリアです。1回ごとのランプと応答の変化を確かめましょう。",
+      en: "Make eight CALLs to move the robot to GOAL and clear the lesson. Check the lamp and response after each call.",
     },
     first: {
-      ja: "左右のポートを順にタップして接続します。次に画面下のCALLを1回押し、要求（Request）と応答（Response）が流れる様子を見ましょう。",
-      en: "Tap the left and right ports in turn to connect them. Then press CALL once below the canvas and watch the Request and Response travel between them.",
+      ja: "lamp_clientとlamp_serverの丸いポートを順にタップ／クリックして接続し、画面下のCALLを1回押します。",
+      en: "Tap or click the round ports on lamp_client and lamp_server to connect them, then press CALL once below the canvas.",
     },
     details: {
       ja: "実際のROS 2では通常、1つのService名に1つのServerを用意し、複数のClientが要求できます。応答が来ない場合に備え、待ち時間の上限（タイムアウト）も考えます。Node内から呼び出す場合は、出来事に応じて実行するCallbackと、その実行を管理するExecutorの構成を確認します。応答を待つ間も他の処理を進めるため、非同期呼び出し（call_async）と処理の配置を検討します。",

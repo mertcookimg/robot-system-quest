@@ -850,6 +850,29 @@ test("video navigation opens only its compact panel without starting playback", 
   assert.equal(element("lesson-video-content").querySelector("iframe"), null);
 });
 
+test("every Lesson flow keeps readable text in the selected Guide language", async () => {
+  const stages = await server.ssrLoadModule("/src/guide/stages.ts");
+  const modes = stages.getStageModes() as Map<string, string>;
+  const ids = [...modes].filter(([, mode]) => mode === "lesson").map(([id]) => id);
+  assert.equal(ids.length, 24);
+  const japanese = new Map<string, string>();
+  for (const lang of ["ja", "en"] as const) {
+    setLang(lang);
+    for (const id of ids) {
+      openStage(id);
+      const flow = content().querySelector(".lesson-flow")!;
+      assert.ok(flow, `${id} has a concept flow`);
+      assert.equal(flow.querySelectorAll(".lesson-flow-step").length, 3);
+      const text = flow.textContent!;
+      if (lang === "ja") japanese.set(id, text);
+      else {
+        assert.notEqual(text, japanese.get(id), `${id} has translated diagram text`);
+        assert.doesNotMatch(text, /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u);
+      }
+    }
+  }
+});
+
 test("every guide offers a direct start before its diagram and preserves language and stage", () => {
   const stageIds = [...document.querySelectorAll<HTMLButtonElement>(".stage-detail-button")].map(
     (button) => button.dataset.stageId!,

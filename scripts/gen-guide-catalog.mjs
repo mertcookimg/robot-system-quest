@@ -93,9 +93,14 @@ async function readCatalog(lang) {
 
 const ja = await readCatalog("ja");
 const en = await readCatalog("en");
-const catalog = ja.map(({ meta, ...entry }, index) => {
+const catalog = ja.map(({ meta, diagram, ...entry }, index) => {
   if (en[index]?.id !== entry.id) throw new Error("Guide catalog order differs by language");
-  return { ...entry, ja: meta, en: en[index].meta };
+  return {
+    ...entry,
+    diagram: diagram === en[index].diagram ? diagram : { ja: diagram, en: en[index].diagram },
+    ja: meta,
+    en: en[index].meta,
+  };
 });
 const listings = catalog.map((entry, index) => ({
   id: entry.id,

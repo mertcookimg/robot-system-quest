@@ -3,6 +3,7 @@
 
 import type { GameContext, Stage } from "../../types";
 import { defineStage } from "../../core/stage_def";
+import { lessonFlow } from "../../learning/lesson_flow";
 import { tx, onLangChange } from "../../i18n";
 import { createImageBasicsModel } from "../../lib/image_basics";
 import {
@@ -627,28 +628,64 @@ def callback(msg):
 export default defineStage({
   mode: "lesson",
   order: 13,
-  diagram: `<svg viewBox="0 0 420 118" role="img" aria-label="Four experiments: magnify pixels, mix RGB colours, convert to grayscale and reduce noise">
-  <defs><linearGradient id="ib-gray"><stop stop-color="#000"/><stop offset="1" stop-color="#fff"/></linearGradient></defs>
-  <g fill="none" stroke="currentColor" opacity=".3"><rect x="2" y="4" width="96" height="108" rx="8"/><rect x="108" y="4" width="96" height="108" rx="8"/><rect x="214" y="4" width="96" height="108" rx="8"/><rect x="320" y="4" width="96" height="108" rx="8"/></g>
-  <g><path fill="#3c7693" d="M16 20h20v20H16zM16 42h20v20H16z"/><path fill="#78b4c7" d="M38 20h20v20H38zM38 42h20v20H38z"/><path fill="#e6bc5b" d="M60 20h20v20H60zM60 42h20v20H60z"/><rect x="38" y="20" width="20" height="20" fill="none" stroke="white" stroke-width="2"/>
-  <rect x="122" y="20" width="19" height="25" fill="#f00"/><rect x="145" y="20" width="19" height="25" fill="#0f0"/><rect x="168" y="20" width="19" height="25" fill="#00f"/>
-  <rect x="228" y="20" width="68" height="42" rx="3" fill="url(#ib-gray)"/>
-  <rect x="334" y="20" width="27" height="42" fill="#999"/><path stroke="#ddd" stroke-width="4" d="M338 25h4m7 4h5m-16 8h4m7 8h5m-16 9h4"/><rect x="375" y="20" width="27" height="42" fill="#999"/></g>
-  <g fill="currentColor" font-size="10" text-anchor="middle"><text x="156" y="62">R + G + B</text><text x="368" y="46">→</text><text x="50" y="84">画素</text><text x="156" y="84">色の数値</text><text x="262" y="84">明るさ</text><text x="368" y="84">ノイズ低減</text><g opacity=".7" font-size="8"><text x="50" y="100">PIXEL</text><text x="156" y="100">RGB</text><text x="262" y="100">GRAYSCALE</text><text x="368" y="100">SMOOTHING</text></g></g>
-</svg>`,
+  diagram: () =>
+    lessonFlow({
+      caption: {
+        ja: "画素を見て、色や明るさの数値を変え、処理前後を比べます。",
+        en: "Inspect pixels, change colour values, and compare the result.",
+      },
+      steps: [
+        {
+          icon: "image",
+          title: {
+            ja: "画素を拡大して見る",
+            en: "Inspect the pixels",
+          },
+          text: {
+            ja: "画像を選び、9×9画素の色の並びを観察します。",
+            en: "Select part of the image to inspect its 9 × 9 pixels.",
+          },
+        },
+        {
+          icon: "settings",
+          title: {
+            ja: "色と明るさを変える",
+            en: "Change colour values",
+          },
+          text: {
+            ja: "RGBで色をつくり、白黒の値への変換も比べます。",
+            en: "Mix RGB colours and compare their grayscale values.",
+          },
+        },
+        {
+          icon: "compare",
+          title: {
+            ja: "ざらつきと細部を比べる",
+            en: "Compare noise and detail",
+          },
+          text: {
+            ja: "平滑化を弱く・強くし、減るノイズと失う細部を見ます。",
+            en: "Compare Gentle and Strong smoothing for noise and detail.",
+          },
+        },
+      ],
+    }),
   lessonModal: {
-    title: { ja: "画像は何でできている？", en: "What is an image made of?" },
+    title: {
+      ja: "画素の数値を変えて、画像の見え方を比べる",
+      en: "Change pixel values and compare images",
+    },
     learn: {
-      ja: "画像は、小さな色の要素を縦横に並べたデータとして表せます。この要素が画素（ピクセル）です。画素の色を数値で表し、その値を計算し直すと、白黒にしたり、ざらつきを減らしたりできます。画像処理の基本を、実際の変化から確かめましょう。",
-      en: "An image can be represented as rows and columns of small colour elements called pixels. Colours can be stored as numbers. Calculating new values lets us make an image grayscale or reduce speckles. Explore these basics of image processing by observing what changes.",
+      ja: "画像は、小さな色のマス（画素）の集まりです。拡大・色づくり・白黒化・ノイズ低減を試し、数値の計算が見え方をどう変えるか確かめます。",
+      en: "Images are grids of coloured pixels. Try magnification, RGB colour mixing, grayscale, and noise reduction to see how changing numbers changes an image.",
     },
     goal: {
-      ja: "画像の拡大・色づくり・白黒化・ノイズ低減を試しましょう。ノイズ低減では「弱く」と「強く」を比較し、「比較を終える」でクリアです。",
-      en: "Explore pixels, colour mixing, grayscale and noise reduction. Compare Gentle and Strong smoothing, then choose Finish comparing to complete the lesson.",
+      ja: "4つの実験を開き、ノイズ低減で「弱く」と「強く」を比べたら、「比較を終える」を押して完了しましょう。",
+      en: "Visit all four experiments, compare Gentle and Strong noise reduction, then select Finish comparing.",
     },
     first: {
-      ja: "青いカップと黄色いレモンの境目を選んでみましょう。右の拡大表示では、色の違う小さなマスが並んで見えます。トマトや布の模様も選び、色や細部を比べてみましょう。",
-      en: "Select the boundary between the blue cup and yellow lemon. The magnified view shows small cells of different colours. Select the tomato or the cloth pattern too, and compare colours and fine detail.",
+      ja: "写真のカップやレモンの境目をタップ／クリックします。右の9×9画素の拡大表示で、色の違うマスを見つけてみましょう。",
+      en: "Tap or click a boundary around the cup or lemon. Find the differently coloured cells in the 9 × 9 magnified view on the right.",
     },
     details: {
       ja: "Pixelはpicture element（画像の要素）に由来します。この教材のRGB（Red, Green, Blue）は各成分8ビット・0〜255で、色の表現に合計24ビットを使います（透明度は別です）。グレースケールには0.299R + 0.587G + 0.114Bを整数化した値を使います。平滑化は、近い画素ほど大きな重みを付けるガウシアンフィルタです。強さは標準偏差σに対応します。ノイズは比較用に加えたもので、処理を変えても同じ入力を使います。ノイズを減らしても、元の画像を完全に復元できるとは限りません。",

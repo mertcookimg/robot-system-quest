@@ -304,7 +304,7 @@ export function makeFollower(): Stage {
   return {
     id: "follower",
     name: "Follower",
-    lesson: "",
+    lesson: "Follow a moving target",
     lessonCmd: "ros2 topic echo /target/pose",
     ros2: {
       title: tx(

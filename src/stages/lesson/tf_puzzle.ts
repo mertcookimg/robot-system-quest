@@ -13,6 +13,7 @@ import { type Stage, type GameContext } from "../../types";
 import { theme, themeColor, withA } from "../../core/theme";
 
 import { defineStage } from "../../core/stage_def";
+import { lessonFlow } from "../../learning/lesson_flow";
 import { registerOverlayPad, unregisterOverlayPad } from "../../lib/overlaypad";
 import { drawHint, drawTimer, drawRobotBody, clearBackground } from "../../lib/draw";
 import { Particles } from "../../lib/particles";
@@ -664,90 +665,64 @@ class StaticTfPub(Node):
 export default defineStage({
   mode: "lesson",
   order: 10,
-  diagram: `
-<svg viewBox="0 0 420 130" role="img" aria-label="set the base_link to laser TF correctly so scan points snap onto walls">
-  <defs>
-    <marker id="ld-tf-arrow" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
-      <polygon points="0 0, 9 3.5, 0 7" fill="light-dark(#075f93, rgba(125, 211, 252, 0.7))"/>
-    </marker>
-    <marker id="ld-tf-arrow-hi" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
-      <polygon points="0 0, 9 3.5, 0 7" fill="light-dark(#925b00, #fbbf24)"/>
-    </marker>
-  </defs>
-  <!-- Left: TF tree -->
-  <g font-family="ui-monospace, monospace" text-anchor="middle">
-    <text x="20" y="18" fill="light-dark(#075f93, #7dd3fc)" font-size="9" font-weight="700" text-anchor="start">TF TREE</text>
-    <rect x="20" y="26" width="80" height="18" rx="3" fill="light-dark(#e4edf8, #293c5d)" stroke="light-dark(#075f93, rgba(125, 211, 252, 0.4))"/>
-    <text x="60" y="38" fill="light-dark(#172b4d, #edf3ff)" font-size="9" font-weight="700">map</text>
-    <line x1="60" y1="44" x2="60" y2="52" stroke="light-dark(#075f93, rgba(125, 211, 252, 0.6))" stroke-width="1.4" marker-end="url(#ld-tf-arrow)"/>
-    <rect x="20" y="54" width="80" height="18" rx="3" fill="light-dark(#e4edf8, #293c5d)" stroke="light-dark(#075f93, rgba(125, 211, 252, 0.4))"/>
-    <text x="60" y="66" fill="light-dark(#172b4d, #edf3ff)" font-size="9" font-weight="700">odom</text>
-    <line x1="60" y1="72" x2="60" y2="80" stroke="light-dark(#075f93, rgba(125, 211, 252, 0.6))" stroke-width="1.4" marker-end="url(#ld-tf-arrow)"/>
-    <rect x="20" y="82" width="80" height="18" rx="3" fill="light-dark(#e4edf8, #293c5d)" stroke="light-dark(#075f93, rgba(125, 211, 252, 0.4))"/>
-    <text x="60" y="94" fill="light-dark(#172b4d, #edf3ff)" font-size="9" font-weight="700">base_link</text>
-    <line x1="60" y1="100" x2="60" y2="110" stroke="light-dark(#925b00, #fbbf24)" stroke-width="2" marker-end="url(#ld-tf-arrow-hi)"/>
-    <rect x="20" y="112" width="80" height="14" rx="3" fill="light-dark(#925b00, #fbbf24)"/>
-    <text x="60" y="122" fill="var(--on-accent)" font-size="9" font-weight="700">laser</text>
-  </g>
-  <!-- Middle label: tx / ty / yaw -->
-  <g font-family="ui-monospace, monospace">
-    <text x="116" y="100" fill="light-dark(#925b00, #fbbf24)" font-size="9" font-weight="700">tx</text>
-    <text x="116" y="110" fill="light-dark(#925b00, #fbbf24)" font-size="9" font-weight="700">ty</text>
-    <text x="116" y="120" fill="light-dark(#925b00, #fbbf24)" font-size="9" font-weight="700">yaw</text>
-    <text x="148" y="115" fill="light-dark(#425570, #c2cfe3)" font-size="8">tune ↑</text>
-  </g>
-  <!-- Right: robot top-down with sensor mount + scattered scan points -->
-  <g>
-    <rect x="218" y="18" width="190" height="100" rx="6" fill="rgba(var(--scrim-rgb), 0.6)" stroke="light-dark(#586a82, rgba(125, 211, 252, 0.3))"/>
-    <rect x="232" y="32" width="14" height="38" fill="light-dark(#8298b4, #4a6080)"/>
-    <rect x="232" y="32" width="80" height="14" fill="light-dark(#8298b4, #4a6080)"/>
-    <rect x="380" y="32" width="14" height="74" fill="light-dark(#8298b4, #4a6080)"/>
-    <rect x="280" y="92" width="100" height="14" fill="light-dark(#8298b4, #4a6080)"/>
-    <!-- robot body -->
-    <circle cx="305" cy="68" r="14" fill="light-dark(#f1f5fb, #131f35)" stroke="light-dark(#925b00, #fbbf24)" stroke-width="2"/>
-    <polygon points="318,68 313,64 313,72" fill="light-dark(#925b00, #fbbf24)"/>
-    <!-- LiDAR truth (cyan, halo) -->
-    <circle cx="316" cy="72" r="6" fill="light-dark(rgba(7, 95, 147,0.25), rgba(125, 211, 252, 0.25))"/>
-    <circle cx="316" cy="72" r="3" fill="light-dark(#075f93, #7dd3fc)" stroke="light-dark(#f1f5fb, #131f35)" stroke-width="0.8"/>
-    <line x1="316" y1="72" x2="324" y2="69" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="1.4"/>
-    <!-- Player's TF guess (offset, dashed purple) -->
-    <circle cx="308" cy="64" r="4" fill="none" stroke="light-dark(#6d42b5, #c4b5fd)" stroke-width="1.4" stroke-dasharray="2 2"/>
-    <line x1="308" y1="64" x2="316" y2="62" stroke="light-dark(#6d42b5, #c4b5fd)" stroke-width="1.2" stroke-dasharray="2 2"/>
-    <!-- matched scan dots on walls -->
-    <g fill="light-dark(#087764, #5eead4)" stroke="var(--canvas-bg)" stroke-width="1.5" paint-order="stroke">
-      <circle cx="245" cy="38" r="1.7"/>
-      <circle cx="295" cy="38" r="1.7"/>
-      <circle cx="386" cy="58" r="1.7"/>
-      <circle cx="386" cy="82" r="1.7"/>
-      <circle cx="320" cy="98" r="1.7"/>
-    </g>
-    <!-- scattered scan dots in the open -->
-    <g fill="light-dark(#be2949, #fda4af)">
-      <circle cx="278" cy="50" r="1.7"/>
-      <circle cx="358" cy="68" r="1.7"/>
-      <circle cx="290" cy="80" r="1.7"/>
-      <circle cx="340" cy="56" r="1.7"/>
-    </g>
-    <text x="313" y="14" text-anchor="middle" fill="light-dark(#425570, #c2cfe3)" font-family="ui-monospace, monospace" font-size="8">overlay your TF onto the cyan LiDAR</text>
-  </g>
-</svg>
-`,
+  diagram: () =>
+    lessonFlow({
+      caption: {
+        ja: "取り付け位置の情報を使い、センサーの観測をロボット基準へ直します。",
+        en: "Use the sensor mount transform to express observations in the robot frame.",
+      },
+      steps: [
+        {
+          icon: "sense",
+          title: {
+            ja: "センサーで測る",
+            en: "Measure in laser",
+          },
+          text: {
+            ja: "観測点は、LiDARを基準とした座標で表されます。",
+            en: "Scan points are expressed relative to the LiDAR frame.",
+          },
+        },
+        {
+          icon: "settings",
+          title: {
+            ja: "取り付け情報を設定",
+            en: "Set the transform",
+          },
+          text: {
+            ja: "tx・ty・yawで、位置のずれと向きを表します。",
+            en: "Use tx, ty, and yaw to describe offset and orientation.",
+          },
+        },
+        {
+          icon: "compare",
+          title: {
+            ja: "壁との重なりを確認",
+            en: "Check wall alignment",
+          },
+          text: {
+            ja: "変換した点が壁に重なるかを比べます。",
+            en: "Compare the transformed scan points with the walls.",
+          },
+        },
+      ],
+    }),
   lessonModal: {
     title: {
-      ja: "TF — センサーの取り付け位置をTransformで表す",
-      en: "TF — describe a sensor mount with a transform",
+      ja: "座標の基準を変えて、観測点を壁に合わせる",
+      en: "Align scan points by changing their frame",
     },
     learn: {
-      ja: "同じ点でも、どこを基準に位置を表すかで数値が変わります。このLessonでは、センサーを基準に測った点を、ロボットを基準とする位置へ直します。基準どうしの位置と向きの関係を変え、壁の点がどこに表示されるか見ましょう。",
-      en: "The same point has different coordinates depending on the reference used. Here, convert points measured relative to the sensor into positions relative to the robot. Change the position and orientation between those references and watch where wall points appear.",
+      ja: "同じ点でも、センサー基準とロボット基準では座標が変わります。取り付け位置と向きの設定を変え、測定点が壁に重なる条件を探しましょう。",
+      en: "The same point has different coordinates in the sensor and robot frames. Adjust the mount offset and orientation to bring measured points onto the walls.",
     },
     goal: {
-      ja: "青いLiDARの位置と向きを見て、tx・ty（位置のずれ）とyaw（向き）のスライダーを調整します。測定点が壁と95%以上一致すればクリアです。",
-      en: "Use the blue LiDAR position and orientation as a reference. Adjust tx and ty (position offsets) and yaw (orientation) until at least 95% of scan points align with the walls.",
+      ja: "tx・ty・yawのスライダーを調整し、測定点と壁の一致率を95%以上にしましょう。",
+      en: "Adjust the tx, ty, and yaw sliders until at least 95% of scan points match the walls.",
     },
     first: {
-      ja: "まずスライダーを1つだけ動かし、紫の点線と測定点の動きを見ます。設定が合うと紫の点線が青いLiDARに重なり、赤い点が壁へ近づきます。センサー自体の取り付け位置は変わりません。",
-      en: "Move one slider first and watch the dashed purple marker and scan points. Correct settings align the marker with the blue LiDAR and bring the red points toward the walls. The actual sensor mount does not move.",
+      ja: "まずtxのスライダーだけを動かし、紫の点線と観測点の移動を見ます。青いLiDARは固定された正しい取り付け位置の目印です。",
+      en: "Move only the tx slider first and watch the purple dashed marker and scan points shift. The blue LiDAR marks the fixed, true sensor mount.",
     },
     details: {
       ja: "位置を表す基準を座標系（frame）、座標系どうしの位置・向きの対応を座標変換（transform）と呼びます。ここでは親のbase_linkを基準に、子のlaserの位置と向きを設定します。この関係を使い、laserで表した観測点をbase_linkでの座標へ直します。ROS 2のtf2は、固定された取り付け関係だけでなく、動く関節など時間とともに変わる関係も扱うライブラリです。",

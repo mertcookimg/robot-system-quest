@@ -23,12 +23,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Robot System Quest: Games and Lessons</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="description" content="A browser-based game for learning ROS 2 concepts" />
+    <meta
+      name="description"
+      content="Learn robotics and AI by moving robots in your browser. Explore sensors, control, Physical AI, and ROS 2 concepts through play and experiments."
+    />
     <link rel="canonical" href="https://mertcookimg.github.io/robot-system-quest/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Robot System Quest" />
     <meta property="og:title" content="Robot System Quest: Games and Lessons" />
-    <meta property="og:description" content="A browser-based game for learning ROS 2 concepts" />
+    <meta
+      property="og:description"
+      content="Learn robotics and AI by moving robots in your browser. Explore sensors, control, Physical AI, and ROS 2 concepts through play and experiments."
+    />
     <meta property="og:url" content="https://mertcookimg.github.io/robot-system-quest/" />
     <meta
       property="og:image"
@@ -42,7 +48,10 @@
     <meta property="og:locale:alternate" content="en_US" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Robot System Quest: Games and Lessons" />
-    <meta name="twitter:description" content="A browser-based game for learning ROS 2 concepts" />
+    <meta
+      name="twitter:description"
+      content="Learn robotics and AI by moving robots in your browser. Explore sensors, control, Physical AI, and ROS 2 concepts through play and experiments."
+    />
     <meta
       name="twitter:image"
       content="https://mertcookimg.github.io/robot-system-quest/home.png?v=38"
@@ -94,11 +103,20 @@
           <span class="intro-title-main">Robot System Quest:</span>
           <span class="intro-title-accent">Games and Lessons</span>
         </h1>
-        <p class="intro-tagline">Learn ROS 2 Concepts Through Play</p>
-        <p class="intro-mini i18n-ja">
-          ロボットを動かして学ぶ、ブラウザ完結の ROS 2 コンセプト教材
+        <p class="intro-tagline i18n-ja">
+          <span>ロボットを動かして学ぶ、</span><span>ブラウザ完結型のAIロボット教材</span>
         </p>
-        <p class="intro-mini i18n-en">A browser-based game for learning ROS 2 concepts</p>
+        <p class="intro-tagline i18n-en">
+          Learn robotics and AI by moving robots, entirely in your browser.
+        </p>
+        <p class="intro-mini i18n-ja">
+          通信・制御・センサー・移動・画像・マニピュレーション・Physical AIのしくみから、ROS
+          2の概念まで。遊んで、試して、理解を深める。
+        </p>
+        <p class="intro-mini i18n-en">
+          From communication, control, sensors, motion, vision, manipulation, and Physical AI to ROS
+          2 concepts. Play, experiment, and deepen your understanding.
+        </p>
         <ul class="intro-pills" aria-hidden="true">
           <li aria-hidden="true">🌐 Browser-only</li>
           <li aria-hidden="true">🎮 Gamepad / KB / Mouse</li>
@@ -512,6 +530,32 @@
         <div class="lesson-eyebrow" id="lesson-eyebrow">LESSON</div>
         <h2 class="lesson-title" id="lesson-title"></h2>
         <p class="lesson-subtitle" id="lesson-subtitle"></p>
+        <section class="lesson-section" data-section="learn">
+          <h3 class="i18n-ja">このLessonで確かめること</h3>
+          <h3 class="i18n-en">What to explore</h3>
+          <p id="lesson-learn"></p>
+        </section>
+        <!-- Uses the same artwork as the lesson and game selection cards. -->
+        <div class="lesson-demo" aria-hidden="true">
+          <canvas id="lesson-demo-canvas" width="440" height="220"></canvas>
+        </div>
+        <section class="lesson-section" data-section="first">
+          <h3 class="lesson-section-title-game i18n-ja"><span class="ls-icon">🎮</span>操作</h3>
+          <h3 class="lesson-section-title-game i18n-en"><span class="ls-icon">🎮</span>Controls</h3>
+          <h3 class="lesson-section-title-lesson i18n-ja">まずやること</h3>
+          <h3 class="lesson-section-title-lesson i18n-en">Try this first</h3>
+          <p id="lesson-first"></p>
+        </section>
+        <section class="lesson-section" data-section="goal">
+          <h3 class="lesson-section-title-game i18n-ja">
+            <span class="ls-icon">🏁</span>ミッション
+          </h3>
+          <h3 class="lesson-section-title-game i18n-en"><span class="ls-icon">🏁</span>Mission</h3>
+          <h3 class="lesson-section-title-lesson i18n-ja">できたら完了</h3>
+          <h3 class="lesson-section-title-lesson i18n-en">Finish when</h3>
+          <p id="lesson-goal"></p>
+        </section>
+        <div class="lesson-diagram" id="lesson-diagram"></div>
         <div id="lesson-terms-section" hidden>
           <p id="lesson-intro-terms" class="learning-term-names"></p>
         </div>
@@ -522,34 +566,6 @@
           rel="noopener"
           hidden
         ></a>
-        <div class="lesson-diagram" id="lesson-diagram"></div>
-        <!-- GAME mode only: pixel-art demo of the stage controls -->
-        <div class="lesson-demo" aria-hidden="true">
-          <canvas id="lesson-demo-canvas" width="440" height="220"></canvas>
-        </div>
-        <section class="lesson-section" data-section="goal">
-          <h3 class="lesson-section-title-game i18n-ja">
-            <span class="ls-icon">🏁</span>ミッション
-          </h3>
-          <h3 class="lesson-section-title-game i18n-en"><span class="ls-icon">🏁</span>Mission</h3>
-          <h3 class="lesson-section-title-lesson i18n-ja"><span class="ls-icon">🎯</span>ゴール</h3>
-          <h3 class="lesson-section-title-lesson i18n-en"><span class="ls-icon">🎯</span>Goal</h3>
-          <p id="lesson-goal"></p>
-        </section>
-        <section class="lesson-section" data-section="first">
-          <h3 class="lesson-section-title-game i18n-ja"><span class="ls-icon">🎮</span>操作</h3>
-          <h3 class="lesson-section-title-game i18n-en"><span class="ls-icon">🎮</span>Controls</h3>
-          <h3 class="lesson-section-title-lesson i18n-ja"><span class="ls-icon">🎮</span>操作</h3>
-          <h3 class="lesson-section-title-lesson i18n-en">
-            <span class="ls-icon">🎮</span>Controls / Try this first
-          </h3>
-          <p id="lesson-first"></p>
-        </section>
-        <section class="lesson-section" data-section="learn">
-          <h3 class="i18n-ja"><span class="ls-icon">💡</span>ここで学ぶこと</h3>
-          <h3 class="i18n-en"><span class="ls-icon">💡</span>What you'll learn</h3>
-          <p id="lesson-learn"></p>
-        </section>
         <button id="lesson-close" class="primary lesson-start">
           <span class="lesson-start-game i18n-ja">▶ START</span>
           <span class="lesson-start-game i18n-en">▶ START</span>

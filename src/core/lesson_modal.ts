@@ -119,7 +119,7 @@ export function open(stageId: string): void {
   //   - Large stage badge (G1/G2/...)
   //   - Stage name (Delivery / Racing / ...) as the main title
   //   - Original lesson title as a smaller subtitle
-  // LESSON stages keep the standard layout (badge and subtitle hidden).
+  // LESSON stages identify the exercise and show its current experiment.
   const badge = document.getElementById("lesson-stage-badge");
   const subtitle = document.getElementById("lesson-subtitle");
   const eyebrow = ui.lessonModal.querySelector<HTMLElement>("#lesson-eyebrow");
@@ -133,7 +133,7 @@ export function open(stageId: string): void {
     if (badge) badge.textContent = "";
     ui.lessonTitle.textContent = lessonTitle;
     if (subtitle) subtitle.textContent = "";
-    if (eyebrow) eyebrow.textContent = "LESSON";
+    if (eyebrow) eyebrow.textContent = `${stagePrefix(stageId)} · LESSON`;
   }
   ui.lessonLearn.textContent = t(`${stageId}.lesson.learn`);
   ui.lessonGoal.textContent = t(`${stageId}.lesson.goal`);
@@ -160,8 +160,7 @@ export function open(stageId: string): void {
     // Start long guides at the heading, including after a previously scrolled visit.
     if (opening && card) card.scrollTop = 0;
   });
-  if (game) startDemo(stageId);
-  else stopDemo();
+  startDemo(stageId);
 }
 
 export function close(): void {

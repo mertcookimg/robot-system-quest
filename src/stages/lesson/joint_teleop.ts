@@ -1,6 +1,7 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
+import { lessonFlow } from "../../learning/lesson_flow";
 import { stageColor } from "../../lib/stage_colors";
 
 // joint_teleop — "Joint Teleop". The first robot-ARM lesson: you drive each
@@ -319,53 +320,64 @@ class JointTeleop(Node):
 export default defineStage({
   mode: "lesson",
   order: 17,
-  diagram: `
-<svg viewBox="0 0 420 120" role="img" aria-label="two-link arm: shoulder and elbow angles set the tip position">
-  <defs>
-    <marker id="ld-joint_teleop-arrow" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
-      <polygon points="0 0, 9 3.5, 0 7" fill="light-dark(#925b00, #fbbf24)"/>
-    </marker>
-  </defs>
-  <!-- base -->
-  <polygon points="44,104 76,104 70,86 50,86" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="1.5"/>
-  <!-- link 1 -->
-  <line x1="60" y1="90" x2="150" y2="44" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="9" stroke-linecap="round"/>
-  <!-- link 2 -->
-  <line x1="150" y1="44" x2="248" y2="60" stroke="light-dark(#6d42b5, #c4b5fd)" stroke-width="7" stroke-linecap="round"/>
-  <!-- joints -->
-  <circle cx="60" cy="90" r="7" fill="light-dark(#172b4d, #edf3ff)" stroke="#0a0f1f" stroke-width="2"/>
-  <circle cx="150" cy="44" r="6" fill="light-dark(#172b4d, #edf3ff)" stroke="#0a0f1f" stroke-width="2"/>
-  <!-- gripper -->
-  <line x1="248" y1="60" x2="264" y2="60" stroke="light-dark(#087764, #5eead4)" stroke-width="3" stroke-linecap="round"/>
-  <line x1="262" y1="53" x2="272" y2="52" stroke="light-dark(#087764, #5eead4)" stroke-width="3" stroke-linecap="round"/>
-  <line x1="262" y1="67" x2="272" y2="68" stroke="light-dark(#087764, #5eead4)" stroke-width="3" stroke-linecap="round"/>
-  <!-- angle arcs -->
-  <path d="M 84 90 A 24 24 0 0 0 78 74" fill="none" stroke="light-dark(#925b00, #fbbf24)" stroke-width="1.5" marker-end="url(#ld-joint_teleop-arrow)"/>
-  <text x="92" y="82" fill="light-dark(#925b00, #fbbf24)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">q1</text>
-  <path d="M 172 46 A 20 20 0 0 1 168 66" fill="none" stroke="light-dark(#925b00, #fbbf24)" stroke-width="1.5" marker-end="url(#ld-joint_teleop-arrow)"/>
-  <text x="176" y="44" fill="light-dark(#925b00, #fbbf24)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">q2</text>
-  <!-- target -->
-  <circle cx="300" cy="44" r="11" fill="none" stroke="light-dark(#925b00, #fbbf24)" stroke-width="2"/>
-  <text x="300" y="48" text-anchor="middle" fill="light-dark(#925b00, #fbbf24)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">1</text>
-  <text x="330" y="48" fill="light-dark(#425570, #c2cfe3)" font-family="ui-monospace, monospace" font-size="10">tip → target</text>
-</svg>
-`,
+  diagram: () =>
+    lessonFlow({
+      caption: {
+        ja: "関節を動かした結果を、手先の位置で確かめます。",
+        en: "Change joint angles and watch where the tip goes.",
+      },
+      steps: [
+        {
+          icon: "settings",
+          title: {
+            ja: "関節角を変える",
+            en: "Change joint angles",
+          },
+          text: {
+            ja: "肩と肘を別々に動かし、動き方を比べます。",
+            en: "Move the shoulder and elbow separately to compare their effects.",
+          },
+        },
+        {
+          icon: "arm",
+          title: {
+            ja: "腕が動く",
+            en: "Watch the arm",
+          },
+          text: {
+            ja: "根元の関節を動かすと、その先も一緒に動きます。",
+            en: "Moving a joint also moves the links beyond it.",
+          },
+        },
+        {
+          icon: "goal",
+          title: {
+            ja: "手先を目標へ",
+            en: "Reach each target",
+          },
+          text: {
+            ja: "手先を目標に重ね、0.3秒間保ちます。",
+            en: "Keep the tip on the target for 0.3 seconds.",
+          },
+        },
+      ],
+    }),
   lessonModal: {
     title: {
-      ja: "Joint Teleop — 関節を直接動かす",
-      en: "Joint Teleop — drive the joints directly",
+      ja: "肩と肘を動かして、手先を運ぶ",
+      en: "Move the joints, guide the tip",
     },
     learn: {
-      ja: "肩や肘の角度を変えると、手先の場所が変わります。このLessonでは2つの関節を別々に動かし、どの部分が一緒に動くかを見ます。関節角から手先の位置を求める計算を順運動学と呼びます。",
-      en: "Changing shoulder or elbow angles changes the location of the arm tip. Move the two joints separately and watch which parts move together. Computing the tip position from joint angles is called forward kinematics.",
+      ja: "肩を動かすと腕全体が、肘を動かすとその先が動きます。関節角を変えたときの手先の動きを観察し、順運動学の考え方をつかみましょう。",
+      en: "Moving the shoulder moves the whole arm; moving the elbow moves the forearm. Watch how joint angles set the tip position: this is forward kinematics.",
     },
     goal: {
-      ja: "肩（W/S）と肘（I/K）を操作し、手先で①から⑥までのターゲットに順番に触れましょう。スマートフォンでは、肩と肘の専用ボタンを同時に押せます。",
-      en: "Jog the shoulder (W/S) and elbow (I/K) to touch targets ①→⑥ in order with the tip. On touchscreens, the dedicated shoulder and elbow buttons support simultaneous presses.",
+      ja: "手先を①〜⑥の目標へ順番に重ね、それぞれ0.3秒間保つとクリアです。",
+      en: "Hold the tip on each target, ①–⑥ in order, for 0.3 seconds to clear.",
     },
     first: {
-      ja: "肩と肘を動かしてターゲット①に手先を重ね、0.3秒間保ちます。スマートフォンでは2組の＋/−ボタン、キーボードではW/S・I/Kを使います。「ゆっくり」またはShiftを押すと細かく動かせます。",
-      en: "Move the tip onto target ① and hold for 0.3 s. Use both +/− button pairs on touchscreens or W/S and I/K on a keyboard; hold SLOW or Shift for precision.",
+      ja: "画面の肩・肘の＋/−、またはW/S・I/Kで手先を①へ動かします。「ゆっくり」またはShiftを押すと微調整できます。",
+      en: "Use the shoulder/elbow +/− buttons, or W/S and I/K, to guide the tip to ①. Hold SLOW or Shift for smaller movements.",
     },
     details: {
       ja: "腕の棒状の部分をリンクと呼びます。この2関節アームでは、リンクの長さと肩・肘の角度から手先の位置が決まります。根元側の関節を動かすと、その先のリンクも動きます。各関節には動かせる範囲の制限があります。ROS 2のJointStateは、関節の位置・速度などの状態を表すメッセージです。",

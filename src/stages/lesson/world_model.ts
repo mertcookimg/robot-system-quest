@@ -1,6 +1,7 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
+import { lessonFlow } from "../../learning/lesson_flow";
 import { stageColor } from "../../lib/stage_colors";
 import type { GameContext, Stage } from "../../types";
 import { defineStage } from "../../core/stage_def";
@@ -836,25 +837,66 @@ export default defineStage({
   build: makeWorldModel,
   lessonModal: {
     title: {
-      ja: "世界モデルミニラボ",
-      en: "World Model Mini Lab",
+      ja: "世界モデル：予想してから動かす",
+      en: "World models: predict before acting",
     },
     learn: {
-      ja: "箱を押す前に、どのくらい動くかを予想してみます。この教材の世界モデルは、過去の動きの記録から「今の状態でこの操作をしたら、次にどうなるか」を学んだ仕組みです。予想を見てから箱を動かし、結果と比べましょう。",
-      en: "Before pushing a box, predict how far it will move. This lesson's world model has learned from motion records to predict what happens next when an action is applied in the current state. View a prediction, push the box and compare the result.",
+      ja: "世界モデルは、今の状態で箱を押したらどう動くかを予測します。その予測から選んだ押し方を試し、予想と実際のずれを確かめましょう。",
+      en: "A world model predicts how the box will move from its current state when pushed. Try an action chosen using those predictions and compare prediction with reality.",
     },
     goal: {
-      ja: "予想を見て、2秒動かして確かめます。目標が遠いとき、箱が最初から動いているときも比べましょう。",
-      en: "See a prediction, run for two seconds and check. Then try a farther target and a box already moving.",
+      ja: "基本・遠い目標・最初から動く箱の3条件で、予想と2秒後の結果を比較します。3条件を試し、「Lessonを完了」を押すと完了です。",
+      en: "Compare predictions with results after 2 seconds in all 3 setups: baseline, farther target, and moving box. Then select Complete lesson.",
     },
     first: {
-      ja: "「予想を見る」を押します。続いて同じ場所のボタンで箱を動かし、同じ表に入る結果を見ましょう。",
-      en: "Select “See predictions”, then use the same button to move the box and check the result in the same table.",
+      ja: "「予想を見る」を押します。続いて同じ場所のボタンで2秒間試し、予想と結果が並ぶ表を見ましょう。",
+      en: "Select See predictions. Use the same button to run a 2-second check, then compare the prediction and result in the table.",
     },
     details: {
       ja: "世界モデルは各候補の動きを予測し、計画器はその予測を使って目標に近づく押し方を選びます。予測する役割と、選ぶ役割は別です。この教材は事前学習した小さなモデルを固定して使い、実行中は学習し直しません。比較するのは2秒後の位置で、箱が完全に止まった位置ではありません。",
       en: "The world model predicts the motion of candidate actions; a planner uses those predictions to select a push toward the goal. Prediction and selection have different roles. This lesson uses a small pretrained model with fixed weights and does not retrain it during use. Positions are compared after two seconds, not after the box has fully stopped.",
     },
   },
-  diagram: `<svg viewBox="0 0 420 110" role="img" aria-label="予想を見る、動かす、同じ表で比べる / Predict, run, compare in the same table"><g fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#075f93, #7dd3fc)"><rect x="5" y="15" width="115" height="80" rx="8"/><rect x="152" y="15" width="115" height="80" rx="8" stroke="light-dark(#925b00, #fbbf24)"/><rect x="300" y="15" width="115" height="80" rx="8" stroke="light-dark(#167346, #86efac)"/></g><g fill="light-dark(#172b4d, #edf3ff)" text-anchor="middle" font-family="system-ui" font-size="12"><text x="62" y="45">予想を見る</text><text x="62" y="70">Predict</text><text x="136" y="58">→</text><text x="210" y="45">2秒動かす</text><text x="210" y="70">Run for 2 s</text><text x="284" y="58">→</text><text x="357" y="45">同じ表で比べる</text><text x="357" y="70">Compare</text></g></svg>`,
+  diagram: () =>
+    lessonFlow({
+      caption: {
+        ja: "予測を使って押し方を選び、2秒後の結果で確かめます。",
+        en: "Use predictions to choose an action, then check the result after 2 seconds.",
+      },
+      steps: [
+        {
+          icon: "learn",
+          title: {
+            ja: "押し方ごとに予測",
+            en: "Predict each action",
+          },
+          text: {
+            ja: "モデルが予測し、計画器が押し方を選びます。",
+            en: "The model predicts outcomes; the planner selects an action.",
+          },
+        },
+        {
+          icon: "move",
+          title: {
+            ja: "2秒間試す",
+            en: "Run for 2 seconds",
+          },
+          text: {
+            ja: "選ばれた操作で、箱がどう動くかを見ます。",
+            en: "Watch how the box moves under the chosen action.",
+          },
+        },
+        {
+          icon: "compare",
+          title: {
+            ja: "予想と結果を比べる",
+            en: "Compare prediction and result",
+          },
+          text: {
+            ja: "同じ表で位置のずれを確かめます。",
+            en: "Check the difference in position in the same table.",
+          },
+        },
+      ],
+    }),
 });

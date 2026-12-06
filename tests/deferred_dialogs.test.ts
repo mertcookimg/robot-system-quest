@@ -48,6 +48,9 @@ before(async () => {
     "HTMLElement",
     "Element",
     "MutationObserver",
+    "IntersectionObserver",
+    "ResizeObserver",
+    "matchMedia",
     "requestAnimationFrame",
     "cancelAnimationFrame",
   ]) {
@@ -63,7 +66,10 @@ before(async () => {
           : key === "cancelAnimationFrame"
             ? () => {}
             : Reflect.get(browser, key);
-    Object.defineProperty(globalThis, key, { configurable: true, value });
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      value: key === "matchMedia" ? value.bind(browser) : value,
+    });
   }
   Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => [] });
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");

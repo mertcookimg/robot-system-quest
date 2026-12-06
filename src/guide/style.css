@@ -5,6 +5,7 @@
 @import "../styles/theme-switcher.css";
 @import "../styles/language-switcher.css";
 @import "./lesson_videos.css";
+@import "../styles/lesson-flow.css";
 
 .lesson-term-names {
   color: var(--fg-mid);

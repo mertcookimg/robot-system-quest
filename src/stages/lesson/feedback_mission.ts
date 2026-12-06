@@ -10,6 +10,7 @@ import { theme, themeColor } from "../../core/theme";
 // (odom + distance/angle) on the same problem.
 import { W, H, type Stage, type GameContext } from "../../types";
 import { defineStage } from "../../core/stage_def";
+import { lessonFlow } from "../../learning/lesson_flow";
 import {
   drawGrid,
   drawZone,
@@ -552,54 +553,64 @@ n.go_straight(4.5, velocity=0.5)
 export default defineStage({
   mode: "lesson",
   order: 8,
-  diagram: `
-<svg viewBox="0 0 420 120" role="img" aria-label="feedback closed loop on a wall map">
-  <defs>
-    <marker id="ld-feedback_mission-arrow-cmd" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
-      <polygon points="0 0, 10 4, 0 8" fill="light-dark(#087764, #5eead4)"/>
-    </marker>
-    <marker id="ld-feedback_mission-arrow-odom" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
-      <polygon points="0 0, 10 4, 0 8" fill="light-dark(#925b00, #fbbf24)"/>
-    </marker>
-  </defs>
-  <rect x="8" y="14" width="148" height="92" rx="8" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="1.5"/>
-  <text x="82" y="32" text-anchor="middle" fill="light-dark(#075f93, #7dd3fc)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">controller</text>
-  <text x="82" y="50" text-anchor="middle" fill="light-dark(#425570, #c2cfe3)" font-family="ui-monospace, monospace" font-size="10">closed loop</text>
-  <line x1="22" y1="76" x2="142" y2="76" stroke="light-dark(#586a82, #a4b5cd)" stroke-width="1" stroke-dasharray="3 2"/>
-  <circle cx="22" cy="76" r="2.5" fill="light-dark(#586a82, #a4b5cd)"/>
-  <circle cx="142" cy="76" r="3" fill="light-dark(#087764, #5eead4)"/>
-  <circle r="3.5" fill="light-dark(#925b00, #fbbf24)">
-    <animateMotion dur="2.4s" repeatCount="indefinite" path="M 22 76 L 142 76"/>
-  </circle>
-  <text x="82" y="98" text-anchor="middle" fill="light-dark(#425570, #c2cfe3)" font-family="ui-monospace, monospace" font-size="9">go_straight / turn</text>
-  <!-- mini map -->
-  <rect x="184" y="14" width="228" height="92" rx="8" fill="light-dark(#f1f5fb, #131f35)" stroke="light-dark(#b8c8dc, #627895)"/>
-  <rect x="240" y="28" width="14" height="64" fill="light-dark(#8298b4, #4a6080)" stroke="light-dark(#586a82, #a4b5cd)" stroke-width="0.5"/>
-  <rect x="328" y="28" width="14" height="64" fill="light-dark(#8298b4, #4a6080)" stroke="light-dark(#586a82, #a4b5cd)" stroke-width="0.5"/>
-  <rect x="196" y="78" width="20" height="16" rx="2" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="1.5"/>
-  <circle cx="201" cy="84" r="1.5" fill="light-dark(#075f93, #7dd3fc)"/>
-  <circle cx="211" cy="84" r="1.5" fill="light-dark(#075f93, #7dd3fc)"/>
-  <path d="M 206 80 Q 230 30 248 30 L 320 30 Q 342 30 342 60 Q 342 86 396 86" fill="none" stroke="light-dark(#087764, #5eead4)" stroke-width="1.5" stroke-dasharray="3 2"/>
-  <line x1="396" y1="88" x2="396" y2="60" stroke="light-dark(#925b00, #fbbf24)" stroke-width="1.5"/>
-  <polygon points="396,60 410,66 396,72" fill="light-dark(#be2949, #fda4af)"/>
-</svg>
-`,
+  diagram: () =>
+    lessonFlow({
+      caption: {
+        ja: "各動作の移動量を確かめながら、自分で決めた経路を進みます。",
+        en: "Follow your planned route, checking displacement at each move.",
+      },
+      steps: [
+        {
+          icon: "settings",
+          title: {
+            ja: "距離と角度を決める",
+            en: "Plan each move",
+          },
+          text: {
+            ja: "直進と左右の旋回を順に並べる。",
+            en: "Arrange straight moves, left turns, and right turns.",
+          },
+        },
+        {
+          icon: "sense",
+          title: {
+            ja: "移動量を確かめる",
+            en: "Check displacement",
+          },
+          text: {
+            ja: "目標に達したら次のブロックへ進む。",
+            en: "Advance when the distance or angle reaches its target.",
+          },
+        },
+        {
+          icon: "goal",
+          title: {
+            ja: "壁を回ってGOALへ",
+            en: "Navigate around walls",
+          },
+          text: {
+            ja: "軌跡を見て、距離・角度・順番を見直す。",
+            en: "Inspect the trail and revise distances, angles, or order.",
+          },
+        },
+      ],
+    }),
   lessonModal: {
     title: {
-      ja: "Feedbackミッション — 閉ループ制御で同じマップに挑戦",
-      en: "Feedback mission — same map, closed loop",
+      ja: "フィードバック実践 — 距離と角度で壁を避ける",
+      en: "Feedback mission — navigate by displacement",
     },
     learn: {
-      ja: "進む距離と曲がる角度を指定して、壁のあるコースを走ります。移動量の推定（Odometry）を読み、指定した量に達すると次の動作へ進みます。時間で動かすLessonと、動作を終えるために使う情報を比べましょう。",
-      en: "Specify distances and turning angles to navigate a course with walls. Each block reads estimated movement (odometry) and advances to the next block once its target is reached. Compare this stopping information with the lesson that uses elapsed time.",
+      ja: "進む距離と曲がる角度を指定し、Odometryで移動量を確かめて次の動作へ進みます。壁を避ける順序は自分で組み立てます。時間で動かす方法と比べてみましょう。",
+      en: "Specify distances and turning angles. Odometry determines when each target is reached and the next move starts. Plan the wall-avoidance sequence yourself and compare it with timed motion.",
     },
     goal: {
-      ja: "go_straight / turn_left / turn_rightだけを使って壁を避け、GOALに到達しましょう。",
-      en: "Use only go_straight / turn_left / turn_right to dodge the walls and reach GOAL.",
+      ja: "直進と左右の旋回ブロックを組み合わせ、壁に当たらずGOALに入るとクリアです。",
+      en: "Combine straight moves with left and right turns to enter GOAL without hitting a wall.",
     },
     first: {
-      ja: "go_straightでdistance（進む距離）、turn_leftまたはturn_rightでangle（曲がる角度）を指定します。ブロックを並べて▶ RUNを押し、まず最初の直進の距離だけを調整しましょう。",
-      en: "Set distance in go_straight and angle in turn_left or turn_right. Arrange the blocks, press ▶ RUN, and first adjust only the initial straight-move distance.",
+      ja: "初期プログラムで▶ RUN。先頭のgo_straightのdistance（距離）だけを変え、再びRUNして曲がり始める場所を比べましょう。",
+      en: "Press ▶ RUN with the initial program. Change only distance in the first go_straight, run again, and compare where the first turn begins.",
     },
     details: {
       ja: "フィードバックに使うのは、各動作を終えるための距離・角度です。壁の位置を検出したり、経路からのずれを連続修正したりする制御は含みません。この教材は外からの影響を加えず、正確な位置・向きをOdometryとして使います。実機では移動量の推定誤差や停止までの移動も考える必要があります。",

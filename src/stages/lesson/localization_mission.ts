@@ -22,6 +22,7 @@ import { type Stage, type GameContext } from "../../types";
 import { getTheme, theme, themeColor, withA } from "../../core/theme";
 
 import { defineStage } from "../../core/stage_def";
+import { lessonFlow } from "../../learning/lesson_flow";
 import {
   drawHint,
   drawTimer,
@@ -1085,71 +1086,68 @@ class ParticleFilter:
 export default defineStage({
   mode: "lesson",
   order: 11.5,
-  diagram: `
-<svg viewBox="0 0 420 130" role="img" aria-label="particles scattered across a known map converge onto the true robot pose as it drives">
-  <defs>
-    <marker id="ld-loc-arrow" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
-      <polygon points="0 0, 9 3.5, 0 7" fill="light-dark(#087764, #5eead4)"/>
-    </marker>
-  </defs>
-  <!-- Panel 1: scattered particles -->
-  <g>
-    <rect x="10" y="18" width="180" height="94" rx="6" fill="light-dark(#d8e2ef, #3b506d)" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="1"/>
-    <text x="18" y="32" fill="light-dark(#075f93, #7dd3fc)" font-family="ui-monospace, monospace" font-size="9" font-weight="700">GLOBAL: scatter</text>
-    <!-- known walls -->
-    <rect x="18" y="40" width="164" height="6" fill="light-dark(#637892, #43536e)"/>
-    <rect x="18" y="100" width="164" height="6" fill="light-dark(#637892, #43536e)"/>
-    <rect x="90" y="46" width="6" height="34" fill="light-dark(#637892, #43536e)"/>
-    <!-- particles everywhere -->
-    <g fill="light-dark(#075f93, #7dd3fc)" opacity="0.7">
-      <circle cx="30" cy="60" r="1.5"/><circle cx="48" cy="88" r="1.5"/><circle cx="66" cy="54" r="1.5"/>
-      <circle cx="120" cy="66" r="1.5"/><circle cx="150" cy="52" r="1.5"/><circle cx="164" cy="90" r="1.5"/>
-      <circle cx="40" cy="72" r="1.5"/><circle cx="108" cy="94" r="1.5"/><circle cx="138" cy="78" r="1.5"/>
-      <circle cx="72" cy="94" r="1.5"/><circle cx="130" cy="58" r="1.5"/><circle cx="56" cy="66" r="1.5"/>
-    </g>
-    <!-- true robot -->
-    <rect x="56" y="70" width="10" height="8" rx="2" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#925b00, #fbbf24)" stroke-width="1.5"/>
-  </g>
-  <!-- arrow: drive + resample -->
-  <line x1="196" y1="65" x2="224" y2="65" stroke="light-dark(#087764, #5eead4)" stroke-width="1.6" marker-end="url(#ld-loc-arrow)"/>
-  <text x="210" y="58" text-anchor="middle" fill="light-dark(#087764, #5eead4)" font-family="ui-monospace, monospace" font-size="8" font-weight="700">drive</text>
-  <!-- Panel 2: converged cloud -->
-  <g>
-    <rect x="230" y="18" width="180" height="94" rx="6" fill="light-dark(#d8e2ef, #3b506d)" stroke="light-dark(#6d42b5, #c4b5fd)" stroke-width="1"/>
-    <text x="238" y="32" fill="light-dark(#6d42b5, #c4b5fd)" font-family="ui-monospace, monospace" font-size="9" font-weight="700">CONVERGED</text>
-    <rect x="238" y="40" width="164" height="6" fill="light-dark(#637892, #43536e)"/>
-    <rect x="238" y="100" width="164" height="6" fill="light-dark(#637892, #43536e)"/>
-    <rect x="310" y="46" width="6" height="34" fill="light-dark(#637892, #43536e)"/>
-    <!-- tight cloud on the robot -->
-    <g fill="light-dark(#075f93, #7dd3fc)" opacity="0.8">
-      <circle cx="292" cy="72" r="1.5"/><circle cx="296" cy="74" r="1.5"/><circle cx="288" cy="70" r="1.5"/>
-      <circle cx="294" cy="68" r="1.5"/><circle cx="290" cy="76" r="1.5"/><circle cx="298" cy="72" r="1.5"/>
-    </g>
-    <rect x="288" y="70" width="10" height="8" rx="2" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#925b00, #fbbf24)" stroke-width="1.5"/>
-    <text x="402" y="103" text-anchor="end" fill="light-dark(#172b4d, #edf3ff)" font-family="ui-monospace, monospace" font-size="8">/amcl_pose</text>
-  </g>
-</svg>
-`,
+  diagram: () =>
+    lessonFlow({
+      caption: {
+        ja: "同じように見える部屋でも、観測と地図を比べて居場所を絞り込みます。",
+        en: "Compare observations with the map to distinguish similar rooms.",
+      },
+      steps: [
+        {
+          icon: "map",
+          title: {
+            ja: "複数の場所を候補に",
+            en: "Start with candidates",
+          },
+          text: {
+            ja: "青い粒子は「ここかもしれない」という位置と向きです。",
+            en: "Blue particles are candidate positions and headings.",
+          },
+        },
+        {
+          icon: "sense",
+          title: {
+            ja: "特徴のある壁を見る",
+            en: "Observe a distinct wall",
+          },
+          text: {
+            ja: "★付近へ移動し、模擬LiDARの距離と地図を比べます。",
+            en: "Drive near ★ and compare simulated ranges with the map.",
+          },
+        },
+        {
+          icon: "compare",
+          title: {
+            ja: "合う候補が集まる",
+            en: "Narrow the estimate",
+          },
+          text: {
+            ja: "候補の広がりと、推定位置のずれを確かめます。",
+            en: "Watch particle spread and estimated-position error shrink.",
+          },
+        },
+      ],
+    }),
   lessonModal: {
     title: {
-      ja: "自己位置推定 — パーティクルフィルタ（MCL）",
-      en: "Localization — Particle Filter (MCL)",
+      ja: "観測と地図を比べて、自分の場所を絞り込む",
+      en: "Find your position from ranges and a map",
     },
     learn: {
-      ja: "似た形の部屋では、ロボットが今どちらにいるかを見分けにくくなります。青い点は「ここにいるかもしれない」という位置と向きの候補です。特徴のある壁へ近づき、測った距離と地図が合う候補へ絞られていく様子を見ましょう。",
-      en: "In similar-looking rooms, it can be difficult to tell where the robot is. Blue particles represent possible positions and orientations. Approach a distinctive wall and watch the candidates narrow as measured distances agree with the map.",
+      ja: "青い粒子は、ロボットがいるかもしれない位置と向きです。似た部屋では候補が分かれます。模擬LiDARの距離と地図を照合し、特徴のある壁で候補が絞られる様子を見ましょう。",
+      en: "Blue particles represent possible robot poses. Similar rooms leave several possibilities. Compare simulated LiDAR ranges with the map and watch a distinctive wall help narrow the candidates.",
     },
     goal: {
-      ja: "WASD / 矢印キーで★の壁を観測できる場所へ移動し、LOCALIZEメーターを満タンにします。★は特徴のある壁の目印で、ロボットが使うのは記号ではなく壁までの距離です。星の数は所要時間で決まります。",
-      en: "Use WASD / arrows to reach a place where the wall marked ★ can be observed, and fill the LOCALIZE meter. The star marks distinctive geometry; the robot uses wall distances, not the symbol. Stars depend on total time.",
+      ja: "粒子が実際の位置の近くに集まった状態を1.5秒保ち、LOCALIZEメーターを満タンにしましょう。★は壁の特徴を探すための目印です。",
+      en: "Keep the particles tightly gathered near the actual position for 1.5 seconds to fill LOCALIZE. The ★ marks a useful wall feature.",
     },
     first: {
-      ja: "まず2つの「?」リングと青い点を見ます。紫の◆（EST）は推定した場所、黄色い機体は実際の場所です。★の壁へ近づき、候補が集まる場所と広がりを比べましょう。Gで機体を動かさず候補を全体に置き直せます。",
-      en: "Inspect the two ? rings and blue particles. The purple diamond (EST) shows the estimated location; the yellow robot shows the actual location. Approach the ★ wall and compare where candidates cluster and how widely they spread. G redistributes candidates without moving the robot.",
+      ja: "画面の移動パッド、またはWASD／矢印キーで★の壁が見える場所へ進みます。青い粒子と紫の推定位置（EST）がどう変わるか見てみましょう。",
+      en: "Use the on-screen driving pad or WASD/arrows to approach the wall marked ★. Watch the blue particles and purple estimated position (EST).",
     },
     details: {
-      ja: "MCL（Monte Carlo Localization）は、位置と向きの候補を多数の粒子で表す方法です。移動に合わせて候補を動かし、観測と地図が合う候補ほど大きな重みを付け、重みに応じて候補を選び直します（再サンプリング）。ここでは600粒子に固定し、Nav2のAMCL（Adaptive Monte Carlo Localization）が行う粒子数の調整は再現しません。粒子が集中しても、観測が紛らわしい場合などは正しい場所とは限りません。",
-      en: "MCL (Monte Carlo Localization) represents possible poses with many particles. Motion moves each candidate; agreement between observations and the map gives it a higher weight. Candidates are then selected again according to those weights (resampling). This lesson fixes the count at 600, without the particle-count adaptation in Nav2 AMCL (Adaptive Monte Carlo Localization). A concentrated cloud can still be wrong when observations are ambiguous.",
+      ja: "MCL（Monte Carlo Localization）は、多数の粒子で位置と向きの候補を表します。移動に合わせて候補を動かし、観測と地図が合う候補に大きな重みを付け、その重みに応じて選び直します（再サンプリング）。この教材は600粒子に固定し、Nav2のAMCLのような粒子数の調整はしません。クリア判定では、教材内で既知の実際の位置とのずれも確認します。実機では、候補が集中しただけで正しい場所と断定はできません。GLOBAL RELOCALIZEボタンまたはGで、機体を動かさず候補を全域へ置き直せます。",
+      en: "MCL (Monte Carlo Localization) represents possible poses with particles. Motion moves the candidates; agreement between observations and the map increases their weights, and resampling selects candidates according to those weights. This lesson uses 600 fixed particles rather than adapting the count as Nav2 AMCL does. Its completion check also uses the true position known to the simulation. On a real robot, a concentrated cloud alone does not prove the estimate is correct. GLOBAL RELOCALIZE or G redistributes candidates without moving the robot.",
     },
   },
   strings: {

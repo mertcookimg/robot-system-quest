@@ -3,71 +3,71 @@
     "id": "delivery",
     "mode": "game",
     "order": 1,
-    "ja": { "name": "Delivery", "lesson": "" },
-    "en": { "name": "Delivery", "lesson": "" }
+    "ja": { "name": "Delivery", "lesson": "Pick up a package and deliver it to the goal" },
+    "en": { "name": "Delivery", "lesson": "Pick up a package and deliver it to the goal" }
   },
   {
     "id": "follower",
     "mode": "game",
     "order": 2,
-    "ja": { "name": "Follower", "lesson": "" },
-    "en": { "name": "Follower", "lesson": "" }
+    "ja": { "name": "Follower", "lesson": "Follow a moving target" },
+    "en": { "name": "Follower", "lesson": "Follow a moving target" }
   },
   {
     "id": "lidar_explorer",
     "mode": "game",
     "order": 3,
-    "ja": { "name": "LiDAR Explorer", "lesson": "" },
-    "en": { "name": "LiDAR Explorer", "lesson": "" }
+    "ja": { "name": "LiDAR Explorer", "lesson": "Explore the field while avoiding obstacles" },
+    "en": { "name": "LiDAR Explorer", "lesson": "Explore the field while avoiding obstacles" }
   },
   {
     "id": "patrol",
     "mode": "game",
     "order": 4,
-    "ja": { "name": "Patrol", "lesson": "" },
-    "en": { "name": "Patrol", "lesson": "" }
+    "ja": { "name": "Patrol", "lesson": "Evade patrols and disable devices" },
+    "en": { "name": "Patrol", "lesson": "Evade patrols and disable devices" }
   },
   {
     "id": "racing",
     "mode": "game",
     "order": 5,
-    "ja": { "name": "Racing", "lesson": "" },
-    "en": { "name": "Racing", "lesson": "" }
+    "ja": { "name": "Racing", "lesson": "Follow the course and chase the fastest lap" },
+    "en": { "name": "Racing", "lesson": "Follow the course and chase the fastest lap" }
   },
   {
     "id": "robo_soccer",
     "mode": "game",
     "order": 6,
-    "ja": { "name": "Robo Soccer", "lesson": "" },
-    "en": { "name": "Robo Soccer", "lesson": "" }
+    "ja": { "name": "Robo Soccer", "lesson": "Compete with other robots to score goals" },
+    "en": { "name": "Robo Soccer", "lesson": "Compete with other robots to score goals" }
   },
   {
     "id": "treasure_map",
     "mode": "game",
     "order": 7,
-    "ja": { "name": "Treasure Map", "lesson": "" },
-    "en": { "name": "Treasure Map", "lesson": "" }
+    "ja": { "name": "Treasure Map", "lesson": "Build a map and collect treasure" },
+    "en": { "name": "Treasure Map", "lesson": "Build a map and collect treasure" }
   },
   {
     "id": "tag_chase",
     "mode": "game",
     "order": 8,
-    "ja": { "name": "Tag", "lesson": "" },
-    "en": { "name": "Tag", "lesson": "" }
+    "ja": { "name": "Tag", "lesson": "Escape the pursuing robots" },
+    "en": { "name": "Tag", "lesson": "Escape the pursuing robots" }
   },
   {
     "id": "sumo_battle",
     "mode": "game",
     "order": 9,
-    "ja": { "name": "Sumo Battle", "lesson": "" },
-    "en": { "name": "Sumo Battle", "lesson": "" }
+    "ja": { "name": "Sumo Battle", "lesson": "Push your opponent out of the ring" },
+    "en": { "name": "Sumo Battle", "lesson": "Push your opponent out of the ring" }
   },
   {
     "id": "battery_rush",
     "mode": "game",
     "order": 10,
-    "ja": { "name": "Battery Rush", "lesson": "" },
-    "en": { "name": "Battery Rush", "lesson": "" }
+    "ja": { "name": "Battery Rush", "lesson": "Manage your battery and visit charging stations" },
+    "en": { "name": "Battery Rush", "lesson": "Manage your battery and visit charging stations" }
   },
   {
     "id": "robo_kitchen",

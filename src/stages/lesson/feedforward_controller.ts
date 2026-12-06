@@ -6,6 +6,7 @@
 // using forward / rotate / wait blocks.
 import { W, H, type Stage, type GameContext } from "../../types";
 import { defineStage } from "../../core/stage_def";
+import { lessonFlow } from "../../learning/lesson_flow";
 import {
   drawGrid,
   drawRobotBody,
@@ -490,55 +491,64 @@ class Feedforward(Node):
 export default defineStage({
   mode: "lesson",
   order: 5,
-  diagram: `
-<svg viewBox="0 0 420 120" role="img" aria-label="feedforward controller publishes a planned sequence of cmd_vel">
-  <defs>
-    <marker id="ld-feedforward_controller-arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
-      <polygon points="0 0, 10 4, 0 8" fill="light-dark(#087764, #5eead4)"/>
-    </marker>
-  </defs>
-  <!-- controller box with timeline inside -->
-  <rect x="8" y="14" width="200" height="92" rx="8" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="1.5"/>
-  <text x="108" y="32" text-anchor="middle" fill="light-dark(#075f93, #7dd3fc)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">controller</text>
-  <text x="108" y="48" text-anchor="middle" fill="light-dark(#425570, #c2cfe3)" font-family="ui-monospace, monospace" font-size="10">time-based plan (open loop)</text>
-  <!-- gantt-style timeline of cmd_vel blocks -->
-  <rect x="22" y="62" width="50" height="16" rx="2" fill="light-dark(#075f93, #7dd3fc)"/>
-  <text x="47" y="74" text-anchor="middle" fill="var(--on-accent)" font-family="ui-monospace, monospace" font-size="9" font-weight="700">t=d/v</text>
-  <rect x="74" y="62" width="28" height="16" rx="2" fill="light-dark(#925b00, #fbbf24)"/>
-  <text x="88" y="74" text-anchor="middle" fill="var(--on-accent)" font-family="ui-monospace, monospace" font-size="9" font-weight="700">t=θ/ω</text>
-  <rect x="104" y="62" width="80" height="16" rx="2" fill="light-dark(#075f93, #7dd3fc)"/>
-  <text x="144" y="74" text-anchor="middle" fill="var(--on-accent)" font-family="ui-monospace, monospace" font-size="9" font-weight="700">REPEAT × 3</text>
-  <text x="108" y="96" text-anchor="middle" fill="light-dark(#586a82, #a4b5cd)" font-family="ui-monospace, monospace" font-size="9">linear / angular / duration</text>
-  <!-- robot box -->
-  <rect x="280" y="36" width="132" height="48" rx="8" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#6d42b5, #c4b5fd)" stroke-width="1.5"/>
-  <g transform="translate(296,52)">
-    <rect x="0" y="0" width="22" height="16" rx="3" fill="none" stroke="light-dark(#6d42b5, #c4b5fd)" stroke-width="1.5"/>
-    <circle cx="6" cy="7" r="1.6" fill="light-dark(#6d42b5, #c4b5fd)"/>
-    <circle cx="16" cy="7" r="1.6" fill="light-dark(#6d42b5, #c4b5fd)"/>
-  </g>
-  <text x="364" y="58" text-anchor="middle" fill="light-dark(#6d42b5, #c4b5fd)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">robot</text>
-  <text x="364" y="74" text-anchor="middle" fill="light-dark(#425570, #c2cfe3)" font-family="ui-monospace, monospace" font-size="9">just follows</text>
-  <!-- arrow -->
-  <line x1="208" y1="60" x2="278" y2="60" stroke="light-dark(#087764, #5eead4)" stroke-width="2" marker-end="url(#ld-feedforward_controller-arrow)"/>
-  <text x="243" y="54" text-anchor="middle" fill="light-dark(#087764, #5eead4)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">/cmd_vel</text>
-</svg>
-`,
+  diagram: () =>
+    lessonFlow({
+      caption: {
+        ja: "速度と時間から動きを予想し、三角形の軌跡で確かめます。",
+        en: "Predict motion from speed and time, then check the triangle trail.",
+      },
+      steps: [
+        {
+          icon: "settings",
+          title: {
+            ja: "速度と時間を決める",
+            en: "Set speed and time",
+          },
+          text: {
+            ja: "linear×durationで進む距離を予想。",
+            en: "Predict distance with linear × duration.",
+          },
+        },
+        {
+          icon: "move",
+          title: {
+            ja: "時間で切り替える",
+            en: "Switch by time",
+          },
+          text: {
+            ja: "現在位置を使わず、時間で次の動作へ。",
+            en: "Each set duration ends the move, without checking position.",
+          },
+        },
+        {
+          icon: "compare",
+          title: {
+            ja: "三角形と見比べる",
+            en: "Compare the triangle",
+          },
+          text: {
+            ja: "1.4mの3辺をたどり、STARTへ戻る。",
+            en: "Follow three 1.4 m sides and return to START.",
+          },
+        },
+      ],
+    }),
   lessonModal: {
     title: {
-      ja: "Feedforward Controller — 時間で三角形を描く",
-      en: "Feedforward Controller — draw a triangle by time",
+      ja: "フィードフォワード — 時間で三角形を描く",
+      en: "Feedforward — draw a triangle by time",
     },
     learn: {
-      ja: "「どの速さで、何秒動くか」を先に決めて、三角形を描きます。linearは直進する速さ、angularは回る速さ、durationは動かす時間です。ここでは現在位置を確かめず、決めた時間で動作を終えます。",
-      en: "Plan how fast and for how long to move, then draw a triangle. linear is straight-line speed, angular is turning speed, and duration is time. Each motion ends after its set time without checking the current position.",
+      ja: "動く速さと時間を先に決める開ループ制御です。直進距離はlinear×duration、回転角はangular×durationで決まります。予定と軌跡を比べ、三角形を作りましょう。",
+      en: "Plan motion using speed and time, without feeding position back into control. Distance is linear × duration; turn angle is angular × duration. Compare the plan with the trail.",
     },
     goal: {
-      ja: "1.4m直進して左へ120°回る動作を3回繰り返し、三角形のガイドに沿って始点へ戻りましょう。「距離＝速度×時間」を使って直進の時間を決めます。",
-      en: "Repeat a 1.4 m straight move and a 120° left turn three times, following the triangle guide back to the start. Use distance = speed × time to find the straight-motion duration.",
+      ja: "三角形チャレンジで1辺1.4mのガイドを3辺たどり、STARTへ戻って停止するとクリアです。直進と左へ120°の旋回を組み合わせます。",
+      en: "In Triangle challenge, follow all three 1.4 m sides and stop back at START. Combine straight moves with 120° left turns.",
     },
     first: {
-      ja: "最初の2ブロックの時間を修正します。直進は「1.4÷linear」秒、左旋回は「約2.09÷angular」秒が目安です。回転の単位radでは120°が約2.09radに当たります。この組を3辺分に増やして▶ RUNで確かめましょう。",
-      en: "Correct the first two durations: about 1.4 ÷ linear seconds for the straight move and 2.09 ÷ angular seconds for the left turn. The turning unit is radians (rad): 120° is about 2.09 rad. Expand this pair to three sides and check with ▶ RUN.",
+      ja: "初期ブロックのまま▶ RUN。次は先頭のcmd_velのlinear（直進速度）だけを0.5から1.0に変え、同じ時間で進む距離を比べましょう。",
+      en: "Press ▶ RUN with the initial blocks. Then change only linear in the first cmd_vel from 0.5 to 1.0 and compare distance over the same duration.",
     },
     details: {
       ja: "rad（ラジアン）も角度の単位で、一周360°が2π radです。この教材のangularは1秒に回る角度（rad/s）なので、回転時間は「回転角[rad]÷angular」で求めます。速度と時間から必要な指令を決める考え方を使っていますが、実機では滑りや加減速によって計算どおりに進むとは限りません。",

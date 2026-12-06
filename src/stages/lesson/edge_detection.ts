@@ -13,6 +13,7 @@ import { stageColor } from "../../lib/stage_colors";
 // this file keeps only what is specific to the canny capture gameplay.
 import { type Stage, type GameContext } from "../../types";
 import { defineStage } from "../../core/stage_def";
+import { lessonFlow } from "../../learning/lesson_flow";
 import { drawHint, COLORS, clearBackground } from "../../lib/draw";
 import { rosAngularFromCanvas } from "../../lib/control_math";
 import { toGray, gaussianBlur, cannyEdges } from "../../lib/imgproc";
@@ -539,48 +540,64 @@ def image_cb(self, msg):
 export default defineStage({
   mode: "lesson",
   order: 14,
-  diagram: `
-<svg viewBox="0 0 420 120" role="img" aria-label="robot with camera FoV pointing at colored targets">
-  <!-- background scene -->
-  <rect x="6" y="6" width="408" height="108" rx="8" fill="rgba(var(--scrim-rgb), 0.5)" stroke="light-dark(#b8c8dc, #627895)"/>
-  <!-- camera FoV (frustum) -->
-  <polygon points="62,60 414,18 414,102" fill="light-dark(rgba(7, 95, 147,0.08), rgba(125, 211, 252, 0.08))" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="1" stroke-dasharray="3 2"/>
-  <!-- colored targets inside -->
-  <circle cx="170" cy="50" r="9" fill="light-dark(#be2949, #fda4af)"/>
-  <circle cx="170" cy="50" r="13" fill="none" stroke="light-dark(#087764, #5eead4)" stroke-width="1.2" opacity="0.85" stroke-dasharray="2 1"/>
-  <circle cx="240" cy="78" r="9" fill="light-dark(#087764, #5eead4)"/>
-  <circle cx="240" cy="78" r="13" fill="none" stroke="light-dark(#087764, #5eead4)" stroke-width="1.2" opacity="0.85" stroke-dasharray="2 1"/>
-  <circle cx="310" cy="42" r="9" fill="light-dark(#6d42b5, #c4b5fd)"/>
-  <circle cx="310" cy="42" r="13" fill="none" stroke="light-dark(#087764, #5eead4)" stroke-width="1.2" opacity="0.85" stroke-dasharray="2 1"/>
-  <circle cx="350" cy="80" r="9" fill="light-dark(#925b00, #fbbf24)"/>
-  <circle cx="380" cy="56" r="9" fill="light-dark(#167346, #86efac)"/>
-  <!-- robot with camera lens -->
-  <rect x="32" y="48" width="30" height="24" rx="3" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="2"/>
-  <circle cx="40" cy="58" r="2" fill="light-dark(#075f93, #7dd3fc)"/>
-  <circle cx="54" cy="58" r="2" fill="light-dark(#075f93, #7dd3fc)"/>
-  <rect x="59" y="56" width="6" height="10" fill="light-dark(#075f93, #7dd3fc)"/>
-  <text x="48" y="92" text-anchor="middle" fill="light-dark(#075f93, #7dd3fc)" font-family="ui-monospace, monospace" font-size="9">robot</text>
-  <text x="48" y="104" text-anchor="middle" fill="light-dark(#425570, #c2cfe3)" font-family="ui-monospace, monospace" font-size="8">+ camera</text>
-  <!-- annotation -->
-  <text x="408" y="115" text-anchor="end" fill="light-dark(#425570, #c2cfe3)" font-family="ui-monospace, monospace" font-size="9">teleop + canny capture</text>
-</svg>
-`,
+  diagram: () =>
+    lessonFlow({
+      caption: {
+        ja: "同じ画像で条件を変えると、取り出す明るさの境目を比べられます。",
+        en: "Compare settings on the same image to see which brightness edges remain.",
+      },
+      steps: [
+        {
+          icon: "image",
+          title: {
+            ja: "明るさの画像にする",
+            en: "Prepare brightness values",
+          },
+          text: {
+            ja: "模擬カメラ画像を白黒にし、なめらかにします。",
+            en: "Convert the simulated camera image to grayscale and smooth it.",
+          },
+        },
+        {
+          icon: "sense",
+          title: {
+            ja: "明るさの変化を調べる",
+            en: "Find brightness changes",
+          },
+          text: {
+            ja: "近くの画素で明るさが大きく変わる場所を探します。",
+            en: "Find sharp brightness changes between nearby pixels.",
+          },
+        },
+        {
+          icon: "compare",
+          title: {
+            ja: "固定画像で比べる",
+            en: "Compare a frozen frame",
+          },
+          text: {
+            ja: "検出基準やなめらかさを1つずつ変えます。",
+            en: "Change one detection or smoothing setting at a time.",
+          },
+        },
+      ],
+    }),
   lessonModal: {
     title: {
-      ja: "エッジ検出 — 明るさの境目を比べる",
-      en: "Edge detection — compare boundaries in brightness",
+      ja: "明るさの境目を取り出し、設定で比べる",
+      en: "Extract edges and compare settings",
     },
     learn: {
-      ja: "L15では、画像を明るさの値に変え、ざらつきを減らしました。次は、近くの画素どうしで明るさが大きく変わる場所（エッジ）を取り出します。物の外周に加えて、模様や影の境目も現れます。色そのものを見分ける処理ではありません。",
-      en: "In L15, you converted images to brightness values and reduced speckles. Now extract edges: places where brightness changes sharply between nearby pixels. Patterns and shadows can appear as well as object outlines. This does not classify colours.",
+      ja: "模擬カメラ画像の明るさが急に変わる場所を、エッジとして取り出します。画像を固定して設定を変え、物の輪郭だけでなく模様や影にも線が現れることを見ましょう。",
+      en: "Extract sharp brightness changes from a simulated camera image. Freeze a frame and compare settings: edges can appear in patterns and shadows as well as object outlines.",
     },
     goal: {
-      ja: "5つすべてのターゲットの輪郭を捕捉し、GOALに到達しましょう。",
-      en: "Capture the contours of all five targets and reach GOAL.",
+      ja: "5つのターゲットすべての輪郭をカメラで捕捉し、GOALへ到達しましょう。固定画像の比較中は捕捉されません。",
+      en: "Capture all five target contours while driving, then reach GOAL. Frozen-frame comparisons do not capture targets.",
     },
     first: {
-      ja: "標準の設定で、そのまま走行できます。調整したいときは「画像を固定して比べる」で検出基準を切り替え、次になめらかさだけを変えましょう。「走行に戻る」で再開し、WASD / 矢印キー・画面の方向ボタンで移動します。ゲームパッドはAで設定、Bで走行操作に戻ります。",
-      en: "You can drive with Standard settings immediately. To compare adjustments, choose Freeze image to compare, change the detection preset, then vary only smoothing. Choose Back to driving and use WASD/arrows or the on-screen directional controls. On a gamepad, A opens settings and B returns to driving controls.",
+      ja: "標準設定のまま、画面の移動パッドやWASD／矢印キーで対象へ近づきます。「画像を固定して比べる」で止め、まず検出基準だけを変えてみましょう。",
+      en: "Drive toward a target with the on-screen pad or WASD/arrows using Standard settings. Select Freeze image to compare and change only the detection preset first.",
     },
     details: {
       ja: "Canny（キャニー法）は明るさの変化からエッジを検出する手法です。high以上の反応を強いエッジとし、low以上・high未満の候補は強いエッジにつながる部分を残します。閾値は画素の明るさ自体ではなく、Sobelフィルタで求めた明るさの勾配の大きさに対する基準です。この教材は対象位置を既知として輪郭付近の反応で捕捉を判定し、未知の物体を認識するものではありません。簡略版では、非最大値抑制（NMS：Non-Maximum Suppression）による細線化を省き、弱いエッジの連結も画像の2回の走査に限定しています。",

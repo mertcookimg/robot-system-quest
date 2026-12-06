@@ -1,6 +1,7 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
+import { lessonFlow } from "../../learning/lesson_flow";
 import { stageColor } from "../../lib/stage_colors";
 
 // ik_reach — "IK Reach". The second robot-ARM lesson and the pay-off to
@@ -358,52 +359,64 @@ def ik(x, y, L1, L2, elbow_up=True):
 export default defineStage({
   mode: "lesson",
   order: 18,
-  diagram: `
-<svg viewBox="0 0 420 120" role="img" aria-label="cursor sets the tip; IK solves joint angles; two elbow solutions">
-  <defs>
-    <marker id="ld-ik_reach-arrow" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
-      <polygon points="0 0, 9 3.5, 0 7" fill="light-dark(#087764, #5eead4)"/>
-    </marker>
-  </defs>
-  <!-- reachable annulus hint -->
-  <path d="M 60 96 A 92 92 0 0 1 244 96" fill="none" stroke="light-dark(#075f93, rgba(125, 211, 252, 0.5))" stroke-width="1.5" stroke-dasharray="3 3"/>
-  <!-- base -->
-  <polygon points="44,104 76,104 70,86 50,86" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="1.5"/>
-  <!-- solid arm (elbow up) -->
-  <line x1="60" y1="90" x2="140" y2="40" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="9" stroke-linecap="round"/>
-  <line x1="140" y1="40" x2="232" y2="52" stroke="light-dark(#6d42b5, #c4b5fd)" stroke-width="7" stroke-linecap="round"/>
-  <circle cx="60" cy="90" r="7" fill="light-dark(#172b4d, #edf3ff)" stroke="#0a0f1f" stroke-width="2"/>
-  <circle cx="140" cy="40" r="6" fill="light-dark(#172b4d, #edf3ff)" stroke="#0a0f1f" stroke-width="2"/>
-  <!-- cursor target -->
-  <circle cx="232" cy="52" r="9" fill="none" stroke="light-dark(#925b00, #fbbf24)" stroke-width="1.5"/>
-  <line x1="232" y1="38" x2="232" y2="46" stroke="light-dark(#925b00, #fbbf24)" stroke-width="1.5"/>
-  <line x1="232" y1="58" x2="232" y2="66" stroke="light-dark(#925b00, #fbbf24)" stroke-width="1.5"/>
-  <line x1="218" y1="52" x2="226" y2="52" stroke="light-dark(#925b00, #fbbf24)" stroke-width="1.5"/>
-  <line x1="238" y1="52" x2="246" y2="52" stroke="light-dark(#925b00, #fbbf24)" stroke-width="1.5"/>
-  <!-- flow: cursor → IK → joints -->
-  <text x="300" y="40" fill="light-dark(#925b00, #fbbf24)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">tip position</text>
-  <line x1="300" y1="48" x2="300" y2="64" stroke="light-dark(#087764, #5eead4)" stroke-width="2" marker-end="url(#ld-ik_reach-arrow)"/>
-  <text x="300" y="80" fill="light-dark(#087764, #5eead4)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">IK</text>
-  <line x1="300" y1="86" x2="300" y2="100" stroke="light-dark(#087764, #5eead4)" stroke-width="2" marker-end="url(#ld-ik_reach-arrow)"/>
-  <text x="300" y="114" fill="light-dark(#6d42b5, #c4b5fd)" font-family="ui-monospace, monospace" font-size="10">q1, q2</text>
-</svg>
-`,
+  diagram: () =>
+    lessonFlow({
+      caption: {
+        ja: "目標位置から関節角を求め、手先を近づけます。",
+        en: "A target position becomes joint angles that guide the tip.",
+      },
+      steps: [
+        {
+          icon: "goal",
+          title: {
+            ja: "目標位置を決める",
+            en: "Set a target",
+          },
+          text: {
+            ja: "カーソルで手先を置きたい場所を指定します。",
+            en: "Use the cursor to choose where the tip should go.",
+          },
+        },
+        {
+          icon: "arm",
+          title: {
+            ja: "関節角を計算する",
+            en: "Solve joint angles",
+          },
+          text: {
+            ja: "IKが肩と肘の角度を求め、腕が追従します。",
+            en: "IK finds shoulder and elbow angles, and the arm follows.",
+          },
+        },
+        {
+          icon: "compare",
+          title: {
+            ja: "手先の到達を見る",
+            en: "Check the tip",
+          },
+          text: {
+            ja: "手先が目標に着くまで待ちます。",
+            en: "Wait for the tip to reach the target.",
+          },
+        },
+      ],
+    }),
   lessonModal: {
     title: {
-      ja: "IK Reach — 手先を直接動かす",
-      en: "IK Reach — command the tip directly",
+      ja: "目標を動かし、アームに追いかけさせる",
+      en: "Move a target, let the arm follow",
     },
     learn: {
-      ja: "今度は関節を1つずつ動かす代わりに、手先を置きたい場所を指定します。その目標に必要な関節角を求める計算が逆運動学です。目標を動かし、腕の形が変わる様子や、届かない場所を確かめましょう。",
-      en: "Instead of moving each joint yourself, choose where you want the arm tip to be. Inverse kinematics computes the joint angles needed for that target. Move the target and observe changing arm shapes and places the arm cannot reach.",
+      ja: "手先を置きたい位置を決めると、アームが肩と肘の角度を計算します。これが逆運動学（IK）です。目標の位置と、実際の手先の動きを見比べましょう。",
+      en: "Choose a desired tip position and the arm computes shoulder and elbow angles. This is inverse kinematics (IK). Compare the target with the moving tip.",
     },
     goal: {
-      ja: "カーソル（マウス / 矢印キー）で手先の目標位置を動かし、①から⑥まで順番に触れましょう。届かない位置では作業領域の境界が赤く光ります。Eで肘の向きを切り替えられます。",
-      en: "Move the tip target with the cursor (mouse / arrows) and touch ①→⑥. The workspace boundary flashes red where you can't reach. Press E to switch the elbow configuration.",
+      ja: "手先を①〜⑥へ順番に到達させ、それぞれ0.2秒間保つとクリアです。カーソルだけでなく、手先が着くまで待ちましょう。",
+      en: "Reach targets ①–⑥ in order and hold the tip there for 0.2 seconds each. Wait for the arm tip, not just the cursor, to arrive.",
     },
     first: {
-      ja: "まずカーソルをターゲット①に重ねましょう。アームがIKによって自動的に追従します。次にEで肘の向きを反転し、腕の形が変わる様子を確認してください。",
-      en: "Just hover the cursor over target ①; the arm follows via IK. Then press E to flip the elbow and watch the arm change shape.",
+      ja: "画面をドラッグ、マウスを移動、または画面の矢印でカーソルを①へ。手先が追いつくまで、その位置を保ちます。",
+      en: "Drag on the canvas, move the mouse, or use the on-screen arrows to place the cursor on ①. Hold it there until the tip catches up.",
     },
     details: {
       ja: "逆運動学（IK：Inverse Kinematics）では、同じ手先位置に複数の関節角の組が対応することがあります。この平面2関節アームでは、通常、肘を曲げる向きの違う2つの解があります。リンク長や関節制限によって解がない目標もあります。腕が伸び切る特異点付近では、小さな手先移動に大きな関節角の変化が必要になることがあります。",

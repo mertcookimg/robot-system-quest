@@ -1222,7 +1222,7 @@ export function makeRoboSoccer(): Stage {
   return {
     id: "robo_soccer",
     name: "Robo Soccer",
-    lesson: "",
+    lesson: "Compete with other robots to score goals",
     lessonCmd: "ros2 topic echo /ball/pose",
     ros2: {
       title: tx("Robo Soccer — マルチロボット遠隔操作", "Robo Soccer — multi-robot teleop"),

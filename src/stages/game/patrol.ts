@@ -572,7 +572,7 @@ export function makeWarden(): Stage {
   return {
     id: "patrol",
     name: "Patrol",
-    lesson: "",
+    lesson: "Evade patrols and disable devices",
     lessonCmd: "ros2 lifecycle get /warden",
     ros2: {
       title: tx(

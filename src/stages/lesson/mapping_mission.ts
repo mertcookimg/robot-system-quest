@@ -14,6 +14,7 @@ import { type Stage, type GameContext } from "../../types";
 import { theme, themeColor, withA } from "../../core/theme";
 
 import { defineStage } from "../../core/stage_def";
+import { lessonFlow } from "../../learning/lesson_flow";
 import {
   drawHint,
   drawTimer,
@@ -604,100 +605,64 @@ class MapBuilder(Node):
 export default defineStage({
   mode: "lesson",
   order: 11,
-  diagram: `
-<svg viewBox="0 0 420 130" role="img" aria-label="player teleops the robot with WASD; LiDAR scans build the occupancy grid in real time">
-  <defs>
-    <marker id="ld-mm2-arrow" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
-      <polygon points="0 0, 9 3.5, 0 7" fill="light-dark(#087764, #5eead4)"/>
-    </marker>
-    <radialGradient id="ld-mm2-cone" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="light-dark(#075f93, #7dd3fc)" stop-opacity="0.32"/>
-      <stop offset="100%" stop-color="light-dark(#075f93, #7dd3fc)" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <!-- WASD pad (left) -->
-  <g transform="translate(28, 50)">
-    <rect x="-22" y="-22" width="74" height="62" rx="6" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="1.5"/>
-    <rect x="0"   y="-12" width="14" height="14" rx="2" fill="light-dark(#f1f5fb, #131f35)" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="1"/>
-    <text x="7" y="-2" text-anchor="middle" fill="light-dark(#075f93, #7dd3fc)" font-family="ui-monospace, monospace" font-size="9" font-weight="700">W</text>
-    <rect x="-16" y="6"  width="14" height="14" rx="2" fill="light-dark(#f1f5fb, #131f35)" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="1"/>
-    <text x="-9" y="16" text-anchor="middle" fill="light-dark(#075f93, #7dd3fc)" font-family="ui-monospace, monospace" font-size="9" font-weight="700">A</text>
-    <rect x="0"   y="6"  width="14" height="14" rx="2" fill="light-dark(#f1f5fb, #131f35)" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="1"/>
-    <text x="7" y="16" text-anchor="middle" fill="light-dark(#075f93, #7dd3fc)" font-family="ui-monospace, monospace" font-size="9" font-weight="700">S</text>
-    <rect x="16"  y="6"  width="14" height="14" rx="2" fill="light-dark(#f1f5fb, #131f35)" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="1"/>
-    <text x="23" y="16" text-anchor="middle" fill="light-dark(#075f93, #7dd3fc)" font-family="ui-monospace, monospace" font-size="9" font-weight="700">D</text>
-    <text x="14" y="34" text-anchor="middle" fill="light-dark(#425570, #c2cfe3)" font-family="ui-monospace, monospace" font-size="9">teleop</text>
-  </g>
-  <!-- /cmd_vel arrow to robot -->
-  <line x1="84" y1="60" x2="118" y2="60" stroke="light-dark(#087764, #5eead4)" stroke-width="1.6" marker-end="url(#ld-mm2-arrow)"/>
-  <text x="100" y="54" text-anchor="middle" fill="light-dark(#087764, #5eead4)" font-family="ui-monospace, monospace" font-size="9" font-weight="700">/cmd_vel</text>
-  <!-- Robot + LiDAR cone (middle) -->
-  <g transform="translate(150, 60)">
-    <circle cx="0" cy="0" r="34" fill="url(#ld-mm2-cone)"/>
-    <!-- rays -->
-    <g stroke="light-dark(#075f93, #7dd3fc)" stroke-width="0.8" opacity="0.7">
-      <line x1="0" y1="0" x2="-30" y2="-12"/>
-      <line x1="0" y1="0" x2="-22" y2="-22"/>
-      <line x1="0" y1="0" x2="0" y2="-32"/>
-      <line x1="0" y1="0" x2="22" y2="-20"/>
-      <line x1="0" y1="0" x2="32" y2="0"/>
-      <line x1="0" y1="0" x2="22" y2="22"/>
-      <line x1="0" y1="0" x2="0" y2="32"/>
-      <line x1="0" y1="0" x2="-22" y2="22"/>
-      <line x1="0" y1="0" x2="-32" y2="8"/>
-    </g>
-    <!-- robot body -->
-    <rect x="-9" y="-7" width="18" height="14" rx="2" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#925b00, #fbbf24)" stroke-width="2"/>
-    <circle cx="-4" cy="0" r="1.5" fill="light-dark(#925b00, #fbbf24)"/>
-    <circle cx="4"  cy="0" r="1.5" fill="light-dark(#925b00, #fbbf24)"/>
-  </g>
-  <text x="150" y="106" text-anchor="middle" fill="light-dark(#925b00, #fbbf24)" font-family="ui-monospace, monospace" font-size="9">robot + LiDAR</text>
-  <!-- /scan arrow to map builder -->
-  <line x1="186" y1="60" x2="220" y2="60" stroke="light-dark(#087764, #5eead4)" stroke-width="1.6" marker-end="url(#ld-mm2-arrow)"/>
-  <text x="203" y="54" text-anchor="middle" fill="light-dark(#087764, #5eead4)" font-family="ui-monospace, monospace" font-size="9" font-weight="700">/scan</text>
-  <!-- Occupancy grid (right) -->
-  <g>
-    <rect x="226" y="20" width="186" height="86" rx="6" fill="light-dark(#d8e2ef, #3b506d)" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="1"/>
-    <text x="234" y="34" fill="light-dark(#075f93, #7dd3fc)" font-family="ui-monospace, monospace" font-size="9" font-weight="700">OCCUPANCY GRID (/map)</text>
-    <!-- known free -->
-    <g>
-      <rect x="232" y="42" width="22" height="14" fill="light-dark(#ffffff, #293c5d)"/>
-      <rect x="256" y="42" width="22" height="14" fill="light-dark(#ffffff, #293c5d)"/>
-      <rect x="280" y="42" width="22" height="14" fill="light-dark(#ffffff, #293c5d)"/>
-      <rect x="232" y="60" width="22" height="14" fill="light-dark(#ffffff, #293c5d)"/>
-      <rect x="280" y="60" width="22" height="14" fill="light-dark(#ffffff, #293c5d)"/>
-      <rect x="232" y="78" width="22" height="14" fill="light-dark(#ffffff, #293c5d)"/>
-      <rect x="256" y="78" width="22" height="14" fill="light-dark(#ffffff, #293c5d)"/>
-      <!-- walls -->
-      <rect x="256" y="60" width="22" height="14" fill="light-dark(#6d42b5, #c4b5fd)"/>
-      <rect x="304" y="42" width="22" height="14" fill="light-dark(#6d42b5, #c4b5fd)"/>
-      <rect x="280" y="78" width="22" height="14" fill="light-dark(#6d42b5, #c4b5fd)"/>
-      <!-- unknown -->
-      <rect x="304" y="60" width="106" height="32" fill="light-dark(#8194ae, #3b506d)"/>
-      <rect x="328" y="42" width="84"  height="14" fill="light-dark(#8194ae, #3b506d)"/>
-    </g>
-    <!-- robot blip -->
-    <circle cx="244" cy="68" r="2.2" fill="light-dark(#925b00, #fbbf24)"/>
-    <text x="408" y="103" text-anchor="end" fill="light-dark(#425570, #c2cfe3)" font-family="ui-monospace, monospace" font-size="8">map grows where you drive</text>
-  </g>
-</svg>
-`,
+  diagram: () =>
+    lessonFlow({
+      caption: {
+        ja: "位置と向きが分かっているロボットで、未知の場所を地図にします。",
+        en: "Map unknown space while the robot position and heading are known.",
+      },
+      steps: [
+        {
+          icon: "move",
+          title: {
+            ja: "移動して観測する",
+            en: "Drive and scan",
+          },
+          text: {
+            ja: "場所を変え、模擬LiDARで見える範囲を広げます。",
+            en: "Move to reveal more of the scene with simulated LiDAR.",
+          },
+        },
+        {
+          icon: "sense",
+          title: {
+            ja: "観測を地図へ置く",
+            en: "Place observations",
+          },
+          text: {
+            ja: "既知の位置と向きから、測った点を地図へ移します。",
+            en: "Use the known pose to place measured points on the map.",
+          },
+        },
+        {
+          icon: "map",
+          title: {
+            ja: "未知のマスを埋める",
+            en: "Fill unknown cells",
+          },
+          text: {
+            ja: "空いている床と壁を区別し、カバレッジを増やします。",
+            en: "Mark free floor and walls to increase map coverage.",
+          },
+        },
+      ],
+    }),
   lessonModal: {
     title: {
-      ja: "Mapping — 既知の位置・向きから地図を作る",
-      en: "Mapping — build a map from a known pose",
+      ja: "走って観測し、未知の場所を地図にする",
+      en: "Drive, scan, and build a map",
     },
     learn: {
-      ja: "周囲までの距離を測り、何もない場所と壁の場所を地図に書き込みます。移動すると見える範囲が変わり、未知のマスが埋まっていきます。このLessonではロボットの位置と向きは分かっているものとして、地図作成だけを試します。",
-      en: "Measure nearby distances and mark empty spaces and walls on a map. Moving changes what the sensor can see, filling previously unknown cells. This lesson assumes the robot position and orientation are known and explores mapping only.",
+      ja: "模擬LiDARが測った距離を使い、地図のマスを「未知・空き・壁」に分けます。この教材ではロボットの位置と向きは既知として、移動で地図が広がる様子を観察します。",
+      en: "Use simulated LiDAR ranges to mark map cells as unknown, free, or occupied. The robot pose is known here; watch the map grow as you move.",
     },
     goal: {
-      ja: "到達できる床と、その周りの壁を観測し、地図を100%にしましょう。制限時間は120秒です。70秒未満で星3つ、70秒以上100秒未満で星2つになります。",
-      en: "Observe every reachable floor cell and its neighboring walls to complete 100% of the map. The time limit is 120 seconds: under 70 seconds earns three stars; 70 to under 100 seconds earns two.",
+      ja: "120秒以内に、到達できる床と隣接する壁をすべて観測し、MAP COVERAGEを100%にしましょう。",
+      en: "Within 120 seconds, observe all reachable floor cells and their neighboring walls to reach 100% MAP COVERAGE.",
     },
     first: {
-      ja: "開始するとタイマーが動きます。WASD / 矢印キーで移動し、右側の地図（OCCUPANCY GRID）が埋まる様子を見ましょう。scan_rangeのスライダーで、距離を測れる範囲を変えられます。",
-      en: "The timer starts when the stage begins. Move with WASD / arrows and watch the map on the right (OCCUPANCY GRID) fill in. The scan_range slider changes how far the sensor can measure.",
+      ja: "画面の移動パッド、またはWASD／矢印キーで少し進み、右側の地図の変化を見ます。scan_rangeのスライダーで観測できる距離を変えられます。",
+      en: "Move a little with the on-screen driving pad or WASD/arrows, and watch the map on the right. The scan_range slider changes the sensing range.",
     },
     details: {
       ja: "この地図は小さなマスに分けた占有格子地図で、未知・空き・障害物を区別します。位置と向きを使って、センサーが測った点を地図上へ置きます。自己位置推定と地図作成を同時に行う方法をSLAM（Simultaneous Localization and Mapping）と呼びますが、このLessonは自己位置を推定しないためSLAM全体ではありません。",

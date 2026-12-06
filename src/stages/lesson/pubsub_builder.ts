@@ -14,6 +14,7 @@ import { W, type Stage, type GameContext } from "../../types";
 import { theme, themeColor, withA } from "../../core/theme";
 
 import { defineStage } from "../../core/stage_def";
+import { lessonFlow } from "../../learning/lesson_flow";
 import { drawHint, drawRobotBody, drawRobotLabel, COLORS, clearBackground } from "../../lib/draw";
 import { Particles } from "../../lib/particles";
 import { canvasInteractionRadius } from "../../lib/canvas_touch";
@@ -709,51 +710,64 @@ export function makePubsub(): Stage {
 export default defineStage({
   mode: "lesson",
   order: 1,
-  diagram: `
-<svg viewBox="0 0 420 120" role="img" aria-label="publisher to subscriber via topic">
-  <defs>
-    <marker id="ld-arrow-cyan" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
-      <polygon points="0 0, 10 4, 0 8" fill="light-dark(#087764, #5eead4)"/>
-    </marker>
-  </defs>
-  <!-- left: command_node (Publisher) -->
-  <rect x="8" y="26" width="148" height="68" rx="8" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="1.5"/>
-  <text x="82" y="56" text-anchor="middle" fill="light-dark(#075f93, #7dd3fc)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">command_node</text>
-  <text x="82" y="78" text-anchor="middle" fill="light-dark(#425570, #c2cfe3)" font-family="ui-monospace, monospace" font-size="10">Publisher</text>
-  <!-- right: robot_node (Subscriber) with simple robot glyph -->
-  <rect x="264" y="26" width="148" height="68" rx="8" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#6d42b5, #c4b5fd)" stroke-width="1.5"/>
-  <text x="338" y="50" text-anchor="middle" fill="light-dark(#6d42b5, #c4b5fd)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">robot_node</text>
-  <g transform="translate(326,60)">
-    <rect x="0" y="0" width="24" height="18" rx="3" fill="none" stroke="light-dark(#6d42b5, #c4b5fd)" stroke-width="1.5"/>
-    <circle cx="6" cy="8" r="1.8" fill="light-dark(#6d42b5, #c4b5fd)"/>
-    <circle cx="18" cy="8" r="1.8" fill="light-dark(#6d42b5, #c4b5fd)"/>
-  </g>
-  <text x="338" y="92" text-anchor="middle" fill="light-dark(#425570, #c2cfe3)" font-family="ui-monospace, monospace" font-size="10">Subscriber</text>
-  <!-- arrow with flowing message -->
-  <line x1="156" y1="60" x2="262" y2="60" stroke="light-dark(#087764, #5eead4)" stroke-width="2" marker-end="url(#ld-arrow-cyan)"/>
-  <circle r="3.5" fill="light-dark(#925b00, #fbbf24)">
-    <animateMotion dur="1.6s" repeatCount="indefinite" path="M 158 60 L 258 60"/>
-  </circle>
-  <text x="210" y="46" text-anchor="middle" fill="light-dark(#087764, #5eead4)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">/cmd_vel</text>
-  <text x="210" y="80" text-anchor="middle" fill="light-dark(#586a82, #a4b5cd)" font-family="ui-monospace, monospace" font-size="9">geometry_msgs/msg/Twist</text>
-</svg>
-`,
+  diagram: () =>
+    lessonFlow({
+      caption: {
+        ja: "同じTopic名とMessage型をもつ送信口と受信口を結びます。",
+        en: "Connect a sender and receiver with the same topic name and message type.",
+      },
+      steps: [
+        {
+          icon: "connect",
+          title: {
+            ja: "送信側",
+            en: "Publisher",
+          },
+          text: {
+            ja: "command_nodeが速度のメッセージを配信。",
+            en: "command_node publishes velocity messages.",
+          },
+        },
+        {
+          icon: "connect",
+          title: {
+            ja: "Topic名と型",
+            en: "Topic and type",
+          },
+          text: {
+            ja: "/cmd_velとTwistの組をそろえる。",
+            en: "Match /cmd_vel and Twist at both ports.",
+          },
+        },
+        {
+          icon: "move",
+          title: {
+            ja: "受信して進む",
+            en: "Receive and move",
+          },
+          text: {
+            ja: "robot_nodeが受け取り、GOALへ移動。",
+            en: "robot_node receives the commands and moves toward GOAL.",
+          },
+        },
+      ],
+    }),
   lessonModal: {
     title: {
-      ja: "Pub/Sub — Topicでメッセージを配信する",
-      en: "Pub/Sub — publish messages over a topic",
+      ja: "Pub/Sub — メッセージを届ける",
+      en: "Pub/Sub — send messages",
     },
     learn: {
-      ja: "ロボットを動かすには、指令を送る側と受け取る側で情報をやり取りします。ここでは送信側（Publisher）と受信側（Subscriber）をつなぎ、速度のメッセージが届くとロボットが動く様子を見ます。通信先の名前（Topic名）と、データの形式（Message型）を揃えましょう。",
-      en: "A robot moves when commands reach it from a sender. Connect the sender (Publisher) and receiver (Subscriber), then watch velocity messages make the robot move. Match the communication name (topic) and data format (message type).",
+      ja: "送信側（Publisher）が配信した速度を、受信側（Subscriber）が受け取って動きます。接続後、流れるメッセージとロボットの移動を見比べましょう。",
+      en: "The sender (Publisher) streams velocity messages to the receiver (Subscriber). Connect them and watch how incoming messages make the robot move.",
     },
     goal: {
-      ja: "指令を送るcommand_nodeと、受け取るrobot_nodeを/cmd_velでつなぎます。接続後にロボットが自動でGOALまで進めばクリアです。",
-      en: "Connect command_node, the sender, to robot_node, the receiver, through /cmd_vel. A valid connection starts automatic motion; reach GOAL to clear.",
+      ja: "command_nodeとrobot_nodeをつなぎ、自動で動くロボットがGOALに着くとクリアです。",
+      en: "Connect command_node and robot_node. The lesson clears when the robot automatically reaches GOAL.",
     },
     first: {
-      ja: "左右どちらかの接続口（ポート）をタップし、もう一方をタップします。直接ドラッグしても接続できます。ポートに書かれたTopic名とMessage型が一致しているかを確認しましょう。",
-      en: "Tap a connection point (port) on either side, then tap the other one, or drag directly between them. Check that the topic names and message types written on the ports match.",
+      ja: "左右の丸いポートを順にタップ／クリックします。/cmd_velとTwistの表示が同じか確認しましょう。ポート間のドラッグでも接続できます。",
+      en: "Tap or click the two round ports in turn. Check that both show /cmd_vel and Twist. You can also drag between the ports.",
     },
     details: {
       ja: "ROS 2のNode（ノード）は、関連する処理をまとめる単位です。1つのNodeに送信と受信の両方を持たせることもできます。実際の通信では、Topic名とMessage型に加えてQoS（Quality of Service：通信の振る舞いを定める設定）の互換性も必要です。この教材で確認するのは名前と型の一致です。",

@@ -10,6 +10,7 @@ import { theme, themeColor } from "../../core/theme";
 // robot_ros2_lecture.
 import { W, H, type Stage, type GameContext } from "../../types";
 import { defineStage } from "../../core/stage_def";
+import { lessonFlow } from "../../learning/lesson_flow";
 import {
   drawGrid,
   drawZone,
@@ -497,56 +498,64 @@ class FeedforwardMission(Node):
 export default defineStage({
   mode: "lesson",
   order: 6,
-  diagram: `
-<svg viewBox="0 0 420 120" role="img" aria-label="feedforward sequence of cmd_vel must navigate a wall to GOAL">
-  <defs>
-    <marker id="ld-feedforward_mission-arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
-      <polygon points="0 0, 10 4, 0 8" fill="light-dark(#087764, #5eead4)"/>
-    </marker>
-  </defs>
-  <!-- timeline (controller plan) -->
-  <rect x="8" y="14" width="200" height="92" rx="8" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="1.5"/>
-  <text x="108" y="32" text-anchor="middle" fill="light-dark(#075f93, #7dd3fc)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">controller</text>
-  <text x="108" y="48" text-anchor="middle" fill="light-dark(#425570, #c2cfe3)" font-family="ui-monospace, monospace" font-size="10">plan to dodge a wall</text>
-  <rect x="22" y="62" width="38" height="16" rx="2" fill="light-dark(#075f93, #7dd3fc)"/>
-  <text x="41" y="74" text-anchor="middle" fill="var(--on-accent)" font-family="ui-monospace, monospace" font-size="9" font-weight="700">→</text>
-  <rect x="62" y="62" width="22" height="16" rx="2" fill="light-dark(#925b00, #fbbf24)"/>
-  <text x="73" y="74" text-anchor="middle" fill="var(--on-accent)" font-family="ui-monospace, monospace" font-size="9" font-weight="700">↻</text>
-  <rect x="86" y="62" width="46" height="16" rx="2" fill="light-dark(#075f93, #7dd3fc)"/>
-  <text x="109" y="74" text-anchor="middle" fill="var(--on-accent)" font-family="ui-monospace, monospace" font-size="9" font-weight="700">→</text>
-  <rect x="134" y="62" width="22" height="16" rx="2" fill="light-dark(#925b00, #fbbf24)"/>
-  <text x="145" y="74" text-anchor="middle" fill="var(--on-accent)" font-family="ui-monospace, monospace" font-size="9" font-weight="700">↻</text>
-  <rect x="158" y="62" width="32" height="16" rx="2" fill="light-dark(#075f93, #7dd3fc)"/>
-  <text x="174" y="74" text-anchor="middle" fill="var(--on-accent)" font-family="ui-monospace, monospace" font-size="9" font-weight="700">→</text>
-  <text x="108" y="96" text-anchor="middle" fill="light-dark(#586a82, #a4b5cd)" font-family="ui-monospace, monospace" font-size="9">cmd_vel sequence</text>
-  <!-- mini map: robot, wall, goal -->
-  <rect x="240" y="20" width="172" height="84" rx="6" fill="light-dark(#f1f5fb, #131f35)" stroke="light-dark(#b8c8dc, #627895)"/>
-  <rect x="320" y="32" width="14" height="62" fill="light-dark(#8298b4, #4a6080)" stroke="light-dark(#586a82, #a4b5cd)" stroke-width="0.5"/>
-  <rect x="252" y="74" width="20" height="16" rx="2" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="1.5"/>
-  <circle cx="257" cy="80" r="1.5" fill="light-dark(#075f93, #7dd3fc)"/>
-  <circle cx="267" cy="80" r="1.5" fill="light-dark(#075f93, #7dd3fc)"/>
-  <path d="M 262 76 Q 290 36 314 36 Q 322 36 322 50 Q 322 74 380 74" fill="none" stroke="light-dark(#087764, #5eead4)" stroke-width="1.5" stroke-dasharray="3 2"/>
-  <line x1="382" y1="76" x2="382" y2="44" stroke="light-dark(#925b00, #fbbf24)" stroke-width="1.5"/>
-  <polygon points="382,44 398,52 382,58" fill="light-dark(#be2949, #fda4af)"/>
-  <text x="326" y="100" text-anchor="middle" fill="light-dark(#425570, #c2cfe3)" font-family="ui-monospace, monospace" font-size="9">wall + GOAL</text>
-</svg>
-`,
+  diagram: () =>
+    lessonFlow({
+      caption: {
+        ja: "いつ曲がるかを時間で決めて、壁のあるコースを進みます。",
+        en: "Use timed turns to navigate a course with walls.",
+      },
+      steps: [
+        {
+          icon: "settings",
+          title: {
+            ja: "順番と時間を決める",
+            en: "Plan the sequence",
+          },
+          text: {
+            ja: "直進・旋回の速度とdurationを設定。",
+            en: "Set speeds and duration for each straight move and turn.",
+          },
+        },
+        {
+          icon: "move",
+          title: {
+            ja: "時刻で切り替える",
+            en: "Turn at set times",
+          },
+          text: {
+            ja: "決めた時間が来たら次のブロックへ。",
+            en: "Advance to the next block when its time arrives.",
+          },
+        },
+        {
+          icon: "goal",
+          title: {
+            ja: "壁を避けてGOALへ",
+            en: "Navigate to GOAL",
+          },
+          text: {
+            ja: "軌跡を見て、曲がり始める場所を調整。",
+            en: "Use the trail to adjust where each turn begins.",
+          },
+        },
+      ],
+    }),
   lessonModal: {
     title: {
-      ja: "Feedforwardミッション — 時間を基準に壁を避ける",
-      en: "Feedforward mission — dodging walls by time",
+      ja: "フィードフォワード実践 — 時間で壁を避ける",
+      en: "Feedforward mission — navigate by time",
     },
     learn: {
-      ja: "壁のあるコースで、直進と旋回の順序を組み立てます。各動作は設定した時間で終わるため、曲がる場所は速度と時間の組み合わせで変わります。予定した経路と実際の軌跡を見比べましょう。",
-      en: "Build a sequence of straight moves and turns through a course with walls. Each move ends after its set time, so speed and duration determine where the robot turns. Compare your intended route with its actual trail.",
+      ja: "直進と旋回を順に並べて壁を回り込みます。次の動作へ切り替わるのは、決めた時間が来たとき。曲がる位置を予想し、実際の軌跡と比べましょう。",
+      en: "Arrange straight moves and turns around the walls. Each move ends at its planned time. Predict where the robot will turn, then compare that plan with the trail.",
     },
     goal: {
-      ja: "速度を指定するcmd_velブロックを並べ、duration（時間）を調整して、壁に当たらずGOALまで進めましょう。",
-      en: "Arrange cmd_vel blocks, which set motion speeds, and adjust duration (time) to reach GOAL without hitting walls.",
+      ja: "cmd_velブロックの速度と時間を調整し、壁に当たらずGOALに入るとクリアです。",
+      en: "Tune the speeds and durations in cmd_vel blocks to enter GOAL without hitting a wall.",
     },
     first: {
-      ja: "linear（直進速度）・angular（回る速さ）・duration（時間）を設定して▶ RUNを押します。まず最初の直進の時間だけを変え、曲がり始める位置を比べます。Rで位置をリセットできます。",
-      en: "Set linear (straight speed), angular (turning speed) and duration (time), then press ▶ RUN. First change only the initial straight-move duration and compare where turning begins. R resets the position.",
+      ja: "まず初期プログラムで▶ RUN。止まったら先頭のcmd_velのduration（時間）だけを変えて、もう一度RUNし、最初に曲がる場所を比べましょう。",
+      en: "Run the initial program with ▶ RUN. Once it stops, change only the first cmd_vel duration and run again. Compare where the first turn begins.",
     },
     details: {
       ja: "この教材は測定した位置を指令へ戻さない開ループの動きです。直進距離は速度×時間、回転角は角速度×時間で求めます。angularの単位はrad/sで、一周360°は2π radです。外からの影響を加えない理想的な動きであり、実機で滑った場合などに経路のずれを自動で補正する仕組みはありません。",

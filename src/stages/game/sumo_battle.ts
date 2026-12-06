@@ -622,7 +622,7 @@ export function makeSumoBattle(): Stage {
   return {
     id: "sumo_battle",
     name: "Sumo Battle",
-    lesson: "",
+    lesson: "Push your opponent out of the ring",
     lessonCmd: "ros2 topic echo /robot/odom",
     ros2: defineRos2Concept({
       title: tx(

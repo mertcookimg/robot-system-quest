@@ -670,7 +670,7 @@ export function makeMazeMapper(): Stage {
   return {
     id: "treasure_map",
     name: "Treasure Map",
-    lesson: "",
+    lesson: "Build a map and collect treasure",
     lessonCmd: "ros2 topic echo /map",
     ros2: {
       title: tx(

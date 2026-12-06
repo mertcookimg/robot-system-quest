@@ -455,7 +455,7 @@ export function makeLidarExplorer(): Stage {
   return {
     id: "lidar_explorer",
     name: "LiDAR Explorer",
-    lesson: "",
+    lesson: "Explore the field while avoiding obstacles",
     lessonCmd: "ros2 topic echo /scan",
     ros2: {
       title: tx(

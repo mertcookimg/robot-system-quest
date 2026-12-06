@@ -406,6 +406,127 @@
   border-radius: 8px;
 }
 
+/* A short experiment briefing with a real preview, then a readable flow. */
+.lesson-modal[data-kind="lesson"] .lesson-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  grid-template-areas:
+    "eyebrow eyebrow"
+    "title title"
+    "learn preview"
+    "first goal"
+    "diagram diagram"
+    "terms terms"
+    "video video"
+    "start start";
+  gap: 16px;
+  max-width: 820px;
+  padding: 24px;
+}
+.lesson-modal[data-kind="lesson"] .lesson-eyebrow {
+  grid-area: eyebrow;
+  justify-self: start;
+  margin: 0;
+  letter-spacing: 0.12em;
+}
+.lesson-modal[data-kind="lesson"] .lesson-title {
+  grid-area: title;
+  margin: 0;
+  font-size: 25px;
+}
+.lesson-modal[data-kind="lesson"] .lesson-section {
+  min-width: 0;
+  margin: 0;
+}
+.lesson-modal[data-kind="lesson"] .lesson-section h3 {
+  letter-spacing: 0;
+  font-family: var(--sans);
+  font-size: 14px;
+}
+.lesson-modal[data-kind="lesson"] .lesson-section p {
+  font-size: 15px;
+  line-height: 1.7;
+}
+.lesson-modal[data-kind="lesson"] [data-section="learn"] {
+  grid-area: learn;
+  align-self: center;
+}
+.lesson-modal[data-kind="lesson"] [data-section="first"],
+.lesson-modal[data-kind="lesson"] [data-section="goal"] {
+  padding: 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: var(--panel-2);
+}
+.lesson-modal[data-kind="lesson"] [data-section="first"] {
+  grid-area: first;
+  border-left: 3px solid var(--accent);
+}
+.lesson-modal[data-kind="lesson"] [data-section="goal"] {
+  grid-area: goal;
+  border-left: 3px solid var(--ok);
+}
+.lesson-modal[data-kind="lesson"] [data-section="goal"] h3 {
+  color: var(--ok);
+}
+.lesson-modal[data-kind="lesson"] .lesson-demo {
+  grid-area: preview;
+  display: block;
+  align-self: center;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: var(--canvas-bg);
+}
+.lesson-modal[data-kind="lesson"] .lesson-diagram {
+  grid-area: diagram;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.lesson-modal[data-kind="lesson"] #lesson-terms-section {
+  grid-area: terms;
+  margin-top: 2px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
+}
+.lesson-modal[data-kind="lesson"] #lesson-intro-terms {
+  margin: 0;
+}
+.lesson-modal[data-kind="lesson"] #lesson-intro-video {
+  grid-area: video;
+  justify-self: start;
+  margin: 0;
+}
+.lesson-modal[data-kind="lesson"] .lesson-start {
+  grid-area: start;
+  margin: 0;
+}
+
+@media (max-width: 600px) {
+  .lesson-modal[data-kind="lesson"] .lesson-card {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "eyebrow"
+      "title"
+      "learn"
+      "preview"
+      "first"
+      "goal"
+      "diagram"
+      "terms"
+      "video"
+      "start";
+    gap: 14px;
+    padding: 18px 14px;
+  }
+  .lesson-modal[data-kind="lesson"] .lesson-title {
+    font-size: 22px;
+  }
+}
+
 @media (max-width: 480px) {
   .lesson-modal {
     padding: 12px;

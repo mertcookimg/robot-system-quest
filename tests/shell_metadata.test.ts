@@ -129,6 +129,31 @@ test("all five local multiplayer games advertise keyboard and gamepads in JA and
   }
 });
 
+test("all game cards retain descriptions when switching between English and Japanese", () => {
+  const fixtureIds = new Set(fixtures.map(({ id }) => id));
+  let previous = new Map<string, string>();
+  modes.setModeView("game");
+  for (const lang of ["en", "ja", "en"] as const) {
+    setLang(lang);
+    const cards = [...document.querySelectorAll<HTMLElement>(".stage-pill")].filter(
+      (card) => !fixtureIds.has(card.dataset.stageId!),
+    );
+    assert.equal(cards.length, 14, "Every playable game is represented");
+    const current = new Map<string, string>();
+    for (const card of cards) {
+      const id = card.dataset.stageId!;
+      const description = card.querySelector<HTMLElement>(".lesson")?.textContent.trim() ?? "";
+      assert.ok(description.length > 0, `${id} has a visible-text description in ${lang}`);
+      if (lang === "en")
+        assert.doesNotMatch(description, /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u);
+      if (previous.has(id))
+        assert.notEqual(description, previous.get(id), `${id} follows the selected language`);
+      current.set(id, description);
+    }
+    previous = current;
+  }
+});
+
 test("footer follows the loaded Game or Lesson, even while browsing the opposite menu", async () => {
   const label = document.getElementById("stage-mode-label")!;
   await manager.loadStage("footer-game");

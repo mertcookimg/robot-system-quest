@@ -1,6 +1,7 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
+import { lessonFlow } from "../../learning/lesson_flow";
 import { theme, themeColor, withA } from "../../core/theme";
 
 import { stageColor } from "../../lib/stage_colors";
@@ -1003,25 +1004,66 @@ export default defineStage({
   build: makeReinforcementLearning,
   lessonModal: {
     title: {
-      ja: "強化学習ミニラボ",
-      en: "Reinforcement Learning Mini Lab",
+      ja: "強化学習：報酬で行動は変わる？",
+      en: "Reinforcement learning: rewards shape actions",
     },
     learn: {
-      ja: "強化学習では、行動の結果につけた点数（報酬）を手掛かりに、行動の選び方を学びます。ここではロボットが移動を試し、報酬を得る行動を学習します。点数が高いことと、目的地に着くことが同じになるかも確かめましょう。",
-      en: "Reinforcement learning uses scores assigned to action outcomes, called rewards, to learn how to choose actions. Here the robot tries moves and learns behavior that earns rewards. Also check whether earning a high score means reaching the intended destination.",
+      ja: "ロボットは行動を試し、結果の点数（報酬）を手掛かりに動き方を学びます。点数が増えたことと、目的地に着いたことが一致するか見てみましょう。",
+      en: "The robot tries actions and learns from their scores, called rewards. Check whether earning more points also means reaching the intended destination.",
     },
     goal: {
-      ja: "学習前と学習後の動きを、同じ3地点から比較します。報酬の与え方を変える実験は、必要に応じて試せます。",
-      en: "Compare behavior before and after training from the same three starting positions. Changing how rewards are assigned is an optional extension.",
+      ja: "学習前後を同じ3地点から比較し、「Lessonを完了」を押すと完了です。報酬を変えて学び直す実験もできます。",
+      en: "Compare before and after training from the same 3 starts, then select Complete lesson. You can also change the reward and train again.",
     },
     first: {
-      ja: "「学習する（約2秒）」を押して、次に「動きを見る」を押します。",
-      en: "Press Learn (about 2 sec), then Watch the robots.",
+      ja: "「学習する（約2秒）」を押し、終わったら「動きを見る」を押します。学習前と学習後のロボットを見比べましょう。",
+      en: "Press Learn (about 2 sec), then Watch the robots. Compare how the robots move before and after training.",
     },
     details: {
       ja: "ここではQ学習を使い、各位置である行動を選び、その後も最善の行動を選んだ場合の報酬の合計を見積もります。将来の報酬ほど重みを小さくする合計（割引累積報酬）を表に学習します。画面の報酬合計は割引なしで、表のQ値とは異なります。学習中は行動を試す探索を行い、比較中は探索と表の更新を止めます。同じ3地点での結果は、未知の場所での成功を保証しません。",
       en: "Here Q-learning estimates the return from taking an action at a position and then acting optimally. Its table learns discounted returns, weighting rewards less the farther into the future they occur. Displayed reward totals are undiscounted and differ from Q values. Training explores actions; comparison stops exploration and table updates. Results from the same three starts do not guarantee success in unfamiliar places.",
     },
   },
-  diagram: `<svg viewBox="0 0 420 100" role="img" aria-label="報酬を選ぶ、学習する、動きを見る / Choose reward, learn, watch"><g fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#075f93, #7dd3fc)"><rect x="5" y="15" width="115" height="65" rx="8"/><rect x="152" y="15" width="115" height="65" rx="8"/><rect x="300" y="15" width="115" height="65" rx="8"/></g><g fill="light-dark(#172b4d, #edf3ff)" font-family="system-ui" font-size="12" text-anchor="middle"><text x="62" y="43">① 報酬</text><text x="62" y="64">Reward +10</text><text x="136" y="53">→</text><text x="210" y="43">② 学習する</text><text x="210" y="64">Learn · ~2 sec</text><text x="284" y="53">→</text><text x="357" y="43">③ 動きを見る</text><text x="357" y="64">Watch the robot</text></g></svg>`,
+  diagram: () =>
+    lessonFlow({
+      caption: {
+        ja: "報酬を手掛かりに学び、動きと得点を比べます。",
+        en: "Learn from rewards, then compare movement and scores.",
+      },
+      steps: [
+        {
+          icon: "goal",
+          title: {
+            ja: "報酬を決める",
+            en: "Choose a reward",
+          },
+          text: {
+            ja: "何に点数を与えるかを決めます。",
+            en: "Choose which outcome earns points.",
+          },
+        },
+        {
+          icon: "learn",
+          title: {
+            ja: "試して学習する",
+            en: "Try and learn",
+          },
+          text: {
+            ja: "移動を繰り返し、行動ごとの価値を学びます。",
+            en: "Repeated moves teach the value of each action.",
+          },
+        },
+        {
+          icon: "compare",
+          title: {
+            ja: "学習前後を比べる",
+            en: "Compare before and after",
+          },
+          text: {
+            ja: "3地点から走らせ、到達と報酬を確かめます。",
+            en: "Test 3 starts and check both arrival and reward.",
+          },
+        },
+      ],
+    }),
 });

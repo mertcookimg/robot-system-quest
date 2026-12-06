@@ -1,0 +1,102 @@
+/* Copyright 2026 Masato Kobayashi */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+.lesson-flow {
+  margin: 0;
+  min-width: 0;
+  text-align: left;
+  color: var(--fg);
+  font-family: var(--sans);
+}
+.lesson-flow-caption {
+  margin: 0 0 12px;
+  color: var(--fg-mid);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.lesson-flow-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lesson-flow-step {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: var(--panel-2);
+  overflow-wrap: anywhere;
+}
+.lesson-flow-step + .lesson-flow-step::before {
+  content: "→";
+  position: absolute;
+  top: 24px;
+  left: -15px;
+  color: var(--accent);
+  font: 700 14px/1 var(--sans);
+}
+.lesson-flow-symbol {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 9px;
+  color: var(--accent);
+}
+.lesson-flow .lesson-flow-symbol svg {
+  display: block;
+  width: 40px;
+  height: 32px;
+  margin: 0;
+  filter: none;
+}
+.lesson-flow .lesson-flow-symbol svg * {
+  filter: none;
+}
+.lesson-flow-number {
+  color: var(--fg-dim);
+  font: 600 12px/1 var(--mono);
+}
+.lesson-flow-title {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.lesson-flow-text {
+  margin: 6px 0 0;
+  color: var(--fg-mid);
+  font-size: 13px;
+  line-height: 1.6;
+}
+@media (max-width: 600px) {
+  .lesson-flow-steps {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .lesson-flow-step {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 3px 12px;
+  }
+  .lesson-flow-symbol {
+    grid-row: 1 / span 2;
+    flex-direction: column;
+    gap: 6px;
+    justify-content: flex-start;
+    margin: 0;
+  }
+  .lesson-flow-text {
+    margin: 0;
+  }
+  .lesson-flow-step + .lesson-flow-step::before {
+    content: "↓";
+    top: -13px;
+    left: 26px;
+    line-height: 12px;
+  }
+}

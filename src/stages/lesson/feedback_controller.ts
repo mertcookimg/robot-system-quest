@@ -9,6 +9,7 @@
 //   while abs(atan2(sin(yaw-yaw0), cos(yaw-yaw0))) < target_angle:  publish(yawrate)
 import { W, H, type Stage, type GameContext } from "../../types";
 import { defineStage } from "../../core/stage_def";
+import { lessonFlow } from "../../learning/lesson_flow";
 import {
   drawGrid,
   drawRobotBody,
@@ -632,65 +633,64 @@ class RobotFeedbackControl(Node):
 export default defineStage({
   mode: "lesson",
   order: 7,
-  diagram: `
-<svg viewBox="0 0 420 156" role="img" aria-label="feedback closed loop: /robot/manual_control/cmd_vel forward, /robot/odometry/odometry back">
-  <defs>
-    <marker id="ld-feedback_controller-arrow-cmd" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
-      <polygon points="0 0, 10 4, 0 8" fill="light-dark(#087764, #5eead4)"/>
-    </marker>
-    <marker id="ld-feedback_controller-arrow-odom" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
-      <polygon points="0 0, 10 4, 0 8" fill="light-dark(#925b00, #fbbf24)"/>
-    </marker>
-  </defs>
-  <!-- controller with target/measurement gauge -->
-  <rect x="8" y="14" width="148" height="92" rx="8" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="1.5"/>
-  <text x="82" y="32" text-anchor="middle" fill="light-dark(#075f93, #7dd3fc)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">controller</text>
-  <!-- target line + moving current dot -->
-  <line x1="22" y1="68" x2="142" y2="68" stroke="light-dark(#586a82, #a4b5cd)" stroke-width="1" stroke-dasharray="3 2"/>
-  <circle cx="22" cy="68" r="2.5" fill="light-dark(#586a82, #a4b5cd)"/>
-  <circle cx="142" cy="68" r="3" fill="light-dark(#087764, #5eead4)"/>
-  <text x="14" y="62" fill="light-dark(#586a82, #a4b5cd)" font-family="ui-monospace, monospace" font-size="8">start</text>
-  <text x="148" y="62" text-anchor="end" fill="light-dark(#087764, #5eead4)" font-family="ui-monospace, monospace" font-size="8">target</text>
-  <circle r="3.5" fill="light-dark(#925b00, #fbbf24)">
-    <animateMotion dur="2.4s" repeatCount="indefinite" path="M 22 68 L 142 68"/>
-  </circle>
-  <text x="82" y="92" text-anchor="middle" fill="light-dark(#425570, #c2cfe3)" font-family="ui-monospace, monospace" font-size="9">"あと何 m?" を確認</text>
-  <!-- robot with sensor "eye" -->
-  <rect x="264" y="14" width="148" height="92" rx="8" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#6d42b5, #c4b5fd)" stroke-width="1.5"/>
-  <text x="338" y="32" text-anchor="middle" fill="light-dark(#6d42b5, #c4b5fd)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">robot</text>
-  <g transform="translate(322,52)">
-    <rect x="0" y="0" width="32" height="22" rx="3" fill="none" stroke="light-dark(#6d42b5, #c4b5fd)" stroke-width="1.5"/>
-    <circle cx="8" cy="10" r="2" fill="light-dark(#6d42b5, #c4b5fd)"/>
-    <circle cx="24" cy="10" r="2" fill="light-dark(#6d42b5, #c4b5fd)"/>
-    <line x1="16" y1="22" x2="16" y2="28" stroke="light-dark(#6d42b5, #c4b5fd)" stroke-width="1.5"/>
-  </g>
-  <text x="338" y="98" text-anchor="middle" fill="light-dark(#425570, #c2cfe3)" font-family="ui-monospace, monospace" font-size="9">moves + reports pose</text>
-  <!-- Twist forward -->
-  <line x1="156" y1="46" x2="262" y2="46" stroke="light-dark(#087764, #5eead4)" stroke-width="2" marker-end="url(#ld-feedback_controller-arrow-cmd)"/>
-  <text x="209" y="40" text-anchor="middle" fill="light-dark(#087764, #5eead4)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">Twist</text>
-  <!-- Odometry back -->
-  <line x1="262" y1="78" x2="156" y2="78" stroke="light-dark(#925b00, #fbbf24)" stroke-width="2" marker-end="url(#ld-feedback_controller-arrow-odom)"/>
-  <text x="209" y="98" text-anchor="middle" fill="light-dark(#925b00, #fbbf24)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">Odometry</text>
-  <text x="210" y="128" text-anchor="middle" fill="light-dark(#087764, #5eead4)" font-family="ui-monospace, monospace" font-size="10">Twist: /robot/manual_control/cmd_vel</text>
-  <text x="210" y="146" text-anchor="middle" fill="light-dark(#925b00, #fbbf24)" font-family="ui-monospace, monospace" font-size="10">Odometry: /robot/odometry/odometry</text>
-</svg>
-`,
+  diagram: () =>
+    lessonFlow({
+      caption: {
+        ja: "経過時間ではなく、推定した移動量を使って動作を終えます。",
+        en: "End each move using estimated displacement rather than elapsed time.",
+      },
+      steps: [
+        {
+          icon: "settings",
+          title: {
+            ja: "距離と角度を決める",
+            en: "Set distance and angle",
+          },
+          text: {
+            ja: "distanceとangleが各動作の目標。",
+            en: "distance and angle specify each motion target.",
+          },
+        },
+        {
+          icon: "sense",
+          title: {
+            ja: "移動量を確かめる",
+            en: "Read displacement",
+          },
+          text: {
+            ja: "Odometryの位置・向きから進み具合を判定。",
+            en: "Estimate progress from the odometry position and heading.",
+          },
+        },
+        {
+          icon: "compare",
+          title: {
+            ja: "目標に達したら止める",
+            en: "Stop at the target",
+          },
+          text: {
+            ja: "速度を変え、同じ距離で所要時間を比べる。",
+            en: "Vary speed and compare time over the same distance.",
+          },
+        },
+      ],
+    }),
   lessonModal: {
     title: {
-      ja: "Feedback Controller — 位置を測って三角形を描く",
-      en: "Feedback Controller — draw a triangle from measured pose",
+      ja: "フィードバック — 移動量で止める",
+      en: "Feedback — stop by distance and angle",
     },
     learn: {
-      ja: "今度は「何秒動いたか」ではなく、「どれだけ進み、回ったか」を使って動作を終えます。移動の情報から位置や向きの変化を推定する方法をOdometry（オドメトリ）と呼びます。同じ距離を指定して速度を変えると、動作時間がどう変わるか見ましょう。",
-      en: "Now end a move using how far the robot has travelled or turned, rather than how many seconds have passed. Odometry provides an estimate of that movement. Keep distance fixed and see how changing speed affects the time taken.",
+      ja: "Odometry（オドメトリ）の位置・向きから、どれだけ進み、回ったかを確かめて止めます。同じ距離でも速さを変えると、止まる位置と所要時間はどうなるでしょうか。",
+      en: "Use odometry to estimate how far the robot has moved or turned, then stop at the target. Keep distance fixed and compare the stopping position and time at different speeds.",
     },
     goal: {
-      ja: "go_straight（1.4m）とturn_left（120°）を3回ずつ組み合わせ、三角形のガイドに沿って始点へ戻りましょう。",
-      en: "Combine go_straight(1.4 m) and turn_left(120°) three times each, follow the guide, and return to the start.",
+      ja: "三角形チャレンジで、go_straight（1.4m）とturn_left（120°）を3組並べます。ガイドの3辺をたどり、STARTへ戻って停止するとクリアです。",
+      en: "In Triangle challenge, use three pairs of go_straight (1.4 m) and turn_left (120°). Follow all three guide edges and stop back at START.",
     },
     first: {
-      ja: "最初の2ブロックを、go_straightのdistance（距離）1.4m、turn_leftのangle（曲がる角度）120°に直します。この直進と左旋回の組を3回分に増やし、▶ RUNで三角形のガイドと比べましょう。",
-      en: "Set distance in go_straight to 1.4 m and angle in turn_left to 120°. Repeat this straight-and-left-turn pair three times, then press ▶ RUN and compare the trail with the triangle guide.",
+      ja: "初期ブロックで▶ RUN。次は先頭のgo_straightのdistance=1.0を保ち、velocity（速度）だけを0.4から0.8に変え、距離と時間を比べましょう。",
+      en: "Run the initial blocks with ▶ RUN. Keep the first go_straight distance at 1.0, change only velocity from 0.4 to 0.8, and compare distance and time.",
     },
     details: {
       ja: "結果を制御へ戻す考え方をフィードバックと呼びます。この教材では、目標の移動量に達したかを判定して止めます。ずれに応じて速度を連続的に調整する処理はありません。また、シミュレーション内の正確な位置・向きをOdometryとして使いますが、実機のOdometryには車輪の滑りなどによる誤差がたまります。",

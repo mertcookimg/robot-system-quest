@@ -54,6 +54,9 @@ before(async () => {
     "Event",
     "KeyboardEvent",
     "CustomEvent",
+    "IntersectionObserver",
+    "ResizeObserver",
+    "matchMedia",
     "getComputedStyle",
     "requestAnimationFrame",
     "cancelAnimationFrame",
@@ -62,7 +65,12 @@ before(async () => {
     const value = key === "window" ? browser : Reflect.get(browser, key);
     Object.defineProperty(globalThis, key, {
       configurable: true,
-      value: ["getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame"].includes(key)
+      value: [
+        "getComputedStyle",
+        "matchMedia",
+        "requestAnimationFrame",
+        "cancelAnimationFrame",
+      ].includes(key)
         ? value.bind(browser)
         : value,
     });
@@ -197,6 +205,27 @@ test("deeper explanations are optional, localize in place and reset when changin
   assert.equal(details.hidden, true);
   assert.equal(el("lesson-deepening-text").textContent, "");
   assert.equal(resets, 0);
+});
+
+test("lesson introductions localize their flow and dispose the matching gameplay preview", () => {
+  activeId = "service_builder";
+  lesson.open(activeId);
+  const diagram = el("lesson-diagram");
+  const canvas = el<HTMLCanvasElement>("lesson-demo-canvas");
+  assert.equal(diagram.querySelectorAll(".lesson-flow-step").length, 3);
+  const japanese = diagram.textContent;
+  assert.equal(canvas.dataset.stageDemo, activeId);
+  setLang("en");
+  assert.notEqual(
+    diagram.textContent,
+    japanese,
+    "Diagram labels follow a language change in place",
+  );
+  assert.equal(diagram.querySelectorAll(".lesson-flow-step").length, 3);
+  assert.equal(canvas.dataset.stageDemo, activeId);
+  lesson.close();
+  assert.equal(canvas.dataset.stageDemo, undefined, "Closing removes the active preview");
+  assert.equal(resets, 0, "A manually opened guide must preserve the experiment");
 });
 
 test("a manual explanation cancels its delayed first-visit prompt without resetting the experiment", (t) => {

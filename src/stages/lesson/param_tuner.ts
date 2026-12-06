@@ -10,6 +10,7 @@ import { theme, themeColor } from "../../core/theme";
 // it is running, just like `ros2 param set` reconfigures a live node.
 import { W, H, type Stage, type GameContext } from "../../types";
 import { defineStage } from "../../core/stage_def";
+import { lessonFlow } from "../../learning/lesson_flow";
 import {
   drawGrid,
   drawZone,
@@ -581,50 +582,64 @@ class WaypointDriver(Node):
 export default defineStage({
   mode: "lesson",
   order: 4,
-  diagram: `
-<svg viewBox="0 0 420 120" role="img" aria-label="editing the drive_params block simulates runtime parameter changes">
-  <defs>
-    <marker id="ld-param-arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
-      <polygon points="0 0, 10 4, 0 8" fill="light-dark(#925b00, #fbbf24)"/>
-    </marker>
-    <marker id="ld-param-arrow2" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
-      <polygon points="0 0, 10 4, 0 8" fill="light-dark(#087764, #5eead4)"/>
-    </marker>
-  </defs>
-  <rect x="8" y="16" width="150" height="88" rx="8" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#925b00, #fbbf24)" stroke-width="1.5"/>
-  <text x="83" y="38" text-anchor="middle" fill="light-dark(#925b00, #fbbf24)" font-family="ui-monospace, monospace" font-size="10" font-weight="700">drive_params (UI)</text>
-  <text x="83" y="56" text-anchor="middle" fill="light-dark(#425570, #c2cfe3)" font-family="ui-monospace, monospace" font-size="9">/waypoint_driver</text>
-  <text x="83" y="74" text-anchor="middle" fill="light-dark(#172b4d, #edf3ff)" font-family="ui-monospace, monospace" font-size="9">max_speed 0.6</text>
-  <rect x="240" y="16" width="172" height="88" rx="8" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="1.5"/>
-  <text x="326" y="36" text-anchor="middle" fill="light-dark(#075f93, #7dd3fc)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">waypoint_driver</text>
-  <text x="326" y="56" text-anchor="middle" fill="light-dark(#425570, #c2cfe3)" font-family="ui-monospace, monospace" font-size="9">max_speed: 0.4 → 0.6</text>
-  <text x="326" y="72" text-anchor="middle" fill="light-dark(#425570, #c2cfe3)" font-family="ui-monospace, monospace" font-size="9">turn_gain: 2.0</text>
-  <text x="326" y="92" text-anchor="middle" fill="light-dark(#087764, #5eead4)" font-family="ui-monospace, monospace" font-size="9">running — no rebuild!</text>
-  <line x1="158" y1="48" x2="238" y2="48" stroke="light-dark(#925b00, #fbbf24)" stroke-width="2" marker-end="url(#ld-param-arrow)"/>
-  <text x="198" y="38" text-anchor="middle" fill="light-dark(#925b00, #fbbf24)" font-family="ui-monospace, monospace" font-size="9">set_parameters</text>
-  <line x1="238" y1="78" x2="158" y2="78" stroke="light-dark(#087764, #5eead4)" stroke-width="1.5" marker-end="url(#ld-param-arrow2)"/>
-  <text x="198" y="94" text-anchor="middle" fill="light-dark(#087764, #5eead4)" font-family="ui-monospace, monospace" font-size="9">/parameter_events</text>
-  <circle r="3.5" fill="light-dark(#925b00, #fbbf24)">
-    <animateMotion dur="1.6s" repeatCount="indefinite" path="M 160 48 L 234 48"/>
-  </circle>
-</svg>
-`,
+  diagram: () =>
+    lessonFlow({
+      caption: {
+        ja: "プログラムは同じでも、設定値が変わると走り方が変わります。",
+        en: "The same program drives differently when its settings change.",
+      },
+      steps: [
+        {
+          icon: "settings",
+          title: {
+            ja: "値を1つ変える",
+            en: "Change one value",
+          },
+          text: {
+            ja: "max_speed・turn_gain・accelを調整。",
+            en: "Adjust max_speed, turn_gain, or accel.",
+          },
+        },
+        {
+          icon: "move",
+          title: {
+            ja: "同じ経路を走る",
+            en: "Run the same route",
+          },
+          text: {
+            ja: "RUNのたびに同じSTARTから走行。",
+            en: "Every RUN begins at the same START.",
+          },
+        },
+        {
+          icon: "compare",
+          title: {
+            ja: "曲がり方を比べる",
+            en: "Compare the turns",
+          },
+          text: {
+            ja: "コーンとの距離と走行時間を見る。",
+            en: "Compare cone clearance and travel time.",
+          },
+        },
+      ],
+    }),
   lessonModal: {
     title: {
-      ja: "Parameter — ブロックの値で実行中の動きを調整",
-      en: "Parameters — tune live motion with the block's values",
+      ja: "パラメータ — 設定で走り方を変える",
+      en: "Parameters — tune how the robot drives",
     },
     learn: {
-      ja: "同じ動かし方でも、速度の上限や曲がり方の設定によって走行は変わります。このような設定値をParameter（パラメータ）と呼びます。値を1つずつ変え、速さと曲がりやすさの関係を比べましょう。",
-      en: "The same driving behavior changes when you adjust settings such as its speed limit or turning response. These settings are called parameters. Change one value at a time and compare speed with the ability to turn.",
+      ja: "同じ経路でも、速度上限・曲がる強さ・加速の設定で走り方が変わります。値を1つずつ変え、曲がり方や走行時間の違いを比べましょう。",
+      en: "Speed limit, turning response, and acceleration change how the robot follows the same route. Adjust one value at a time and compare turns and travel time.",
     },
     goal: {
-      ja: "コーンに当たらずスラロームを走破し、GOALを目指しましょう。速いほど獲得する星が増えます（24秒未満で★3）。速すぎるとカーブで外側へ膨らみ、コーンに衝突します。",
-      en: "Complete the slalom to GOAL without hitting a cone. Faster runs earn more stars (under 24 s = ★3) — but too fast and the robot drifts wide into a cone!",
+      ja: "順番に経由点を通り、コーンに当たらずGOALへ到着するとクリアです。慣れたら走行時間を短くしてみましょう。",
+      en: "Follow the waypoints in order and reach GOAL without hitting cones. Once you succeed, try reducing the travel time.",
     },
     first: {
-      ja: "まず初期値のまま▶ RUNを押して走行を見ます。次のRUNでは、drive_paramsブロックのmax_speed（速度上限）を0.4から少し上げ、曲がる場所での動きを比べましょう。",
-      en: "First press ▶ RUN with the default values and watch the route. On the next run, slightly raise max_speed, the speed limit, from 0.4 in the drive_params block. Compare what happens at turns.",
+      ja: "初期値のまま▶ RUNを押します。次はdrive_paramsのmax_speed（速度上限）だけを0.4から少し上げ、もう一度RUNして曲がり方を比べましょう。",
+      en: "Press ▶ RUN with the defaults. Then slightly raise only max_speed from 0.4 in drive_params, run again, and compare the turns.",
     },
     details: {
       ja: "この教材のmax_speedは速度の上限、turn_gainは進む向きの修正の強さ、accelは速度の変わる速さを決めます。実際のROS 2ではParameterはNodeが持つ設定値で、実行中に変更できるかはNodeの実装によります。この教材ではブロックの値を変更し、/parameter_eventsで変更内容を観察できます。疑似ターミナルからの値の変更は行いません。",

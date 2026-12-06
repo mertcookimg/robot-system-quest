@@ -35,8 +35,8 @@ export interface StageDefinition {
   /** Sort key within the mode. Smaller values appear first. */
   order: number;
 
-  /** Optional SVG diagram for the per-stage lesson modal. */
-  diagram?: string;
+  /** Diagram markup; a function localizes its labels whenever the guide opens. */
+  diagram?: string | (() => string);
 
   /**
    * Optional lesson modal content. When provided, the modal auto-opens on
@@ -68,7 +68,7 @@ interface StageRecord {
 }
 
 const records: StageRecord[] = [];
-const diagrams = new Map<string, string>();
+const diagrams = new Map<string, string | (() => string)>();
 
 /**
  * Declare a stage. Side effects: builds the stage instance once, registers
@@ -214,7 +214,8 @@ export function getStageModes(): Map<string, Mode> {
   return map;
 }
 
-/** Lesson modal looks up the registered diagram by stage id. */
+/** Lesson modal looks up the diagram in the currently selected language. */
 export function getDiagram(stageId: string): string {
-  return diagrams.get(stageId) ?? "";
+  const diagram = diagrams.get(stageId);
+  return typeof diagram === "function" ? diagram() : (diagram ?? "");
 }

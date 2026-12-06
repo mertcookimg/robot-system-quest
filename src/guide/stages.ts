@@ -11,7 +11,7 @@ interface GuideEntry {
   id: string;
   mode: "game" | "lesson";
   lessonNumber?: number;
-  diagram: string;
+  diagram: string | { ja: string; en: string };
   ja: StageMeta;
   en: StageMeta;
 }
@@ -41,5 +41,7 @@ export const getLessonNumbers = (): Map<string, number> =>
       .filter((entry) => entry.lessonNumber !== undefined)
       .map((entry) => [entry.id, entry.lessonNumber!]),
   );
-export const getDiagram = (id: string): string =>
-  entries.find((entry) => entry.id === id)?.diagram ?? "";
+export const getDiagram = (id: string): string => {
+  const diagram = entries.find((entry) => entry.id === id)?.diagram;
+  return typeof diagram === "string" ? diagram : (diagram?.[getLang()] ?? "");
+};

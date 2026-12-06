@@ -983,7 +983,7 @@ export function makeGrandPrix(): Stage {
   return {
     id: "racing",
     name: "Racing",
-    lesson: "",
+    lesson: "Follow the course and chase the fastest lap",
     lessonCmd: "ros2 topic echo /race/lap",
     ros2: {
       title: tx(

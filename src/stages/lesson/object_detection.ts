@@ -15,6 +15,7 @@ import { theme } from "../../core/theme";
 import { type Stage, type GameContext } from "../../types";
 
 import { defineStage } from "../../core/stage_def";
+import { lessonFlow } from "../../learning/lesson_flow";
 import { drawHint, COLORS, clearBackground } from "../../lib/draw";
 import { rosAngularFromCanvas } from "../../lib/control_math";
 import { setupBlockProgram, type BlockProgramHandle } from "../../lib/block_program";
@@ -631,59 +632,68 @@ class ObjectDetectorNode(Node):
 export default defineStage({
   mode: "lesson",
   order: 15,
-  diagram: `
-<svg viewBox="0 0 420 120" role="img" aria-label="Example confidence scores and threshold; confidence filter accepts detections at or above the threshold">
-  <!-- camera image -->
-  <rect x="14" y="14" width="190" height="88" rx="4" fill="light-dark(#f1f5fb, #131f35)" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="1.5"/>
-  <text x="22" y="100" fill="light-dark(#075f93, #7dd3fc)" font-family="ui-monospace, monospace" font-size="9">/obj_detection/image</text>
-  <!-- mock objects in image -->
-  <circle cx="58" cy="58" r="14" fill="light-dark(#925b00, #fbbf24)" opacity="0.85"/>
-  <rect x="108" y="38" width="22" height="38" fill="light-dark(#087764, #5eead4)" opacity="0.85"/>
-  <circle cx="170" cy="62" r="11" fill="light-dark(#6d42b5, #c4b5fd)" opacity="0.85"/>
-  <!-- bounding boxes (detector output) -->
-  <rect x="40" y="42" width="38" height="32" fill="none" stroke="light-dark(#087764, #5eead4)" stroke-width="1.5" stroke-dasharray="3 2"/>
-  <rect x="40" y="32" width="44" height="11" fill="light-dark(#087764, #5eead4)"/>
-  <text x="42" y="40" fill="var(--on-accent)" font-family="ui-monospace, monospace" font-size="8" font-weight="700">ball 0.92</text>
-  <rect x="100" y="32" width="38" height="50" fill="none" stroke="light-dark(#925b00, #fbbf24)" stroke-width="1.5" stroke-dasharray="3 2"/>
-  <rect x="100" y="22" width="42" height="11" fill="light-dark(#925b00, #fbbf24)"/>
-  <text x="102" y="30" fill="var(--on-accent)" font-family="ui-monospace, monospace" font-size="8" font-weight="700">box 0.55</text>
-  <rect x="155" y="48" width="32" height="30" fill="none" stroke="light-dark(#be2949, #fda4af)" stroke-width="1.5" stroke-dasharray="3 2"/>
-  <rect x="155" y="38" width="38" height="11" fill="light-dark(#be2949, #fda4af)"/>
-  <text x="157" y="46" fill="var(--on-accent)" font-family="ui-monospace, monospace" font-size="8" font-weight="700">cone 0.42</text>
-  <!-- threshold bar (right) -->
-  <rect x="226" y="20" width="180" height="78" rx="6" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#925b00, #fbbf24)" stroke-width="1.5"/>
-  <text x="316" y="38" text-anchor="middle" fill="light-dark(#925b00, #fbbf24)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">conf_filter</text>
-  <rect x="240" y="56" width="152" height="12" rx="2" fill="light-dark(#f1f5fb, #131f35)"/>
-  <rect x="240" y="56" width="76" height="12" rx="2" fill="light-dark(#087764, #5eead4)" opacity="0.4"/>
-  <rect x="316" y="56" width="76" height="12" rx="2" fill="light-dark(#087764, #5eead4)"/>
-  <line x1="316" y1="50" x2="316" y2="74" stroke="light-dark(#925b00, #fbbf24)" stroke-width="2"/>
-  <text x="316" y="48" text-anchor="middle" fill="light-dark(#925b00, #fbbf24)" font-family="ui-monospace, monospace" font-size="9">thr=0.5</text>
-  <text x="240" y="84" fill="light-dark(#425570, #c2cfe3)" font-family="ui-monospace, monospace" font-size="9">0.0</text>
-  <text x="394" y="84" text-anchor="end" fill="light-dark(#425570, #c2cfe3)" font-family="ui-monospace, monospace" font-size="9">1.0</text>
-  <text x="316" y="94" text-anchor="middle" fill="light-dark(#087764, #5eead4)" font-family="ui-monospace, monospace" font-size="9">conf ≥ thr → accept</text>
-  <text x="210" y="113" text-anchor="middle" fill="light-dark(#425570, #c2cfe3)" font-family="system-ui, sans-serif" font-size="8">数値は例 / EXAMPLE VALUES</text>
-</svg>
-`,
+  diagram: () =>
+    lessonFlow({
+      caption: {
+        ja: "模擬検出の出力を使い、採用するスコアの基準を比べます。",
+        en: "Use simulated detection outputs to compare score thresholds.",
+      },
+      steps: [
+        {
+          icon: "image",
+          title: {
+            ja: "種類・枠・点数を見る",
+            en: "Read the detections",
+          },
+          text: {
+            ja: "既知の物体から作られた模擬検出を観察します。",
+            en: "Inspect simulated outputs generated from known objects.",
+          },
+        },
+        {
+          icon: "settings",
+          title: {
+            ja: "残す点数を決める",
+            en: "Set a score threshold",
+          },
+          text: {
+            ja: "threshold以上の信頼度スコアを持つ枠を残します。",
+            en: "Keep boxes with confidence scores at or above threshold.",
+          },
+        },
+        {
+          icon: "compare",
+          title: {
+            ja: "残る枠と見落としを比べる",
+            en: "Compare what remains",
+          },
+          text: {
+            ja: "高くすると誤検出も正しい検出も減る場合があります。",
+            en: "A higher threshold may remove false and correct detections.",
+          },
+        },
+      ],
+    }),
   lessonModal: {
     title: {
-      ja: "物体検出 — 種類・位置・信頼度を読む",
-      en: "Object detection — read classes, positions and confidence",
+      ja: "検出結果の種類・位置・信頼度を読み解く",
+      en: "Read classes, boxes, and confidence scores",
     },
     learn: {
-      ja: "L16では明るさの境目を取り出しました。物体検出は、その先の「何が、どこにあるか」を種類と位置で示します。ここでは模擬生成した囲み枠と信頼度スコアを使い、表示する基準を変えて、残る枠と見落とす対象を比べます。エッジを囲むだけで物体の種類がわかるわけではありません。",
-      en: "L16 extracted brightness boundaries. Object detection goes on to describe what is present and where, using classes and positions. Here you compare simulated boxes and confidence scores as the display threshold changes. Simply enclosing edges does not identify an object's class.",
+      ja: "模擬検出器が出す種類・囲み枠・信頼度スコアを観察します。残す点数の下限（threshold）を変え、誤検出と見落としを比べます。実際の画像認識モデルを動かす教材ではありません。",
+      en: "Inspect classes, bounding boxes, and confidence scores from a simulated detector. Change threshold to compare false detections and missed targets. This lesson does not run an image-recognition model.",
     },
     goal: {
-      ja: "model（模擬検出器の設定）とthreshold（採用する点数の下限）を調整し、すべての種類の対象を検出してGOALへ到達しましょう。",
-      en: "Adjust model (the simulated detector setting) and threshold (the minimum accepted score), detect every target class and reach GOAL.",
+      ja: "5種類すべての対象を検出・捕捉し、GOALへ到達しましょう。誤検出をすべて消すことはクリア条件ではありません。",
+      en: "Detect and capture all five target classes, then reach GOAL. Removing every false detection is not required for completion.",
     },
     first: {
-      ja: "用意されたobj（パレット名detect）とconfidence_filterのまま走行できます。まず対象の近くで止まり、threshold（残すスコアの下限）だけを変えて枠を比べましょう。ゲームパッドはYで走行（DRIVE）と調整（TUNE）を切り替えます。RUNは最初の位置からやり直すときに使えます。",
-      en: "You can drive with the supplied obj block (called detect in the palette) and confidence_filter. Stop near a target and change only threshold, the minimum retained score, to compare boxes. On a gamepad, Y switches between DRIVE and TUNE. RUN restarts from the initial position.",
+      ja: "用意された設定のまま、画面の移動パッドやWASD／矢印キーで対象へ近づきます。止まってthresholdだけを変え、残る枠を比べましょう。",
+      en: "Use the on-screen driving pad or WASD/arrows to approach a target with the supplied settings. Stop moving, change only threshold, and compare the remaining boxes.",
     },
     details: {
-      ja: "この教材は実際の画像認識モデルを動かさず、既知の物体位置から種類（クラス）・信頼度・囲み枠（Bounding Box）と誤検出を生成します。confidence_filterは閾値以上の検出を残します。閾値を上げれば誤検出を減らせる一方、正しい検出も除く場合があります。信頼度の点数は、常に正解の確率を表すわけではありません。",
-      en: "The lesson does not run an image-recognition model. Known object positions generate classes, confidence scores, bounding boxes and false detections. confidence_filter keeps scores at or above the threshold. Raising it can reduce false detections but can also discard correct ones. A confidence score is not necessarily the probability that a detection is correct.",
+      ja: "既知の物体位置から種類（クラス）・信頼度・囲み枠（Bounding Box）と誤検出を生成します。confidence_filterは閾値以上のスコアを残します。信頼度は、常に正解の確率を表すものではありません。この模擬検出器ではmodelを上げると基準スコアと模擬処理時間が増えますが、実際の大きいモデルが常に高精度とは限りません。ゲームパッドはYでDRIVEとTUNEを切り替えます。RUNは開始位置からのやり直しに使います。",
+      en: "Known object positions generate classes, confidence scores, bounding boxes, and false detections. confidence_filter keeps scores at or above the threshold; confidence is not necessarily a probability of being correct. Increasing model raises base scores and simulated processing time here, but larger real models are not always more accurate. On a gamepad, Y switches between DRIVE and TUNE. RUN restarts from the initial position.",
     },
   },
   strings: {

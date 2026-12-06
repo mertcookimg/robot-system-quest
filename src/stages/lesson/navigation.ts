@@ -11,6 +11,7 @@ import { getTheme, theme, themeColor, withA } from "../../core/theme";
 // The most basic use of Nav2's NavigateToPose action.
 import { W, H, type Stage, type GameContext } from "../../types";
 import { defineStage } from "../../core/stage_def";
+import { lessonFlow } from "../../learning/lesson_flow";
 import {
   drawGrid,
   drawZone,
@@ -785,72 +786,68 @@ rclpy.shutdown()`,
 export default defineStage({
   mode: "lesson",
   order: 12,
-  diagram: `
-<svg viewBox="0 0 420 120" role="img" aria-label="click on map sets a goal, A* plans a path, robot follows">
-  <!-- map -->
-  <rect x="6" y="6" width="408" height="108" rx="8" fill="light-dark(#f1f5fb, #131f35)" stroke="light-dark(#b8c8dc, #627895)"/>
-  <!-- grid -->
-  <g stroke="light-dark(#8194ae, #223149)" stroke-width="0.75" opacity="0.6">
-    <line x1="6" y1="34" x2="414" y2="34"/>
-    <line x1="6" y1="62" x2="414" y2="62"/>
-    <line x1="6" y1="90" x2="414" y2="90"/>
-    <line x1="100" y1="6" x2="100" y2="114"/>
-    <line x1="200" y1="6" x2="200" y2="114"/>
-    <line x1="300" y1="6" x2="300" y2="114"/>
-  </g>
-  <!-- walls -->
-  <rect x="170" y="20" width="14" height="50" fill="light-dark(#8298b4, #4a6080)" stroke="light-dark(#586a82, #a4b5cd)" stroke-width="0.5"/>
-  <rect x="240" y="56" width="14" height="50" fill="light-dark(#8298b4, #4a6080)" stroke="light-dark(#586a82, #a4b5cd)" stroke-width="0.5"/>
-  <!-- planned path -->
-  <path d="M 60 80 Q 130 30 210 30 T 360 60" fill="none" stroke="light-dark(#087764, #5eead4)" stroke-width="2" stroke-dasharray="4 3"/>
-  <!-- waypoints -->
-  <circle cx="100" cy="50" r="2" fill="light-dark(#087764, #5eead4)"/>
-  <circle cx="170" cy="34" r="2" fill="light-dark(#087764, #5eead4)"/>
-  <circle cx="270" cy="34" r="2" fill="light-dark(#087764, #5eead4)"/>
-  <circle cx="330" cy="48" r="2" fill="light-dark(#087764, #5eead4)"/>
-  <!-- robot at start -->
-  <rect x="50" y="72" width="20" height="16" rx="2" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="1.5"/>
-  <circle cx="55" cy="78" r="1.5" fill="light-dark(#075f93, #7dd3fc)"/>
-  <circle cx="65" cy="78" r="1.5" fill="light-dark(#075f93, #7dd3fc)"/>
-  <text x="60" y="100" text-anchor="middle" fill="light-dark(#075f93, #7dd3fc)" font-family="ui-monospace, monospace" font-size="9">start</text>
-  <!-- moving dot animating along path -->
-  <circle r="3.5" fill="light-dark(#925b00, #fbbf24)">
-    <animateMotion dur="3s" repeatCount="indefinite" path="M 60 80 Q 130 30 210 30 T 360 60"/>
-  </circle>
-  <!-- goal flag -->
-  <line x1="360" y1="60" x2="360" y2="34" stroke="light-dark(#925b00, #fbbf24)" stroke-width="2"/>
-  <polygon points="360,34 380,42 360,50" fill="light-dark(#be2949, #fda4af)" stroke="#fff" stroke-width="0.5"/>
-  <text x="360" y="100" text-anchor="middle" fill="light-dark(#be2949, #fda4af)" font-family="ui-monospace, monospace" font-size="9">goal</text>
-  <!-- click cursor on goal -->
-  <g transform="translate(376, 28)" stroke="light-dark(#925b00, #fbbf24)" stroke-width="1.5" fill="none">
-    <line x1="-7" y1="0" x2="7" y2="0"/>
-    <line x1="0" y1="-7" x2="0" y2="7"/>
-    <circle cx="0" cy="0" r="3"/>
-  </g>
-  <!-- annotation -->
-  <text x="210" y="106" text-anchor="middle" fill="light-dark(#425570, #c2cfe3)" font-family="ui-monospace, monospace" font-size="10">click + drag → A* → /cmd_vel</text>
-</svg>
-`,
+  diagram: () =>
+    lessonFlow({
+      caption: {
+        ja: "行き先を決めると、経路を探す処理と走行を制御する処理が働きます。",
+        en: "Choose a destination, then watch planning and motion control work together.",
+      },
+      steps: [
+        {
+          icon: "goal",
+          title: {
+            ja: "位置と向きを指定",
+            en: "Choose a goal pose",
+          },
+          text: {
+            ja: "空いている場所からドラッグし、向きを決めます。",
+            en: "Drag from a free location to set the goal heading.",
+          },
+        },
+        {
+          icon: "map",
+          title: {
+            ja: "壁を避ける経路を探す",
+            en: "Plan around walls",
+          },
+          text: {
+            ja: "A*で地図上の通れる経路を求めます。",
+            en: "A* searches the map for a traversable path.",
+          },
+        },
+        {
+          icon: "move",
+          title: {
+            ja: "経路をたどって到着",
+            en: "Follow and orient",
+          },
+          text: {
+            ja: "経路を追従し、最後に指定の向きへ回転します。",
+            en: "Follow the path, then turn to the requested heading.",
+          },
+        },
+      ],
+    }),
   lessonModal: {
     title: {
-      ja: "Navigation — 経路を計画して追従する",
-      en: "Navigation — plan and follow a path",
+      ja: "行き先を決め、経路計画と走行を見比べる",
+      en: "Set a goal and watch the robot navigate",
     },
     learn: {
-      ja: "目的地を決めると、ロボットは壁を避ける経路を求め、その経路に沿って走ります。経路を「考える処理」と、実際に「動かす処理」の役割を見比べましょう。このLessonは両者を簡略化したもので、ROS 2のNav2そのものは実行しません。",
-      en: "Choose a destination and the robot plans a path around walls, then follows it. Compare finding a path with controlling motion along it. This lesson simplifies both roles; it does not run ROS 2 Nav2 itself.",
+      ja: "壁を避ける道を探す「経路計画」と、その道に沿って動かす「走行制御」を観察します。到着後に向きを合わせるところまでが、1つの目標です。",
+      en: "Observe path planning around walls and motion control along that path. Reaching the requested heading after arrival is part of each goal.",
     },
     goal: {
-      ja: "位置と向きを指定し、移動または回転が必要なゴールを5回達成しましょう。すでに満たしているゴールは数えません。",
-      en: "Reach five goals that require movement or rotation. A goal already satisfied by the current pose does not count again.",
+      ja: "移動または回転が必要な目標を5回達成しましょう。現在と同じ位置・向きの目標は加算されません。",
+      en: "Complete five goals that require movement or rotation. Repeating the current position and heading does not add a goal.",
     },
     first: {
-      ja: "マウス：目標位置をクリックし、ドラッグで向きを決めて離すと送信します。\nキーボード：矢印で目標位置へ移動し、EnterまたはSpaceを押しながら矢印で向きを決め、Enter／Spaceを離すと送信します。\nゲームパッド：左スティック／十字で位置を決め、Aを押しながら向きを決めて離すと送信します。向きの指定中はEsc／Bで取り消せます。",
-      en: "Mouse: click the goal position, drag to choose its heading, then release to send.\nKeyboard: move the cursor with arrows, hold Enter or Space while using arrows to set the heading, then release Enter/Space to send.\nGamepad: position the cursor with the left stick/D-pad, hold A while setting the heading, then release A to send. Esc/B cancels while choosing the heading.",
+      ja: "地図の空いている場所をマウスか指で押し、向かせたい方向へドラッグして離します。経路が表示され、ロボットが自動で走り始めます。",
+      en: "Press a free location on the map with a mouse or finger, drag toward the desired heading, and release. A path appears and the robot starts following it.",
     },
     details: {
-      ja: "経路を探す処理にはA*（A-star search）を使い、経路は/planとして表します。走行中は経路上の少し先の点を目指す速度指令（/cmd_vel）を更新し、到着後に指定の向きへ回転します。実際のナビゲーションでは、地図や自己位置の誤差、動く障害物なども考慮する必要があります。",
-      en: "A* (A-star search) finds a path, represented as /plan. During motion, velocity commands on /cmd_vel guide the robot toward a point slightly ahead on that path; after arrival it rotates to the requested heading. Real navigation also needs to account for map and localization errors, moving obstacles and other conditions.",
+      ja: "この教材は、A*（A-star search）による経路計画と、経路の少し先を目指す走行制御を簡略化して示します。ROS 2のNav2そのものは実行しません。経路を/plan、速度指令を/cmd_velとして教材内に表示します。実機では地図や自己位置の誤差、動く障害物なども考慮します。キーボードは矢印で位置を決め、Enter／Spaceを押しながら矢印で向きを指定し、離して送信します。ゲームパッドは左スティック／十字キーで位置、Aを押しながら向きを決めて離します。向きの指定中はEsc／Bで取り消せます。",
+      en: "This lesson simplifies A* path planning and a controller that steers toward a point ahead on the path. It does not run ROS 2 Nav2 itself. Paths appear as /plan and velocity commands as /cmd_vel inside the simulation. Real navigation must also account for map errors, localization errors, and moving obstacles. With a keyboard, use arrows to position the cursor, hold Enter/Space while choosing the heading, then release to send. With a gamepad, position with the left stick/D-pad, hold A to choose the heading, then release. Esc/B cancels while choosing the heading.",
     },
   },
   strings: {

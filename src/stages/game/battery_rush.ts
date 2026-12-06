@@ -454,7 +454,7 @@ export function makeBatteryRush(): Stage {
   return {
     id: "battery_rush",
     name: "Battery Rush",
-    lesson: "",
+    lesson: "Manage your battery and visit charging stations",
     lessonCmd: "ros2 topic echo /robot/battery_state",
     ros2: defineRos2Concept({
       title: tx(

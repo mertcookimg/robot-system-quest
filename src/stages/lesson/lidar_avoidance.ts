@@ -12,6 +12,7 @@ import { W, H, type Stage, type GameContext } from "../../types";
 import { theme, themeColor, withA } from "../../core/theme";
 
 import { defineStage } from "../../core/stage_def";
+import { lessonFlow } from "../../learning/lesson_flow";
 import {
   drawGrid,
   drawZone,
@@ -624,58 +625,64 @@ class RobotLidarControl(Node):
 export default defineStage({
   mode: "lesson",
   order: 9,
-  diagram: `
-<svg viewBox="0 0 420 120" role="img" aria-label="LiDAR fans rays around the robot, red rays hit walls, green pass through">
-  <!-- background -->
-  <rect x="6" y="6" width="408" height="108" rx="8" fill="rgba(var(--scrim-rgb), 0.5)" stroke="light-dark(#b8c8dc, #627895)"/>
-  <!-- walls (obstacles) -->
-  <rect x="36" y="36" width="22" height="50" fill="light-dark(#8298b4, #4a6080)" stroke="light-dark(#586a82, #a4b5cd)" stroke-width="0.5"/>
-  <rect x="362" y="42" width="22" height="42" fill="light-dark(#8298b4, #4a6080)" stroke="light-dark(#586a82, #a4b5cd)" stroke-width="0.5"/>
-  <!-- threshold ring -->
-  <circle cx="210" cy="60" r="62" fill="none" stroke="light-dark(#925b00, #fbbf24)" stroke-width="1" stroke-dasharray="3 3" opacity="0.55"/>
-  <text x="278" y="22" fill="light-dark(#925b00, #fbbf24)" font-family="ui-monospace, monospace" font-size="10">threshold</text>
-  <!-- blocked rays (hit walls within threshold) -->
-  <line x1="210" y1="60" x2="58" y2="55" stroke="light-dark(#be2949, #fda4af)" stroke-width="1.5" opacity="0.85"/>
-  <line x1="210" y1="60" x2="362" y2="58" stroke="light-dark(#be2949, #fda4af)" stroke-width="1.5" opacity="0.85"/>
-  <line x1="210" y1="60" x2="58" y2="80" stroke="light-dark(#be2949, #fda4af)" stroke-width="1.4" opacity="0.7"/>
-  <line x1="210" y1="60" x2="362" y2="78" stroke="light-dark(#be2949, #fda4af)" stroke-width="1.4" opacity="0.7"/>
-  <!-- clear rays -->
-  <line x1="210" y1="60" x2="148" y2="14" stroke="light-dark(#087764, #5eead4)" stroke-width="1.2" opacity="0.6"/>
-  <line x1="210" y1="60" x2="210" y2="6" stroke="light-dark(#087764, #5eead4)" stroke-width="1.2" opacity="0.6"/>
-  <line x1="210" y1="60" x2="272" y2="14" stroke="light-dark(#087764, #5eead4)" stroke-width="1.2" opacity="0.6"/>
-  <line x1="210" y1="60" x2="148" y2="106" stroke="light-dark(#087764, #5eead4)" stroke-width="1.2" opacity="0.6"/>
-  <line x1="210" y1="60" x2="272" y2="106" stroke="light-dark(#087764, #5eead4)" stroke-width="1.2" opacity="0.6"/>
-  <line x1="210" y1="60" x2="100" y2="20" stroke="light-dark(#087764, #5eead4)" stroke-width="1.2" opacity="0.5"/>
-  <line x1="210" y1="60" x2="320" y2="20" stroke="light-dark(#087764, #5eead4)" stroke-width="1.2" opacity="0.5"/>
-  <line x1="210" y1="60" x2="100" y2="100" stroke="light-dark(#087764, #5eead4)" stroke-width="1.2" opacity="0.5"/>
-  <line x1="210" y1="60" x2="320" y2="100" stroke="light-dark(#087764, #5eead4)" stroke-width="1.2" opacity="0.5"/>
-  <!-- robot icon at center -->
-  <rect x="196" y="48" width="28" height="22" rx="3" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="2"/>
-  <circle cx="204" cy="58" r="2" fill="light-dark(#075f93, #7dd3fc)"/>
-  <circle cx="216" cy="58" r="2" fill="light-dark(#075f93, #7dd3fc)"/>
-  <line x1="210" y1="70" x2="210" y2="78" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="2"/>
-  <!-- annotations -->
-  <text x="50" y="100" text-anchor="middle" fill="light-dark(#be2949, #fda4af)" font-family="ui-monospace, monospace" font-size="10" font-weight="700">blocked</text>
-  <text x="370" y="100" text-anchor="middle" fill="light-dark(#be2949, #fda4af)" font-family="ui-monospace, monospace" font-size="10" font-weight="700">blocked</text>
-  <text x="210" y="103" text-anchor="middle" fill="light-dark(#075f93, #7dd3fc)" font-family="ui-monospace, monospace" font-size="10" font-weight="700">front → right → left → stop</text>
-</svg>
-`,
+  diagram: () =>
+    lessonFlow({
+      caption: {
+        ja: "距離の観測と決められた規則から、次の動きを選びます。",
+        en: "Choose the next motion from measured ranges and fixed rules.",
+      },
+      steps: [
+        {
+          icon: "sense",
+          title: {
+            ja: "前・右・左を測る",
+            en: "Read three sectors",
+          },
+          text: {
+            ja: "模擬LiDARで、各方向のいちばん近い障害物を調べます。",
+            en: "Simulated LiDAR finds the nearest obstacle in each sector.",
+          },
+        },
+        {
+          icon: "settings",
+          title: {
+            ja: "距離と基準を比べる",
+            en: "Compare with threshold",
+          },
+          text: {
+            ja: "thresholdを境に、規則を上から順に調べます。",
+            en: "Check the rules in order using the distance threshold.",
+          },
+        },
+        {
+          icon: "move",
+          title: {
+            ja: "前進・旋回・停止",
+            en: "Move, turn, or stop",
+          },
+          text: {
+            ja: "観測が変わるたびに動きを切り替えます。",
+            en: "Switch motion as the observed ranges change.",
+          },
+        },
+      ],
+    }),
   lessonModal: {
     title: {
-      ja: "リアクティブ制御 — LiDARで前進と旋回を切り替える",
-      en: "Reactive control — switching from LiDAR data",
+      ja: "距離を見て、進む・曲がるを切り替える",
+      en: "Choose motion from LiDAR ranges",
     },
     learn: {
-      ja: "LiDARは光を使って周囲までの距離を測るセンサーです。このLessonでは前方・左右の距離を調べ、決められた規則で前進・旋回・停止を選びます。切り替えの基準となる距離（threshold、閾値）を変え、動きの違いを確かめましょう。",
-      en: "LiDAR measures distances to the surroundings using light. This lesson checks the front, left and right ranges and follows rules to move forward, turn or stop. Change threshold, the distance used to switch between behaviors, and compare the motion.",
+      ja: "模擬LiDARの前・右・左の距離から、前進・旋回・停止を選びます。切り替えの基準となる距離（threshold）を変え、どこで曲がり始めるかを比べましょう。",
+      en: "Use simulated LiDAR ranges to choose forward motion, turning, or stopping. Change threshold, the switching distance, and compare where the robot begins to turn.",
     },
     goal: {
-      ja: "threshold（切り替えの距離）、fwd_speed（前進速度）、turn_speed（回る速さ）を調整し、衝突せずにGOALへ到達しましょう。",
-      en: "Adjust threshold (switching distance), fwd_speed (forward speed) and turn_speed (turning speed) to reach GOAL without colliding.",
+      ja: "threshold・fwd_speed（前進速度）・turn_speed（旋回速度）を調整し、障害物に衝突せずGOALへ到達しましょう。",
+      en: "Tune threshold, fwd_speed, and turn_speed to reach GOAL without hitting an obstacle.",
     },
     first: {
-      ja: "まず初期値のまま▶ RUNを押します。衝突する場合はthresholdを少し上げ、前進から旋回へ変わる場所を比べましょう。前進が速すぎる場合はfwd_speedを下げます。",
-      en: "First press ▶ RUN with the defaults. If the robot crashes, slightly raise threshold and compare where it switches from moving forward to turning. Lower fwd_speed if forward motion is too fast.",
+      ja: "用意されたブロックのままRUNを押し、障害物の前での動きを見ます。STOPで止め、thresholdだけを変えてもう一度RUNしてみましょう。",
+      en: "Press RUN with the supplied block and watch the robot near an obstacle. Press STOP, change only threshold, and RUN again.",
     },
     details: {
       ja: "距離の観測はTopic /robot/lidar/scanに流れ、角度ごとの距離をまとめるsensor_msgs/msg/LaserScan形式で表します。規則は順に調べます。前方の最小距離がthresholdより大きければ前進し、そうでなければ、右がthreshold未満なら左旋回、次に左がthreshold未満なら右旋回します。どれも成立しなければ停止します。左右とも近い場合は左旋回を優先します。現在の観測に反応する方法なので、障害物を避けられても目的地へ着けるとは限りません。",

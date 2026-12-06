@@ -18,6 +18,9 @@ test("hidden dialogs cannot act or trap focus; open dialogs isolate and restore 
     "HTMLElement",
     "Event",
     "KeyboardEvent",
+    "IntersectionObserver",
+    "ResizeObserver",
+    "matchMedia",
     "requestAnimationFrame",
     "cancelAnimationFrame",
   ]) {
@@ -31,7 +34,9 @@ test("hidden dialogs cannot act or trap focus; open dialogs isolate and restore 
             ? (cb: FrameRequestCallback) => frames.push(cb)
             : key === "cancelAnimationFrame"
               ? () => {}
-              : Reflect.get(browser, key),
+              : key === "matchMedia"
+                ? browser.matchMedia.bind(browser)
+                : Reflect.get(browser, key),
     });
   }
   const server = await createServer({

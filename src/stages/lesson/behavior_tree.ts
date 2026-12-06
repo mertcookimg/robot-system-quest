@@ -1,6 +1,7 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
+import { lessonFlow } from "../../learning/lesson_flow";
 import { type Stage, type GameContext } from "../../types";
 import { clearBackground, drawRobotBody, fmtCanvasTwist } from "../../lib/draw";
 import { theme, withA } from "../../core/theme";
@@ -643,23 +644,64 @@ export function makeBtEditor(): Stage {
 export default defineStage({
   mode: "lesson",
   order: 12.5,
-  diagram: `<svg viewBox="0 0 420 180" role="img" aria-label="Parent selects a direct branch with condition and movement, or a detour"><g fill="none" stroke="light-dark(#425570,#c2cfe3)" stroke-width="2"><path d="M210 42 V58 H135 V72 M210 58 H345 V72 M135 104 V124 H70 V138 M135 124 H205 V138"/></g><g fill="light-dark(#edf3fb,#223149)" stroke="light-dark(#075f93,#7dd3fc)"><rect x="150" y="10" width="120" height="32" rx="6"/><rect x="75" y="72" width="120" height="32" rx="6"/><rect x="295" y="72" width="100" height="32" rx="6"/><rect x="10" y="138" width="120" height="32" rx="6"/><rect x="145" y="138" width="120" height="32" rx="6"/></g><g fill="light-dark(#172b4d,#edf3ff)" font-family="sans-serif" font-size="14" text-anchor="middle"><text x="210" y="31">Parent type?</text><text x="135" y="93">Parent type?</text><text x="345" y="93">Detour</text><text x="70" y="159">Passage clear?</text><text x="205" y="159">Move direct</text></g></svg>`,
+  diagram: () =>
+    lessonFlow({
+      caption: {
+        ja: "条件の結果と親の規則で、次に進む枝が決まります。",
+        en: "Condition results and parent rules determine which branch runs next.",
+      },
+      steps: [
+        {
+          icon: "sense",
+          title: {
+            ja: "通路を確認する",
+            en: "Check the passage",
+          },
+          text: {
+            ja: "条件ノードが、通路の状態を成功／失敗で返します。",
+            en: "A condition reports whether the passage is clear.",
+          },
+        },
+        {
+          icon: "connect",
+          title: {
+            ja: "次の枝を選ぶ",
+            en: "Choose a branch",
+          },
+          text: {
+            ja: "Sequence／Fallbackの規則で次へ進みます。",
+            en: "Sequence or Fallback rules determine which child runs next.",
+          },
+        },
+        {
+          icon: "move",
+          title: {
+            ja: "移動を確かめる",
+            en: "Check the route",
+          },
+          text: {
+            ja: "直進か迂回か、実際に通った経路を見ます。",
+            en: "Watch whether the robot goes direct or takes a detour.",
+          },
+        },
+      ],
+    }),
   lessonModal: {
     title: {
-      ja: "Behavior Tree — 条件で直進と迂回を選ぶ木を作る",
-      en: "Behavior Tree — build a tree that chooses a route",
+      ja: "条件をつないで、直進と迂回を選ぶ",
+      en: "Connect conditions to choose a route",
     },
     learn: {
-      ja: "通路が空いていれば直進し、ふさがっていれば迂回する。このような条件と行動を木の形につなぐ仕組みがBehavior Treeです。条件が成立したことと、ロボットが目的地に着いたことを区別して、次にどの枝へ進むかを追いましょう。",
-      en: "Go straight when a passage is open, or take a detour when it is blocked. A Behavior Tree connects conditions and actions in a tree. Follow which branch runs next, distinguishing a true condition from the robot reaching its destination.",
+      ja: "Behavior Treeは、条件と行動を木の形につなぐ仕組みです。枝をたどり、条件の成立と、ロボットの移動が別の出来事だと確かめましょう。",
+      en: "A Behavior Tree connects conditions and actions in a tree. Follow the active branches and distinguish a true condition from a completed robot movement.",
     },
     goal: {
-      ja: "同じ木で、通路が空いていれば直進し、塞がっていれば直進を試さず迂回してください。2つの場面で条件を満たすとクリアです。",
-      en: "Use one tree to go direct on a clear passage and to detour without trying a blocked direct route. Meet both scenarios to clear.",
+      ja: "同じ木で、通路が空いていれば直進し、ふさがっていれば直進を試さず迂回します。両方の場面を満たすとクリアです。",
+      en: "Use the same tree to go direct on a clear passage and detour without attempting a blocked route. Complete both scenarios to clear.",
     },
     first: {
-      ja: "まず「1ステップ」で、どの枝が選ばれるか見ます。Sequenceは成功したら次へ、Fallbackは失敗したら別の枝へ進む規則です。木の中の2つの選択欄や枝の順序を変え、通路が空いた場面とふさがった場面を試しましょう。",
-      en: "First select Step to see which branch runs. Sequence advances after success; Fallback tries another branch after failure. Change the two selectors or branch order in the tree, then test both the open and blocked passage.",
+      ja: "「1ステップ」を押し、光る枝と結果を見ます。木の中の2つの選択欄や枝の順序を変えて、次に選ばれる行動を試しましょう。",
+      en: "Press Step and watch the highlighted branch and result. Change the two selectors or branch order in the tree, then test which action runs next.",
     },
     details: {
       ja: "各ノードはSUCCESS（成功）・FAILURE（失敗）・RUNNING（実行中）を親へ返します。Sequenceは子が成功すると次へ進み、失敗すると止まります。Fallbackは子が失敗すると次を試し、成功するとそこで終わります。この教材では実行中の子を続け、前の条件は評価し直しません。条件を繰り返し評価するReactive Sequenceなどの種類もあります。条件のSUCCESSは「条件が成立した」という意味なので、木全体がSUCCESSでも課題を達成したとは限りません。",

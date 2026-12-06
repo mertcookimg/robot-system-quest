@@ -1,6 +1,7 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
+import { lessonFlow } from "../../learning/lesson_flow";
 import { stageColor } from "../../lib/stage_colors";
 
 // pick_place — a timed conveyor sorting game that turns the arm lessons into
@@ -489,35 +490,64 @@ move_group.go(wait=True)`,
 export default defineStage({
   mode: "lesson",
   order: 19,
-  diagram: `
-<svg viewBox="0 0 420 120" role="img" aria-label="robot arm sorts coloured parcels from a conveyor into matching zones">
-  <rect x="20" y="83" width="190" height="25" rx="5" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#586a82, #a4b5cd)"/>
-  <path d="M25 90h180M25 101h180" stroke="light-dark(rgba(7,95,147,.75), rgba(125,211,252,.45))" stroke-width="2" stroke-dasharray="14 8"/>
-  <rect x="92" y="80" width="22" height="20" rx="3" fill="light-dark(#925b00, #fbbf24)"/><text x="103" y="94" text-anchor="middle" fill="var(--on-accent)" font-size="11" font-weight="800">B</text>
-  <polygon points="216,110 246,110 240,94 222,94" fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#075f93, #7dd3fc)"/>
-  <line x1="231" y1="96" x2="286" y2="47" stroke="light-dark(#075f93, #7dd3fc)" stroke-width="9" stroke-linecap="round"/>
-  <line x1="286" y1="47" x2="340" y2="72" stroke="light-dark(#6d42b5, #c4b5fd)" stroke-width="7" stroke-linecap="round"/>
-  <circle cx="286" cy="47" r="6" fill="light-dark(#172b4d, #edf3ff)"/><rect x="329" y="69" width="22" height="20" rx="3" fill="light-dark(#925b00, #fbbf24)"/>
-  <rect x="362" y="66" width="48" height="38" rx="7" fill="light-dark(#925b0020, #fbbf2420)" stroke="light-dark(#925b00, #fbbf24)" stroke-width="2"/>
-  <text x="386" y="89" text-anchor="middle" fill="light-dark(#925b00, #fbbf24)" font-size="15" font-weight="800">B</text>
-  <path d="M338 52 Q370 35 389 57" fill="none" stroke="light-dark(#087764, #5eead4)" stroke-width="2" stroke-dasharray="4 3"/>
-</svg>`,
+  diagram: () =>
+    lessonFlow({
+      caption: {
+        ja: "手先を合わせ、つかむ・運ぶ・放すをつなげます。",
+        en: "Position the tip, then grasp, carry, and release.",
+      },
+      steps: [
+        {
+          icon: "arm",
+          title: {
+            ja: "荷物をつかむ",
+            en: "Grasp a parcel",
+          },
+          text: {
+            ja: "流れる荷物に近づき、OK／クリックでつかみます。",
+            en: "Move close to a parcel and press OK or click to grasp it.",
+          },
+        },
+        {
+          icon: "move",
+          title: {
+            ja: "ドックへ運ぶ",
+            en: "Carry to a dock",
+          },
+          text: {
+            ja: "荷物と同じ文字・色のドックへ手先を動かします。",
+            en: "Move the tip to the dock with the matching letter and color.",
+          },
+        },
+        {
+          icon: "goal",
+          title: {
+            ja: "荷物を放す",
+            en: "Release the parcel",
+          },
+          text: {
+            ja: "ドックで再びOK／クリックし、仕分けを確かめます。",
+            en: "Press OK or click again at the dock to release and check.",
+          },
+        },
+      ],
+    }),
   lessonModal: {
     title: {
-      ja: "Pick & Place — 流れる荷物を仕分ける",
-      en: "Pick & Place — sort parcels on the move",
+      ja: "つかむ・運ぶ・放すで荷物を仕分ける",
+      en: "Grasp, carry, and sort parcels",
     },
     learn: {
-      ja: "物を運ぶには、手先を近づけ、つかみ、運び、放す動作を組み合わせます。荷物が流れてくるので、手先の場所だけでなく、つかむタイミングも合わせましょう。このLessonでは平面上の作業を試します。",
-      en: "Moving an object combines approaching, grasping, carrying and releasing. Since parcels arrive on a conveyor, match both the arm-tip position and the time to grasp. This lesson explores the task in a plane.",
+      ja: "荷物を運ぶには、手先の位置と、つかむ・放すタイミングを合わせます。流れる荷物をつかみ、文字と色を手掛かりに行き先を選びましょう。",
+      en: "Moving a parcel takes both tip positioning and well-timed grasping and release. Catch moving parcels and match their letters and colors to the docks.",
     },
     goal: {
-      ja: "コンベア上の6個の荷物をつかみ、同じ文字と色が付いたA・B・Cいずれかのドックへ運びましょう。取り逃したり誤配したりすると、2秒のペナルティーが加算されます。",
-      en: "Grab six conveyor parcels and carry each to the dock with the matching letter and colour. Misses and wrong drops add two seconds.",
+      ja: "6個の荷物を、それぞれ同じ文字・色のドックへ運ぶとクリアです。取り逃しや置き間違いは、同じ荷物からやり直せます。",
+      en: "Deliver all 6 parcels to the docks with matching letters and colors. A missed or misplaced parcel can be retried.",
     },
     first: {
-      ja: "マウスまたは矢印キーで手先を荷物に合わせ、左クリック・Enter・ゲームパッドのAでつかみます。同じ文字のドックへ移動し、もう一度押して放します。ゲームパッドではRBで肘の向きを切り替えられます。",
-      en: "Move the tip onto a parcel with the mouse or arrows and click, press Enter, or use pad A to grab. Move to its matching dock and press again to release. Pad RB flips the elbow.",
+      ja: "画面の矢印／スティック、またはマウスで手先を荷物へ。近づいたらOK／クリックでつかみ、同じ文字のドックでもう一度押して放します。",
+      en: "Use the on-screen arrows/stick or mouse to move the tip near a parcel. Press OK or click to grasp; repeat at its matching dock to release.",
     },
     details: {
       ja: "ロボットによる物の操作をマニピュレーションと呼びます。実機では、手先が届くことに加え、安定してつかめる姿勢、持ち上げる高さ、周囲と衝突しない経路なども必要です。この2Dモデルは把持を簡略化し、高さ方向の持ち上げや衝突回避の経路計画は扱いません。",

@@ -166,20 +166,25 @@ body.intro-open {
   text-transform: uppercase;
 }
 .intro-tagline {
-  margin: 0 auto 7px;
+  margin: 0 auto 8px;
+  max-width: 720px;
+  color: var(--fg);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.55;
+  text-wrap: balance;
+}
+.intro-tagline > span {
+  display: inline-block;
   max-width: 100%;
-  color: var(--fg-dim);
-  font-size: 14px;
-  font-family: var(--mono);
-  letter-spacing: 3.5px;
-  line-height: 1.5;
-  text-transform: uppercase;
 }
 .intro-mini {
-  margin: 0 0 18px;
+  margin: 0 auto 18px;
+  max-width: 680px;
   color: var(--fg-mid);
   font-size: 14px;
-  line-height: 1.5;
+  line-height: 1.65;
+  text-wrap: pretty;
 }
 
 /* Feature pills row */
@@ -653,9 +658,8 @@ body.intro-open {
     letter-spacing: 2.5px;
   }
   .intro-tagline {
-    letter-spacing: 1.8px;
-    font-size: 14px;
-    line-height: 1.45;
+    font-size: 16px;
+    line-height: 1.5;
   }
   .intro-mini {
     font-size: 14px;

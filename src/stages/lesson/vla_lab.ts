@@ -1,6 +1,7 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
+import { lessonFlow } from "../../learning/lesson_flow";
 import { theme, themeColor, withA } from "../../core/theme";
 
 import { stageColor } from "../../lib/stage_colors";
@@ -649,23 +650,67 @@ export default defineStage({
   order: 23,
   build: makeVlaLab,
   lessonModal: {
-    title: { ja: "VLAミニラボ", en: "VLA Mini Lab" },
+    title: {
+      ja: "VLA：画像と指示で動きを選ぶ",
+      en: "VLA: images and instructions guide actions",
+    },
     learn: {
-      ja: "ロボットは、周囲の画像と「赤い箱へ／青い箱へ」という指示を使って、次の動きを選びます。同じ画像で指示だけ変えた場合と、同じ指示で箱の配置だけ変えた場合を比べます。この教材が扱う指示は、この2種類に限ります。",
-      en: "The robot uses an image of its surroundings and the instruction Go to red or Go to blue to choose its next move. Compare changing only the instruction with changing only the box layout. This lesson handles just these two instructions.",
+      ja: "学習済みモデルが、画像と「赤い箱へ／青い箱へ」の指示から次の動きを選びます。画像と指示を一つずつ変え、どちらが動きにどう効くか観察しましょう。",
+      en: "A pretrained model uses an image and Go to red or Go to blue to choose its next move. Change one input at a time to see how each affects its actions.",
     },
     goal: {
-      ja: "指示だけ、配置だけを変えて、動きの違いを確かめます。",
-      en: "Change only the instruction, then only the layout, and compare the actions.",
+      ja: "「指示だけ変える」と「配置だけ変える」の両方で動きを比べ、「Lessonを完了」を押します。",
+      en: "Compare runs with Change only the instruction and Change only the layout, then select Complete lesson.",
     },
     first: {
-      ja: "「動かす」で赤い箱へ。そのあと「指示だけ変える」を試します。",
-      en: "Choose Run to go to red, then try Change only the instruction.",
+      ja: "「動かす」を押し、赤い箱への指示で動きを見ます。終わったら「指示だけ変える」を押し、同じ配置で比べましょう。",
+      en: "Select Run and watch the response to Go to red. Then select Change only the instruction to compare using the same layout.",
     },
     details: {
       ja: "VLAはVision-Language-Actionの略で、画像・言語・動作を結び付ける考え方です。この教材では簡略化した画像と2種類の指示コードを使い、合成したお手本で事前学習したモデルが動作を選びます。実行中に学習し直すことはなく、一般の写真や自由に書いた文章を理解するモデルではありません。",
       en: "VLA stands for Vision-Language-Action, connecting images, language and actions. This lesson uses simplified images and two instruction codes with a model pretrained on synthetic demonstrations. Running it does not retrain it, and it does not understand arbitrary photographs or free-form text.",
     },
   },
-  diagram: `<svg viewBox="0 0 420 100" role="img" aria-label="画像＋指示から動作を出す / Image plus instruction produces action"><g fill="light-dark(#edf3fb, #223149)" stroke="light-dark(#075f93, #7dd3fc)"><rect x="5" y="15" width="115" height="65" rx="8"/><rect x="152" y="15" width="115" height="65" rx="8"/><rect x="300" y="15" width="115" height="65" rx="8"/></g><g fill="light-dark(#172b4d, #edf3ff)" font-family="system-ui" font-size="13" text-anchor="middle"><text x="62" y="42">V · 画像</text><text x="62" y="64">Vision</text><text x="136" y="53">＋</text><text x="210" y="42">L · 指示</text><text x="210" y="64">Language</text><text x="284" y="53">→</text><text x="357" y="42">A · 動作</text><text x="357" y="64">Action</text></g></svg>`,
+  diagram: () =>
+    lessonFlow({
+      caption: {
+        ja: "画像と指示を組み合わせて、次の動きを選びます。",
+        en: "Images and instructions work together to guide the next move.",
+      },
+      steps: [
+        {
+          icon: "image",
+          title: {
+            ja: "画像＋指示を入力",
+            en: "Image and instruction",
+          },
+          text: {
+            ja: "箱の配置と、赤／青どちらへ向かうかを渡します。",
+            en: "Provide the box layout and a red or blue target instruction.",
+          },
+        },
+        {
+          icon: "learn",
+          title: {
+            ja: "学習済みモデルへ",
+            en: "Use a pretrained model",
+          },
+          text: {
+            ja: "学習済みのモデルが、次の動きを選びます。",
+            en: "A pretrained model selects the next action.",
+          },
+        },
+        {
+          icon: "move",
+          title: {
+            ja: "動きの違いを見る",
+            en: "Compare the actions",
+          },
+          text: {
+            ja: "入力を一つだけ変え、動きを見比べます。",
+            en: "Change only one input and compare the resulting actions.",
+          },
+        },
+      ],
+    }),
 });

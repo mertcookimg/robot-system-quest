@@ -1079,7 +1079,7 @@ export function makeTagChase(): Stage {
   return {
     id: "tag_chase",
     name: "Tag",
-    lesson: "",
+    lesson: "Escape the pursuing robots",
     lessonCmd: "ros2 topic echo /runner/pose",
     ros2: {
       title: tx(

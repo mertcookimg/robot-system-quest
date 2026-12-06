@@ -252,7 +252,7 @@ export function makeDelivery(): Stage {
   return {
     id: "delivery",
     name: "Delivery",
-    lesson: "",
+    lesson: "Pick up a package and deliver it to the goal",
     lessonCmd: "ros2 topic echo /robot/manual_control/cmd_vel",
     ros2: defineRos2Concept({
       title: tx("Publisher — Topicでロボットを動かす", "Publisher — drive the robot via a topic"),
