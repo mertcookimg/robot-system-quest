@@ -139,7 +139,7 @@ export function buildGameContext(
     crash: (reason) => crash.trigger(reason),
     resetStage: resetCurrent,
 
-    publish: (topic, msg) => topicMonitor.publish(topic, msg),
+    publish: topicMonitor.publish,
     sfx,
     ghost: ghostApi,
 

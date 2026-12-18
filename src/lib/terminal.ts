@@ -146,6 +146,7 @@ function interfaceDefinitions(): Record<string, string[]> {
       "SetParametersResult[] results",
     ],
     "rcl_interfaces/srv/GetParameters": ["string[] names", "---", "ParameterValue[] values"],
+    "rsq_interfaces/srv/GetDistance": ["string target", "---", "float32 distance_m"],
     "nav2_msgs/action/NavigateToPose": [
       tx("# Goal（目標）", "# Goal"),
       "geometry_msgs/PoseStamped pose",
@@ -333,6 +334,7 @@ function execNode(verb: string, rest: string[], s: RuntimeState): string[] {
       const subs = s.topics.filter((t) => t.sub?.includes(name));
       const pubs = s.topics.filter((t) => t.pub?.includes(name));
       const services = (s.services ?? []).filter((sv) => sv.node === name);
+      const serviceClients = (s.services ?? []).filter((sv) => sv.clients?.includes(name));
       const clients = (s.actions ?? []).filter((action) => action.clients?.includes(name));
       const servers = (s.actions ?? []).filter((action) => action.servers?.includes(name));
       const out: string[] = [name, ""];
@@ -345,6 +347,10 @@ function execNode(verb: string, rest: string[], s: RuntimeState): string[] {
       out.push("", "  Service Servers:");
       if (services.length === 0) out.push(tx("    （なし）", "    (none)"));
       else services.forEach((sv) => out.push(`    ${sv.name}: ${sv.type}`));
+      if (serviceClients.length) {
+        out.push("", "  Service Clients:");
+        serviceClients.forEach((sv) => out.push(`    ${sv.name}: ${sv.type}`));
+      }
       out.push("", "  Action Clients:");
       if (clients.length === 0) out.push(tx("    （なし）", "    (none)"));
       else clients.forEach((action) => out.push(`    ${action.name}: ${action.type}`));
@@ -477,6 +483,7 @@ function execInterface(
     "std_srvs/srv/Empty",
     "std_srvs/srv/SetBool",
     "std_srvs/srv/Trigger",
+    "rsq_interfaces/srv/GetDistance",
   ]);
   return complete.has(typeName) ? lines : [t("terminal.interfaceSummary"), ...lines];
 }

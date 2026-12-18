@@ -1,7 +1,7 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 // All-stage shell contracts use the real DOM, stages, parser and topic log.
-// Canvas operations are no-ops: this verifies telemetry, not rendered pixels.
+// Canvas stubs record labels, circles and line endpoints without rendering pixels.
 import test, { before, beforeEach, afterEach, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
@@ -33,7 +33,17 @@ const descriptors = new Map<string, PropertyDescriptor | undefined>();
 let current: Stage | undefined;
 let published: Array<{ topic: string; msg: string }> = [];
 
-function canvasContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
+type WireDrawing = {
+  circles: { x: number; y: number; radius: number }[];
+  ends: { x: number; y: number }[];
+  captions: { text: string; x: number; y: number }[];
+};
+
+function canvasContext(
+  canvas: HTMLCanvasElement,
+  labels?: string[],
+  drawing?: WireDrawing,
+): CanvasRenderingContext2D {
   const pixels = (width: number, height: number) => ({
     width,
     height,
@@ -44,6 +54,13 @@ function canvasContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
     {
       get(target, key) {
         if (key === "canvas") return target.canvas;
+        if (key === "fillText" && drawing)
+          return (text: string, x: number, y: number) => drawing.captions.push({ text, x, y });
+        if (key === "fillText" && labels) return (text: string) => labels.push(text);
+        if (key === "arc" && drawing)
+          return (x: number, y: number, radius: number) => drawing.circles.push({ x, y, radius });
+        if (key === "lineTo" && drawing)
+          return (x: number, y: number) => drawing.ends.push({ x, y });
         if (key === "getImageData")
           return (_x: number, _y: number, w: number, h: number) => pixels(w, h);
         if (key === "createImageData") return pixels;
@@ -184,10 +201,10 @@ after(async () => {
   }
 });
 
-function load(id: string): Stage {
+function load(id: string, labels?: string[], drawing?: WireDrawing): Stage {
   const stage = factories.get(id)!();
   manager.setStages([placeholder(), stage]);
-  const game = manager.buildGameContext(ui.canvas, canvasContext(ui.canvas));
+  const game = manager.buildGameContext(ui.canvas, canvasContext(ui.canvas, labels, drawing));
   const publish = game.publish;
   game.publish = (topic, msg) => {
     published.push({ topic, msg });
@@ -231,6 +248,11 @@ function assertGraph(stage: Stage): Ros2State {
         state.nodes.includes(service.node),
         `${stage.id}: unknown service node ${service.node}`,
       );
+    for (const client of service.clients ?? [])
+      assert.ok(
+        state.nodes.includes(client),
+        `${stage.id}: ${service.name} has unknown service client ${client}`,
+      );
   }
   for (const action of state.actions ?? []) {
     assert.match(action.type, /^[A-Za-z][\w]*\/action\/[A-Za-z][\w]*$/);
@@ -246,6 +268,59 @@ function assertGraph(stage: Stage): Ros2State {
   ])
     assert.ok(state.nodes.includes(node), `${stage.id}: managed node ${node} is absent from graph`);
   return state;
+}
+
+// Lessons use resolved names and explicit data sources so students can trace
+// every node. Diagnostic outputs may have no subscriber in the lesson itself.
+function assertLessonGraph(id: string, state: Ros2State): void {
+  const connected = new Set<string>();
+  const services = state.services ?? [];
+  const actions = state.actions ?? [];
+  const channels = [...state.topics, ...services, ...actions];
+  assert.ok(state.nodes.length, `${id}: empty graph`);
+  for (const name of [...state.nodes, ...channels.map((entry) => entry.name)]) {
+    assert.match(name, /^(?:\/[A-Za-z_][A-Za-z0-9_]*)+$/, `${id}: invalid resolved name ${name}`);
+    assert.doesNotMatch(name, /__/, `${id}: avoid double underscores in lesson names: ${name}`);
+  }
+  for (const { name, type } of channels) {
+    // assertGraph also checks the interface kind for each resource.
+    assert.match(
+      type,
+      /^[a-z][a-z0-9_]*\/(?:msg|srv|action)\/[A-Z][A-Za-z0-9]*$/,
+      `${id}: ${name} has invalid interface ${type}`,
+    );
+  }
+  for (const group of [services, actions]) {
+    const names = group.map((entry) => entry.name);
+    assert.equal(
+      new Set(names).size,
+      names.length,
+      `${id}: duplicate service or action in ${names}`,
+    );
+  }
+
+  function endpoints(name: string, role: string, nodes: string[] = []): void {
+    // A node may both publish and subscribe. Check each role separately.
+    assert.equal(new Set(nodes).size, nodes.length, `${id}: duplicate ${role} on ${name}`);
+    for (const node of nodes) connected.add(node);
+  }
+  for (const topic of state.topics) {
+    assert.ok(topic.pub?.length, `${id}: ${topic.name} has no publisher`);
+    endpoints(topic.name, "publisher", topic.pub);
+    endpoints(topic.name, "subscriber", topic.sub);
+  }
+  for (const service of services) {
+    assert.ok(service.node, `${id}: ${service.name} has no service server`);
+    connected.add(service.node);
+    endpoints(service.name, "client", service.clients);
+  }
+  for (const action of actions) {
+    assert.ok(action.servers?.length, `${id}: ${action.name} has no action server`);
+    assert.ok(action.clients?.length, `${id}: ${action.name} has no action client`);
+    endpoints(action.name, "server", action.servers);
+    endpoints(action.name, "client", action.clients);
+  }
+  for (const node of state.nodes) assert.ok(connected.has(node), `${id}: isolated node ${node}`);
 }
 
 function assertCommands(): void {
@@ -312,10 +387,31 @@ function hold(stage: Stage, key: string, seconds = 0.4): void {
 
 function overlayButton(label: RegExp): HTMLButtonElement {
   const button = [
-    ...document.querySelectorAll<HTMLButtonElement>(".overlay-choice-button, .bt-action"),
+    ...document.querySelectorAll<HTMLButtonElement>(
+      ".overlay-choice-button, .bt-action, .builder-action, .builder-choice",
+    ),
   ].find((candidate) => label.test(candidate.textContent ?? ""));
   assert.ok(button, `Stage control ${label} exists`);
   return button;
+}
+
+function builderReadout() {
+  const readout = ui.stageOverlay.querySelector(".builder-readout");
+  assert.ok(readout, "The communication lesson needs a visible message");
+  return readout.textContent ?? "";
+}
+
+function askAndReply(stage: Stage) {
+  overlayButton(/Ask distance/).click();
+  advance(stage, 3);
+  assert.match(ui.info.textContent!, /phase:\s*answer/);
+  assert.match(ui.info.textContent!, /replies:\s*0 \/ 2/);
+  assert.match(ui.info.textContent!, /distance_m:\s*—/);
+  assert.match(builderReadout(), /6\.0\s*m/, "Only the server knows the answer before it replies");
+  assert.deepEqual(monitor.recentMessages(), [], "No velocity while the server holds the answer");
+  overlayButton(/Send reply/).click();
+  advance(stage, 1.2);
+  assert.match(ui.info.textContent!, /phase:\s*measured/);
 }
 
 function checkEmitted(stage: Stage): void {
@@ -344,7 +440,8 @@ for (const { mode, id } of files) {
   test(`${mode}/${id}: declared graph, available commands and idle telemetry agree`, () => {
     // The guide reads all registry factories before a stage has been initialized.
     const cold = factories.get(id)!();
-    assertGraph(cold);
+    const initialGraph = assertGraph(cold);
+    if (mode === "lesson") assertLessonGraph(id, initialGraph);
     assert.doesNotThrow(() => JSON.stringify(cold.ros2));
     assert.ok(
       commands
@@ -352,10 +449,40 @@ for (const { mode, id } of files) {
         .includes(commands.recommendedInspectionCommand(cold.ros2)),
     );
     const stage = load(id);
-    assertGraph(stage);
+    const liveGraph = assertGraph(stage);
+    if (mode === "lesson") assertLessonGraph(id, liveGraph);
     assertCommands();
     advance(stage);
     checkEmitted(stage);
+  });
+}
+
+for (const [id, name, type, publisher, subscriber] of [
+  ["tf_puzzle", "/tf_static", "tf2_msgs/msg/TFMessage", "/static_tf_pub", "/scan_viewer"],
+  ["tf_puzzle", "/scan", "sensor_msgs/msg/LaserScan", "/lidar_node", "/scan_viewer"],
+  ["localization_mission", "/scan", "sensor_msgs/msg/LaserScan", "/lidar_node", "/mcl_localizer"],
+  [
+    "localization_mission",
+    "/amcl_pose",
+    "geometry_msgs/msg/PoseWithCovarianceStamped",
+    "/mcl_localizer",
+  ],
+  ["localization_mission", "/particle_cloud", "nav2_msgs/msg/ParticleCloud", "/mcl_localizer"],
+  ["ik_reach", "/tip_target", "geometry_msgs/msg/PoseStamped", "/target_input", "/ik_reach"],
+  [
+    "ik_reach",
+    "/joint_states",
+    "sensor_msgs/msg/JointState",
+    "/ik_reach",
+    "/robot_state_publisher",
+  ],
+] as const) {
+  test(`${id}: ${name} has the expected type and data flow`, () => {
+    const topic = load(id).ros2!.state!.topics.find((entry) => entry.name === name);
+    assert.ok(topic, `Missing topic ${name}`);
+    assert.equal(topic.type, type);
+    assert.deepEqual(topic.pub, [publisher]);
+    assert.deepEqual(topic.sub ?? [], subscriber ? [subscriber] : []);
   });
 }
 
@@ -385,6 +512,8 @@ test("image basics publishes actual pixel and smoothing results without the bloc
   published = [];
   const panel = document.getElementById("image-basics-lab")!;
   assert.ok(panel);
+  terminal.resumeStageControls();
+  assert.equal(document.activeElement, panel.querySelector('[data-image="before"]'));
   panel.querySelector<HTMLButtonElement>('[data-mode="noise"]')!.click();
   panel.querySelector<HTMLButtonElement>('[data-strength="1"]')!.click();
   advance(stage);
@@ -398,37 +527,357 @@ test("image basics publishes actual pixel and smoothing results without the bloc
   assertCommands();
 });
 
-test("Pub/Sub wiring starts data flow, while a disconnected graph does not fabricate messages", () => {
-  const stage = load("pubsub_builder");
+function commandSpeeds() {
+  return published
+    .filter(({ topic }) => topic === "/cmd_vel")
+    .map(({ msg }) => {
+      const fields =
+        /geometry_msgs\/msg\/Twist linear\.x:\s*([\d.-]+) angular\.z:\s*([\d.-]+)/.exec(msg);
+      assert.ok(fields, msg);
+      assert.equal(Number(fields[2]), 0);
+      return Number(fields[1]);
+    });
+}
+
+function communicationLesson(id: "pubsub_builder" | "service_builder") {
+  const drawing: WireDrawing = { circles: [], ends: [], captions: [] };
+  const stage = load(id, undefined, drawing);
+  const service = id === "service_builder";
+  let arrowX: number | undefined;
+  function draw(...flows: ("Velocity" | "Request" | "Response")[]) {
+    drawing.captions.length = drawing.circles.length = drawing.ends.length = 0;
+    stage.draw();
+    const labels = drawing.captions.map(({ text }) => text);
+    const count = (name: string) => labels.filter((label) => label === name).length;
+    assert.equal(count("/command_node"), 1);
+    assert.equal(count("/robot_node"), 1);
+    assert.equal(count("Node"), 2);
+    assert.equal(count("/cmd_vel"), 1);
+    assert.equal(count("/get_distance"), service ? 1 : 0);
+    if (service) {
+      for (const role of ["Topic", "Publisher", "Subscriber", "Service", "Client", "Server"])
+        assert.equal(count(role), 1, `${role} should remain visible on its wire`);
+      for (const transient of ["Velocity", "Request", "Response"])
+        assert.equal(count(transient), 0, "L2 keeps the message in the readout, off the track");
+    } else {
+      const connected = labels.includes("Connected");
+      if (flows.length) assert.ok(connected);
+      assert.equal(count("Velocity"), Number(connected), "Velocity stays visible while connected");
+      // The two arrowhead strokes should meet at the same point throughout
+      // the connection, including the gap between messages and after stopping.
+      const tips = drawing.ends.filter(({ x, y }) => x > 330 && x < 470 && y === 170);
+      if (connected) arrowX ??= tips[0]?.x;
+      assert.deepEqual(
+        tips.map(({ x }) => x),
+        connected ? [arrowX, arrowX] : [],
+      );
+    }
+    // Inspect only message dots between ports, excluding the endpoints.
+    const dots = drawing.circles.filter(
+      ({ x, y, radius }) => x > 330 && x < 470 && (y === 85 || y === 170) && radius === 8,
+    );
+    const rows = flows.map((flow) => (service && flow === "Velocity" ? 85 : 170));
+    assert.deepEqual(dots.map(({ y }) => y).sort(), rows.sort(), "One dot per active wire");
+    return dots[0]?.x;
+  }
+  return { stage, draw, captions: drawing.captions };
+}
+
+function checkVelocityStream(
+  { stage, draw, captions }: ReturnType<typeof communicationLesson>,
+  speed: number,
+  commands: number,
+) {
+  // Each 500 ms slot starts with one command. Its dot crosses the wire
+  // for about 380 ms, then disappears before the next message is sent.
+  for (let i = 0; i <= commands; i++) {
+    advance(stage, 0.05);
+    const speeds = commandSpeeds();
+    assert.equal(speeds.length, i + 1, "Velocity commands are published at 2 Hz");
+    assert.equal(speeds.at(-1), i === commands ? 0 : speed);
+    const start = draw("Velocity");
+    const inFlight = [...captions];
+    advance(stage, 0.3);
+    assert.ok(draw("Velocity") > start, "Each command travels towards the robot");
+    advance(stage, 0.1);
+    draw();
+    assert.deepEqual(captions, inFlight, "The labels keep their text and position between dots");
+    assert.deepEqual(commandSpeeds(), speeds, "The next slot has not started yet");
+    advance(stage, 0.05);
+    if (i < commands) assert.equal(commandSpeeds().length, i + 2, "Next command at 500 ms");
+  }
+  draw();
+  assert.equal(commandSpeeds().length, commands + 1, "A single stop ends the stream");
+}
+
+test("L1 sends 15 velocity commands at 2 Hz, then one stop, with a dot for each", () => {
+  const lesson = communicationLesson("pubsub_builder");
+  const { stage, draw } = lesson;
   advance(stage);
   assert.equal(published.length, 0);
+  draw();
   connectBuilder();
-  advance(stage);
+  assert.deepEqual(commandSpeeds(), [0.8]);
+  assert.match(builderReadout(), /0\.8\s*m\/s/);
+  draw("Velocity");
+  checkVelocityStream(lesson, 0.8, 15);
   expectTopics("/cmd_vel", "/odom");
+  const xs = published
+    .filter(({ topic }) => topic === "/odom")
+    .map(({ msg }) => Number(msg.match(/\bx:\s*([\d.-]+)/)?.[1]));
+  assert.equal(xs.length, 16);
+  for (let i = 1; i < xs.length; i++)
+    assert.ok(Math.abs(xs[i] - xs[i - 1] - 0.4) < 0.01, "0.8 m/s advances 0.4 m per tick");
+  assert.match(builderReadout(), /0\.0\s*m\/s/);
+  assert.match(monitor.latestMessage("/cmd_vel")!.msg, /linear\.x:\s*0(?:\.0+)?\s/);
   checkEmitted(stage);
   assertCommands();
 });
 
-test("service wiring and CALL report a real request/response on the diagnostic topic", () => {
-  const stage = load("service_builder");
-  const call = overlayButton(/CALL/);
-  call.click();
-  assert.equal(published.length, 0, "Disconnected CALL must not fabricate a response");
+test("L1 stops on disconnect and requires rewiring before driving again", () => {
+  const { stage, draw } = communicationLesson("pubsub_builder");
   connectBuilder();
+  advance(stage, 1);
+  draw("Velocity");
+  ui.canvas.dispatchEvent(new MouseEvent("mousedown", { clientX: 400, clientY: 170 }));
+  ui.canvas.dispatchEvent(new MouseEvent("mouseup", { clientX: 400, clientY: 170 }));
+  draw();
   advance(stage);
-  call.click();
-  expectTopics("/service/events");
-  checkEmitted(stage);
-  assert.match(run("ros2 service type /toggle_lamp").join("\n"), /std_srvs\/srv\/Trigger/);
+  const stopped = commandSpeeds();
+  assert.equal(stopped.at(-2), 0.8);
+  assert.equal(stopped.at(-1), 0);
+  advance(stage, 2);
+  assert.deepEqual(commandSpeeds(), stopped);
+  connectBuilder();
+  assert.equal(commandSpeeds().at(-1), 0.8);
+  draw("Velocity");
 });
 
-test("action wiring exposes real clients/servers and emits execution diagnostics", () => {
-  const stage = load("action_builder");
+test("L1 keeps the readout and monitor stable between commands", () => {
+  const { stage } = communicationLesson("pubsub_builder");
+  connectBuilder();
+  monitor.render(ui.topic);
+  const headline = ui.stageOverlay.querySelector(".builder-readout strong")!;
+  const initial = [headline.firstChild, ui.info.firstChild, ui.topic.firstChild];
+  assert.ok(initial.every(Boolean));
+  advance(stage, 0.3);
+  monitor.render(ui.topic);
+  assert.equal(headline.firstChild, initial[0]);
+  assert.equal(ui.info.firstChild, initial[1]);
+  assert.equal(ui.topic.firstChild, initial[2]);
+  advance(stage, 0.2);
+  monitor.render(ui.topic);
+  assert.equal(headline.firstChild, initial[0]);
+  assert.match(ui.info.textContent!, /sent: 2/);
+  assert.match(ui.topic.textContent!, /x:1\.40/);
+  monitor.clearLog();
+  monitor.render(ui.topic);
+  assert.match(ui.topic.textContent!, /idle/);
+});
+
+for (const lesson of ["pubsub_builder", "service_builder"] as const) {
+  test(`${lesson} respects reduced motion while keeping messages and directions readable`, (t) => {
+    const query = "(prefers-reduced-motion: reduce)";
+    const motion = browser.matchMedia(query);
+    Object.defineProperty(motion, "matches", { value: true });
+    const original = browser.matchMedia.bind(browser);
+    t.mock.method(browser, "matchMedia", (q: string) => (q === query ? motion : original(q)));
+    const { stage, draw } = communicationLesson(lesson);
+    connectBuilder();
+    if (lesson === "service_builder") {
+      overlayButton(/Ask distance/).click();
+      advance(stage, 0.3);
+      draw();
+      assert.match(builderReadout(), /Request\s*→/);
+      advance(stage, 1.5);
+      overlayButton(/Send reply/).click();
+      advance(stage, 0.3);
+      draw();
+      assert.match(builderReadout(), /Response\s*←.*6\.0/);
+      advance(stage, 0.9);
+      overlayButton(/Move halfway/).click();
+    } else {
+      assert.match(ui.stageOverlay.textContent!, /Watch the count/);
+    }
+    advance(stage, 0.2);
+    draw();
+    advance(stage, 0.5);
+    draw();
+    assert.equal(commandSpeeds().length, 2);
+  });
+}
+
+test("L2 adds a distance lookup between the same command and robot nodes used for L1 velocity", () => {
+  const stage = load("service_builder");
+  const client = run("ros2 node info /command_node").join("\n");
+  const server = run("ros2 node info /robot_node").join("\n");
+  assert.match(client, /Service Clients:\n +\/get_distance: rsq_interfaces\/srv\/GetDistance/);
+  assert.doesNotMatch(client, /Service Servers:\n +\/get_distance/);
+  assert.match(server, /Service Servers:\n +\/get_distance: rsq_interfaces\/srv\/GetDistance/);
+  assert.doesNotMatch(server, /Service Clients:\n +\/get_distance/);
+  assert.deepEqual(run("ros2 node list").sort(), ["/command_node", "/robot_node"]);
+  assert.deepEqual(run("ros2 service list"), ["/get_distance"]);
+  assert.deepEqual(run("ros2 service type /get_distance"), ["rsq_interfaces/srv/GetDistance"]);
+  assert.deepEqual(run("ros2 interface show rsq_interfaces/srv/GetDistance"), [
+    "string target",
+    "---",
+    "float32 distance_m",
+  ]);
+  assert.deepEqual(run("ros2 topic list"), ["/cmd_vel"]);
+  const command = factories.get("pubsub_builder")!().ros2!.state!.topics.find(
+    (t) => t.name === "/cmd_vel",
+  );
+  assert.deepEqual(assertGraph(stage).topics, [command]);
+  assert.ok(commands.inspectionCommands(stage.ros2).includes("ros2 topic echo /cmd_vel"));
+  assert.equal(published.length, 0, "A declared topic may have no messages yet");
+});
+
+test("L2 keeps both channels visible and animates each message on its own wire", () => {
+  const lesson = communicationLesson("service_builder");
+  const { stage, draw } = lesson;
   advance(stage);
+  draw();
+  // L1's topic is already present. Only the lower service ports can be wired.
+  ui.canvas.dispatchEvent(new MouseEvent("mousedown", { clientX: 330, clientY: 85 }));
+  ui.canvas.dispatchEvent(new MouseEvent("mouseup", { clientX: 470, clientY: 85 }));
+  advance(stage);
+  assert.match(ui.info.textContent!, /phase:\s*idle/);
+  assert.ok(!ui.stageOverlay.querySelector(".builder-action"));
+  draw();
+  connectBuilder();
+  advance(stage, 4);
+  draw();
+  assert.equal(published.length, 0);
+
+  function checkExchange(first: boolean) {
+    overlayButton(first ? /Ask distance/ : /Ask again/).click();
+    advance(stage, 0.3);
+    const request = draw("Request");
+    assert.match(builderReadout(), /Request\s*→/);
+    advance(stage, 0.6);
+    assert.ok(draw("Request") > request, "The question travels to the robot");
+    advance(stage, 0.6);
+    assert.match(ui.info.textContent!, /phase:\s*processing/);
+    draw();
+    advance(stage, 0.3);
+    if (first) {
+      assert.match(ui.info.textContent!, /phase:\s*answer/);
+      draw();
+      overlayButton(/Send reply/).click();
+    }
+    advance(stage, 0.3);
+    const response = draw("Response");
+    assert.match(builderReadout(), /Response\s*←/);
+    advance(stage, 0.6);
+    assert.ok(draw("Response") < response, "The reply returns to the client");
+    advance(stage, 0.3);
+    draw();
+  }
+
+  checkExchange(true);
+  advance(stage, 3);
+  assert.equal(published.length, 0, "Asking for distance never starts the robot");
+  assert.match(builderReadout(), /6\.0\s*m/);
+  overlayButton(/Move halfway/).click();
+  assert.match(builderReadout(), /6\.0\s*m/, "The first reply stays visible while moving");
+  checkVelocityStream(lesson, 1, 6);
+  const speeds = commandSpeeds();
+  assert.equal(speeds.length, published.length);
+  assert.match(ui.info.textContent!, /phase:\s*ready/);
+  assert.match(ui.info.textContent!, /distance_m:\s*6\.0/);
+  overlayButton(/Wait and see/).click();
+  advance(stage, 1.5);
+  draw();
+  assert.match(ui.info.textContent!, /phase:\s*waiting/);
+  assert.match(builderReadout(), /6\.0\s*m/);
+  advance(stage, 1.5);
+  draw();
+  assert.match(ui.info.textContent!, /phase:\s*waited/);
+  assert.match(ui.info.textContent!, /replies:\s*1 \/ 2/);
+  assert.match(ui.info.textContent!, /distance_m:\s*6\.0/);
+  assert.equal(published.length, speeds.length);
+  checkExchange(false);
+  assert.match(ui.info.textContent!, /distance_m:\s*3\.0/);
+  assert.match(ui.info.textContent!, /phase:\s*review/);
+  assert.deepEqual(run("ros2 service list"), ["/get_distance"]);
+  assert.deepEqual(run("ros2 topic list"), ["/cmd_vel"]);
+  overlayButton(/Stream on a topic/).click();
+  advance(stage);
+  draw();
+  assert.match(ui.info.textContent!, /phase:\s*summary/);
+  assert.match(builderReadout(), /6\.0\s*m.*3\.0\s*m/s, "Both snapshots can be compared");
+  assert.equal(
+    published.length,
+    speeds.length,
+    "The second service response cannot start another drive",
+  );
+  checkEmitted(stage);
+  assertCommands();
+});
+
+test("L2 can ask again while the last stop is still crossing the topic wire", () => {
+  const { stage, draw } = communicationLesson("service_builder");
+  connectBuilder();
+  askAndReply(stage);
+  overlayButton(/Move halfway/).click();
+  advance(stage, 3);
+  assert.deepEqual(commandSpeeds(), [1, 1, 1, 1, 1, 1, 0]);
+  draw("Velocity");
+  overlayButton(/Ask again/).click();
+  advance(stage, 0.1);
+  draw("Velocity", "Request");
+  advance(stage, 0.35);
+  draw("Request");
+  assert.equal(commandSpeeds().length, 7);
+});
+
+test("L3 displays Goal, Feedback and Result in sync with action diagnostics", () => {
+  const labels: string[] = [];
+  const stage = load("action_builder", labels);
+  advance(stage, 4); // A learner may spend time reading before connecting.
   assert.equal(published.length, 0);
   connectBuilder();
-  advance(stage, 0.8);
+  advance(stage, 4);
+  assert.equal(published.length, 0);
+  overlayButton(/Send Goal/).click();
+  advance(stage, 0.4);
+  stage.draw();
+  assert.ok(labels.includes("Goal"));
+  assert.match(ui.info.textContent!, /progress:\s*0%/);
+  assert.equal(published.length, 1);
+  assert.match(published[0].msg, /goal_sent/);
+  labels.length = 0;
+  advance(stage, 1);
+  stage.draw();
+  assert.ok(labels.includes("Feedback"));
+  assert.match(published[1].msg, /goal_accepted/);
+  assert.match(published[2].msg, /feedback.*distance_remaining/);
+  assert.match(builderReadout(), /\d\.\d\s*m/, "L3 displays remaining metres just like L2");
+  // The trip covers 6 m at 0.7 m/s after the 0.85 s Goal transit.
+  // Find the first frame after arrival, then check both ends of Result transit.
+  labels.length = 0;
+  advance(stage, 8.05);
+  stage.draw();
+  assert.ok(labels.includes("Result"));
+  assert.match(ui.info.textContent!, /progress:\s*100%/);
+  advance(stage, 0.75);
+  assert.ok(
+    !published.some(({ msg }) => msg.includes("SUCCEEDED")),
+    "The Result is still in flight",
+  );
+  advance(stage, 0.05);
+  assert.match(published.at(-1)!.msg, /result.*SUCCEEDED/);
+  let previousDistance = 6;
+  for (const { msg } of published.slice(2, -1)) {
+    const data = JSON.parse(msg.slice("std_msgs/msg/String data: ".length));
+    const { event, distance_remaining: distance } = JSON.parse(data);
+    assert.equal(event, "feedback");
+    assert.ok(distance > 0 && distance < previousDistance, msg);
+    previousDistance = distance;
+  }
   expectTopics("/action_builder/events");
+  const log = stage.ros2!.state!.topics.find((topic) => topic.name === "/action_builder/events");
+  assert.deepEqual(log?.pub, ["/nav_client"], "The client records its own goal and replies");
   checkEmitted(stage);
   const action = stage.ros2!.state!.actions!.find((entry) => entry.name === "/navigate_to_pose")!;
   assert.deepEqual(action.clients, ["/nav_client"]);
@@ -436,6 +885,59 @@ test("action wiring exposes real clients/servers and emits execution diagnostics
   const info = run("ros2 action info /navigate_to_pose").join("\n");
   assert.match(info, /Action clients: 1/);
   assert.match(info, /Action servers: 1/);
+});
+
+test("Next keeps the same wiring gesture across L1, L2 and L3 while changing what flows", async () => {
+  const builders = ["pubsub_builder", "service_builder", "action_builder"].map((id) =>
+    factories.get(id)!(),
+  );
+  manager.setStages([placeholder(), ...builders]);
+  manager.buildGameContext(ui.canvas, canvasContext(ui.canvas));
+  await manager.loadStage("pubsub_builder");
+  current = manager.getCurrent();
+  connectBuilder();
+  advance(current, 10);
+  assert.ok(monitor.recentMessages("/cmd_vel").length > 1);
+
+  manager.loadNextStage();
+  await manager.whenStageReady();
+  current = manager.getCurrent();
+  assert.equal(current.id, "service_builder");
+  assert.deepEqual(monitor.recentMessages(), []);
+  connectBuilder();
+  askAndReply(current);
+  assert.deepEqual(monitor.recentMessages(), []);
+  overlayButton(/Move halfway/).click();
+  advance(current, 3);
+  assert.match(ui.info.textContent!, /replies:\s*1 \/ 2/);
+  overlayButton(/Ask again/).click();
+  advance(current, 0.5);
+  assert.match(ui.info.textContent!, /phase:\s*request/);
+  advance(current, 2.5);
+  assert.match(ui.info.textContent!, /replies:\s*2 \/ 2/);
+  overlayButton(/Stream on a topic/).click();
+  advance(current);
+  overlayButton(/Finish L2/).click();
+  advance(current);
+  assert.match(ui.info.textContent!, /phase:\s*done/);
+
+  manager.loadNextStage();
+  await manager.whenStageReady();
+  current = manager.getCurrent();
+  assert.equal(current.id, "action_builder");
+  assert.deepEqual(monitor.recentMessages(), []);
+  assert.equal(ui.stageOverlay.querySelector(".builder-action, .builder-choice"), null);
+  assert.equal(ui.stageOverlay.querySelectorAll(".builder-readout").length, 1);
+  connectBuilder();
+  overlayButton(/Send Goal/).click();
+  advance(current, 2);
+  const feedback = monitor
+    .recentMessages("/action_builder/events")
+    .filter(({ msg }) => msg.includes("distance_remaining"));
+  assert.ok(feedback.length > 1, "One action goal brings multiple distance updates");
+  assert.notEqual(feedback[0].msg, feedback.at(-1)!.msg);
+  advance(current, 9);
+  assert.match(monitor.latestMessage("/action_builder/events")!.msg, /SUCCEEDED/);
 });
 
 test("live parameter edits update both observed values and parameter-event telemetry", () => {
@@ -568,11 +1070,15 @@ test("localization recovery produces an event without inventing a service-shaped
 
 test("TF slider edits change the actual transform echoed by the shell", () => {
   const stage = load("tf_puzzle");
+  advance(stage, 1);
+  assert.equal(monitor.recentMessages("/tf_static", 5).length, 1);
+  assert.ok(monitor.recentMessages("/scan", 5).length > 1);
   const slider = document.querySelector<HTMLInputElement>("#tf-puzzle-panel input");
   assert.ok(slider);
   slider.value = "7";
   slider.dispatchEvent(new Event("input", { bubbles: true }));
   advance(stage);
+  assert.equal(monitor.recentMessages("/tf_static", 5).length, 2);
   expectTopics("/tf_static");
   assert.match(run("ros2 topic echo /tf_static").join("\n"), /tx=7px/);
   const solution = [14, 8, -22];
@@ -704,34 +1210,37 @@ test("topic history is bounded separately and clearing removes panel and per-top
   assert.doesNotMatch(run("ros2 topic echo /robot/manual_control/cmd_vel").join("\n"), /sample:/);
 });
 
-test("real Retry clears prior service results and shell history before a new run", () => {
+test("Retry while moving in L2 clears telemetry, pending motion and shell history but keeps the graph", () => {
   const stage = load("service_builder");
-  connectBuilder();
-  advance(stage);
-  overlayButton(/CALL/).click();
-  overlayButton(/CALL/).click();
-  const oldEvents = monitor.recentMessages("/service/events", 10);
-  assert.equal(oldEvents.length, 2);
-  assert.ok(run("ros2 topic echo /service/events").includes(oldEvents[1].msg));
+  function startDrive() {
+    connectBuilder();
+    askAndReply(stage);
+    overlayButton(/Move halfway/).click();
+    advance(stage, 0.5);
+  }
+  startDrive();
+  const oldVelocity = monitor.latestMessage("/cmd_vel")!.msg;
+  assert.ok(run("ros2 topic echo /cmd_vel").includes(oldVelocity));
   terminal.openPadPalette();
   ui.terminalInput.value = "unfinished input";
   manager.resetCurrent();
   assert.deepEqual(monitor.recentMessages(undefined, 100), []);
-  assert.deepEqual(monitor.recentMessages("/service/events", 100), []);
+  assert.deepEqual(monitor.recentMessages("/cmd_vel"), []);
+  assert.ok(commands.inspectionCommands(stage.ros2).includes("ros2 topic echo /cmd_vel"));
   assert.equal(ui.terminalBody.querySelectorAll(".tline-out, .tline-cmd").length, 0);
   assert.equal(ui.terminalInput.value, "");
   assert.equal(terminal.isPadPaletteOpen(), false);
   ui.terminalInput.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
   assert.equal(ui.terminalInput.value, "", "Previous commands are absent from history");
-  assert.ok(!run("ros2 topic echo /service/events").includes(oldEvents[1].msg));
+  assert.deepEqual(run("ros2 topic list"), ["/cmd_vel"]);
+  assert.deepEqual(run("ros2 service list"), ["/get_distance"]);
   published = [];
-  connectBuilder();
-  advance(stage);
-  overlayButton(/CALL/).click();
-  const newEvents = monitor.recentMessages("/service/events", 100);
-  assert.equal(newEvents.length, 1, "Only the new request is retained after Retry");
-  assert.ok(!run("ros2 topic echo /service/events").includes(oldEvents[1].msg));
-  checkEmitted(stage);
+  advance(stage, 6);
+  assert.match(ui.info.textContent!, /phase:\s*idle/);
+  assert.equal(published.length, 0, "The previous run cannot resume while disconnected");
+  assert.ok(!run("ros2 topic echo /cmd_vel").includes(oldVelocity));
+  startDrive();
+  expectTopics("/cmd_vel");
 });
 
 test("Run refreshes a selected command if a two-player topic has disappeared", () => {
@@ -840,4 +1349,38 @@ test("/cmd_vel publishes REP-103 angular.z: a left turn is positive", () => {
     assert.ok(angularFor("a") > 0, `${id}: turning left publishes a positive angular.z`);
     assert.ok(angularFor("d") < 0, `${id}: turning right publishes a negative angular.z`);
   }
+});
+
+test("L2 ignores Enter auto-repeat after the focused answer disappears", async () => {
+  const keyboard = await server.ssrLoadModule("/src/core/keyboard.ts");
+  keyboard.setupKeyboard({
+    getCurrentStageId: manager.getCurrentId,
+    resetCurrentStage: manager.resetCurrent,
+    startGame() {},
+    restartFromAllClear() {},
+  });
+  const stage = load("service_builder");
+  connectBuilder();
+  askAndReply(stage);
+  overlayButton(/Move halfway/).click();
+  advance(stage, 3);
+  overlayButton(/Ask again/).click();
+  advance(stage, 3);
+  const choice = overlayButton(/Stream on a topic/);
+  choice.focus();
+  choice.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  choice.click(); // Simulate the default action of Enter on a native button.
+  assert.equal(choice.isConnected, false);
+  // The browser sends subsequent repeats to the document after losing focus.
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat: true }));
+  input.syncKeys();
+  advance(stage);
+  assert.match(ui.info.textContent!, /phase:\s*summary/);
+  window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter" }));
+  input.syncKeys();
+  advance(stage);
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  input.syncKeys();
+  advance(stage);
+  assert.match(ui.info.textContent!, /phase:\s*done/);
 });

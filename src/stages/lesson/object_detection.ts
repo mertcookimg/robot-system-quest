@@ -195,7 +195,7 @@ export function makeObjectDetection(): Stage {
       captured: `${mission.capturedCount()} / ${OBJECTS.length}`,
       latency: `${lastSimMs.toFixed(1)} ms`,
       linear: `${lastV.toFixed(2)} m/s`,
-      angular: `${lastW.toFixed(2)} rad/s`,
+      angular: `${rosAngularFromCanvas(lastW).toFixed(2)} rad/s`,
     };
     readoutEl.querySelectorAll<HTMLElement>("[data-value]").forEach((element) => {
       element.textContent = values[element.dataset.value!];

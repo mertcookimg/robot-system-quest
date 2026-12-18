@@ -524,7 +524,7 @@ export function makeLidarAvoidance(): Stage {
     id: "lidar_avoidance",
     name: "LiDAR Avoidance",
     lesson: "LiDAR Reactive",
-    lessonCmd: "ros2 topic echo /robot/lidar/scan",
+    lessonCmd: `ros2 topic echo ${TOPIC_SCAN}`,
     ros2: {
       title: tx(
         "Reactive Control — LiDARで前方が空いていれば進む",
@@ -538,9 +538,9 @@ export function makeLidarAvoidance(): Stage {
         "thresholdを変えると挙動が大きく変化します（小さいほど積極的、大きいほど慎重）。",
       msgTypes: ["sensor_msgs/msg/LaserScan", "geometry_msgs/msg/Twist"],
       cli: [
-        "ros2 topic hz /robot/lidar/scan",
-        "ros2 topic echo /robot/lidar/scan --once",
-        "ros2 topic info /robot/lidar/scan",
+        `ros2 topic hz ${TOPIC_SCAN}`,
+        `ros2 topic echo ${TOPIC_SCAN} --once`,
+        `ros2 topic info ${TOPIC_SCAN}`,
       ],
       python: `import rclpy, numpy as np
 from rclpy.node import Node
@@ -558,9 +558,9 @@ class RobotLidarControl(Node):
                          depth=10,
                          reliability=QoSReliabilityPolicy.BEST_EFFORT)
         self.cmd_vel_pub = self.create_publisher(
-            Twist, '/robot/manual_control/cmd_vel', 10)
+            Twist, '${TOPIC_CMD}', 10)
         self.create_subscription(
-            LaserScan, '/robot/lidar/scan',
+            LaserScan, '${TOPIC_SCAN}',
             self.callback_scan, qos)
         self.front_min = self.right_min = self.left_min = None
         self.create_timer(0.1, self.process)

@@ -47,24 +47,24 @@ const terms: Record<string, Term> = {
     short: "Client",
     full: "Client",
     meaning: [
-      "処理を依頼する側です。Serviceでは要求を送り、返ってきた応答を受け取ります。この教材のCALLは、Clientから要求を送る操作です。",
-      "The side that requests work. A service client sends a request and receives a response. CALL sends a request from the client in this lesson.",
+      "Nodeの中で依頼を送る役です。L2では /command_node のClientが「ゴールまであと何m？」と聞きます。L3では移動を頼みます。",
+      "The part of a node that sends a request. In L2 the client in /command_node asks how far the robot is from the goal. In L3 the client requests a trip.",
     ],
   },
   server: {
     short: "Server",
     full: "Server",
     meaning: [
-      "依頼を受けて処理する側です。Serviceでは要求に対して応答を返し、Actionでは必要に応じて途中経過を伝え、最後に結果を返します。ここではロボットを動かす側にあります。",
-      "The side that carries out requested work. A service server sends a response; an action server may report progress and returns a final result. Here it is on the side that moves the robot.",
+      "Nodeの中で依頼を受けて処理する役です。L2では /robot_node のServerが質問ごとにその時点の距離を答えます。L3では移動の途中経過を伝え、最後に結果を返します。",
+      "The part of a node that handles a request. In L2 the server in /robot_node replies once with the current distance. In L3 the server reports progress and returns a final result.",
     ],
   },
   pubsub: {
     short: "Pub/Sub",
     full: "Publish/Subscribe",
     meaning: [
-      "送信側（Publisher）がTopicへメッセージを送り、そのTopicを読む受信側（Subscriber）が受け取る方式です。送受信は、処理をまとめる単位であるNodeの中に置きます。",
-      "A sender (Publisher) sends messages to a topic, and receivers (Subscribers) subscribed to it receive them. These senders and receivers belong to nodes, units of related processing.",
+      "送信側（Publisher）がTopicへメッセージを送り、購読する側（Subscriber）が受け取ります。教材では手でポートをつなぎます。実際のROS 2では通信相手を自動で見つけます。",
+      "A publisher sends messages to a topic. Subscribers receive them. You connect ports by hand in the lesson. In ROS 2, nodes discover each other automatically.",
     ],
   },
   qos: {
@@ -79,16 +79,16 @@ const terms: Record<string, Term> = {
     short: "Service",
     full: "Service — request/response communication",
     meaning: [
-      "依頼する側（Client）が要求を送り、処理する側（Server）が応答を返す仕組みです。Service型は、要求と応答に入れる情報の形式を決めます。この教材では、接続後にCALLを押すと1回のやり取りが始まります。",
-      "The requester (Client) sends a request, and the worker (Server) returns a response. A service type defines the data formats of both. In this lesson, pressing CALL after connecting starts one exchange.",
+      "短時間で終わる処理を頼む通信の仕組みです。Clientの1回の要求にServerが1回の応答を返します。L2で距離を聞くServiceの名前は /get_distance です。",
+      "Use a service for a quick task on demand. The client sends one request and the server returns one response. In L2 the service for asking about distance is named /get_distance.",
     ],
   },
   action: {
     short: "Action",
     full: "Action — goal, feedback and result",
     meaning: [
-      "目標を送って処理を依頼し、受理された処理の最終結果や、必要に応じた途中経過を受け取る仕組みです。キャンセル要求も扱い、Serverが受理するかを判断します。",
-      "A mechanism for sending a goal and receiving a final result and optional progress feedback for an accepted goal. It also supports cancellation requests, which the server may accept or reject.",
+      "移動など、時間のかかる作業を頼む仕組みです。Serverが目標を受け付けると、途中経過を知らせることができ、最後に結果を返します。ROS 2ではキャンセルの要求もできます。",
+      "Use an action for a longer task such as a trip. Once the server accepts a goal, it can send feedback and returns a final result. ROS 2 also lets clients request cancellation.",
     ],
   },
   parameter: {

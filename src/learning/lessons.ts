@@ -28,60 +28,64 @@ interface LessonSource {
 const lessons: Record<string, LessonSource> = {
   pubsub_builder: {
     group: "communication",
-    purpose: ["メッセージを送り、受け取る", "Send and receive messages"],
+    purpose: [
+      "速度を送り続けてロボットを動かす",
+      "Drive the robot with a stream of speed commands",
+    ],
     observe: [
-      "まず送り先の名前（Topic名）とデータの形式（Message型）が同じ端子をつなぎます。メッセージが流れると、ロボットの動きはどう変わるでしょうか。",
-      "First connect ports with the same destination name (Topic) and data format (Message type). Watch how the robot's motion changes when messages begin to flow.",
+      "左右の青い丸をつなぎます。線を流れる点1つが速度の指令1件です。ゴールで速度が0になるところまで見ましょう。",
+      "Connect the blue circles. Each moving dot is one speed command. Watch the speed drop to zero at the goal.",
     ],
     question: [
-      "Topic名が同じなら、Message型が違っていてもつなげられるでしょうか？",
-      "Can endpoints connect if their topic names match but message types differ?",
+      "ロボットはゴールでどうして止まったのでしょうか？",
+      "Why did the robot stop at the goal?",
     ],
     answer: [
-      "つなげられません。届け先の名前が同じでも、情報の項目や形式が違うと受け取れないためです。この教材は名前と型を確認します。実際のROS 2ではQoS（Quality of Service：通信の設定）の互換性なども必要です。",
-      "No. The destination name can match while the data fields and format differ. This lesson checks the name and type. Real ROS 2 also needs compatible QoS (Quality of Service) communication settings and other conditions.",
+      "教材のプログラムは0.5秒に1回（2 Hz）、/cmd_vel に速度の指令を送ります。0.8 m/sの指令が15回届いた後、0 m/sの指令が届いて止まります。",
+      "The lesson sends a command on /cmd_vel every 0.5 seconds (2 Hz). The robot receives 15 commands at 0.8 m/s, then one at 0 m/s to stop.",
     ],
     terms: ["ros2", "pubsub", "topic", "message_type"],
     nextReason: [
-      "Topicへ配信する方式と、要求ごとに応答を受け取る方式を比べます。",
-      "Compare publishing to a topic with receiving a response to each request.",
+      "Topicで速度を送り続けると、ロボットが進みました。次はServiceで、ゴールまであと何mか聞いてみましょう。",
+      "The robot moved as you sent speed commands on a topic. Next, ask how far it is from the goal using a service.",
     ],
   },
   service_builder: {
     group: "communication",
-    purpose: ["要求と応答を1往復させる", "Exchange a request and response"],
+    purpose: ["距離を聞く側と答える側を体験する", "Try both sides of a distance request"],
     observe: [
-      "名前と型が一致する、依頼する側（Client）と処理する側（Server）をつなぎ、CALLを押します。要求が送られ、応答が返る1往復を見ましょう。",
-      "Connect the requester (Client) and worker (Server) with matching names and types, then press CALL. Watch one request go out and one response return.",
+      "青い線の下にある黄色の丸をつなぎ、「距離を聞く」を押します。返事の向きを確かめるため、初回だけ自分で「答えを返す」を押します。",
+      "Connect the yellow circles below the blue line. Press “Ask distance”. The first time, press “Send reply” yourself to see which way the reply travels.",
     ],
     question: [
-      "接続しただけで、要求は繰り返し送られるでしょうか？",
-      "Does connecting alone repeatedly send requests?",
+      "半分進んだら、待っているだけで新しい返事が届くでしょうか？",
+      "After moving halfway, will you get a new reply just by waiting?",
     ],
     answer: [
-      "送られません。この教材ではCALLを押すたびにClientから要求を送り、Serverがその要求への応答を返します。つなぐことと、処理を頼むことは別の操作です。",
-      "No. Each CALL sends a request from the client and the server returns a response to it. Connecting and requesting work are separate steps here.",
+      "6.0 mの返事で最初のやりとりは完了です。3秒待っても返事は1つのままです。「もう一度聞く」と、今度は自動で3.0 mと返ってきます。",
+      "The 6.0 m reply completed the first call. After 3 seconds you still have one reply. Press “Ask again” and the server automatically replies with 3.0 m.",
     ],
-    terms: ["service", "client", "server"],
+    terms: ["node", "service", "client", "server", "topic"],
+    introTerms: ["node", "service"],
     nextReason: [
-      "処理の途中経過も受け取れるActionへ進みます。",
-      "Explore actions, which can also report progress during execution.",
+      "距離を見続けたいだけなら、距離を配信するTopicも使えます。次はActionでゴールまでの移動を任せ、途中経過と結果を受け取ります。",
+      "To monitor distance, you could subscribe to a topic that publishes it. Next, use an action to ask the robot to drive to the goal and report its progress and result.",
     ],
   },
   action_builder: {
     group: "communication",
-    purpose: ["処理の途中経過と結果を受け取る", "Receive progress and a final result"],
+    purpose: ["ゴールまでの移動をロボットに任せる", "Ask the robot to drive to the goal"],
     observe: [
-      "名前と型が一致するClientとServerをつなぐと、この教材では目標（Goal）が送られます。動作中に届く途中経過（Feedback）と、最後に届く結果（Result）を見分けましょう。",
-      "Connect a Client and Server with matching names and types; this lesson then sends a target (Goal). Distinguish the progress reports (Feedback) during motion from the final outcome (Result).",
+      "左右の丸いポートをつなぎ、「移動を頼む」を1回押します。走行中に何度も届く残りの距離と、到着時の結果を見比べましょう。",
+      "Connect the round ports and press “Send Goal” once. Compare the distance updates during the move with the result at the end.",
     ],
     question: [
       "Feedbackを受け取ったら、処理は完了したと言えるでしょうか？",
       "Does receiving feedback mean the operation is complete?",
     ],
     answer: [
-      "Feedbackは途中経過です。完了時のResultとは役割が異なります。Actionはキャンセル要求も扱えます。",
-      "Feedback reports progress; it has a different role from the final result. Actions also support cancellation requests.",
+      "いいえ。移動の依頼（Goal）が受理されると、ロボットが走り始めます。残りの距離は途中経過（Feedback）です。到着したら結果（Result）と成功の表示を確認します。",
+      "No. The robot starts moving once the server accepts the Goal. Feedback reports the remaining distance. At the destination, look for the Result and the success status.",
     ],
     terms: ["action", "client", "server"],
     nextReason: [
@@ -465,10 +469,10 @@ const lessons: Record<string, LessonSource> = {
   },
   imitation_learning: {
     group: "learning",
-    purpose: ["お手本から学んだ行動を確かめる", "Evaluate behavior learned from demonstrations"],
+    purpose: ["自分の操作をロボットにまねさせる", "Teach a robot to imitate your driving"],
     observe: [
-      "自分の操作を記録して学習し、学習前後を同じ3条件で走らせます。「記録した操作をどれだけ再現できたか」と「コースを走れたか」を分けて見ましょう。",
-      "Record your driving, train a model and compare before and after training under the same three conditions. Look separately at how closely it matches recorded actions and how well it drives the course.",
+      "上下の操作を記録し、ロボットに学習させます。お手本との操作のずれは小さくなりましたか？ 次に、3つの条件で何回コースを走り切れたか確かめましょう。",
+      "Record your up and down controls and train the robot. How closely does it match your steering? Then count successful runs across three test conditions.",
     ],
     question: [
       "お手本との操作のずれが小さくなれば、どのコースでも成功しますか？",
@@ -486,10 +490,10 @@ const lessons: Record<string, LessonSource> = {
   },
   reinforcement_learning: {
     group: "learning",
-    purpose: ["報酬から学んだ行動を確かめる", "Evaluate behavior learned from rewards"],
+    purpose: ["点数の付け方でロボットの動きが変わる", "See how rewards change the robot’s route"],
     observe: [
-      "学習前後を同じ開始位置で比べます。報酬（行動の結果に付ける点数）の合計と、実際にゴールへ着いたかを分けて見ましょう。",
-      "Compare before and after training from identical starts. Look separately at total reward (numerical feedback for outcomes) and whether the robot actually reaches the goal.",
+      "「学習する」のあとに「動きを見る」を押し、3つの出発点からゴールに着いた回数を比べます。★にボーナスを付けて学び直すと、どこへ向かうでしょうか？",
+      "Select Learn, then Watch the robots. Compare goals reached from three starting points. Where will the robot go if you train again with a bonus for visiting the star?",
     ],
     question: [
       "報酬の合計が高ければ、必ず意図した行動を学んだと言えますか？",
@@ -509,8 +513,8 @@ const lessons: Record<string, LessonSource> = {
     group: "learning",
     purpose: ["画像と指示による動きの違いを比べる", "Compare motion from images and instructions"],
     observe: [
-      "同じ場面で赤・青の指示を変え、同じ指示で箱の配置を変えて動きを比べましょう。",
-      "Switch red/blue instructions in the same scene, then change box layout while keeping the instruction fixed.",
+      "学習済みのロボットが最初に動く方向に注目します。まず指示を赤から青に変え、次は青のまま箱の配置だけを変えましょう。",
+      "Watch the pretrained model’s first move. Change the instruction from red to blue, then keep blue and change only the box layout.",
     ],
     question: [
       "この教材で何度も実行すれば、その場でモデルが学び直すでしょうか？",
@@ -530,8 +534,8 @@ const lessons: Record<string, LessonSource> = {
     group: "learning",
     purpose: ["動かす前の予測と結果を比べる", "Compare predictions with resulting motion"],
     observe: [
-      "まず「予想を見る」で、押し方ごとの2秒後の予測位置を見ます。実際に試した押し方について、予測と2秒後の結果を同じ表で比べましょう。",
-      "First select “See predictions” to inspect the predicted position after two seconds for each push. For the push you actually try, compare its prediction and result at two seconds in the same table.",
+      "「予想を見る」で、箱を弱く押す・強く押す・押さない場合を比べます。選んだ方法で2秒間試して、予測した移動量と実際の移動量を同じ行で見比べましょう。",
+      "Select See predictions to compare a gentle push, a firm push and no push. Try one for two seconds, then compare predicted and actual travel in the same row.",
     ],
     question: [
       "未来を予測するモデルと、どの動作を選ぶか決める計画器は同じ役割でしょうか？",

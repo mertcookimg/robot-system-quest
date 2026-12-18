@@ -291,8 +291,31 @@ terminal. Use [`src/lib/ros2_concept.ts`](../src/lib/ros2_concept.ts) for `defin
 The Guide, footer, command selector, and gamepad palette use the shared observation-command
 rules in [`src/lib/terminal_commands.ts`](../src/lib/terminal_commands.ts). `lessonCmd` alone
 does not determine the displayed recommendation. Put supported commands such as
-`ros2 topic echo /cmd_vel`, `ros2 node info /teleop`, or `ros2 service type /toggle_lamp`
+`ros2 topic echo /cmd_vel`, `ros2 node info /teleop`, or `ros2 service type /get_distance`
 in `ros2.cli` only when the corresponding resource exists.
+
+Keep discovery, user input and message flow separate. ROS 2 normally discovers peers
+automatically. The lessons use manual wiring to teach how endpoints match.
+
+- L1 starts publishing `/cmd_vel` on connection and sends 0 m/s on arrival.
+  L1 and L2 use a teaching rate of 2 Hz during motion. Show one moving dot on
+  the blue line per command, every 0.5 seconds.
+- L2 keeps L1’s blue `/cmd_vel` topic above the yellow `/get_distance` service.
+  Learners connect the lower ports. Keep both paths visible. The left box
+  (`/command_node`) contains the velocity publisher and service client. The
+  right box (`/robot_node`) contains the velocity subscriber and service server.
+  The lesson graph shows these same nodes as ovals, with solid topic arrows
+  and dashed service arrows. Show both channels in the graph from the start.
+- L2 pauses the first call between **Ask distance** and **Send reply** so the
+  learner can play both roles. **Move halfway** uses the velocity topic.
+  At the midpoint, **Wait and see** observes three seconds without a request
+  or any new messages. **Ask again** works immediately or after that wait.
+  The second call returns automatically. The two readings are 6.0 m and 3.0 m.
+  The final question asks how to design a stream of distance updates.
+  The simulated graph only uses `/cmd_vel` for velocity.
+- L3 waits for **Send Goal**. The lesson’s `/action_builder/events` topic logs
+  `goal_sent`, `goal_accepted`, `feedback` and `result` in order. This topic is a
+  teaching aid separate from the `/navigate_to_pose` action.
 
 `topic echo` shows recorded message snapshots, and `topic hz` estimates frequency from recent
 samples. Neither creates telemetry. Publishing, service calls, action goals, parameter writes,

@@ -46,6 +46,118 @@ body:has(#clear-overlay.show) .stage-overlay,
   box-shadow: 0 8px 24px rgba(var(--shadow-rgb), 0.11);
 }
 
+/* L1–L3 share the band between the ports and the track on the 800 × 500 board.
+   Keep the controls in normal flow so neither the question nor the robot is covered. */
+.canvas-wrap:has(.builder-readout) {
+  container-type: inline-size;
+}
+.stage-overlay:has(.builder-readout) {
+  position: static;
+  display: block;
+}
+body:has(.builder-readout) #status {
+  display: none;
+}
+.builder-readout {
+  position: absolute;
+  top: 34.5cqw;
+  transform: translateY(-50%);
+  left: 3%;
+  right: 3%;
+  pointer-events: none;
+  text-align: center;
+  font: 700 clamp(14px, 3.4cqw, 26px)/1.3 var(--sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+.builder-readout span {
+  display: block;
+  margin-top: 0.65cqw;
+  font-size: clamp(12px, 2.5cqw, 19px);
+  color: var(--accent);
+}
+.builder-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 68px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+.builder-controls p {
+  flex: 1;
+  margin: 0;
+  font: 600 clamp(14px, 2.2cqw, 17px)/1.5 var(--sans);
+  text-align: center;
+  text-wrap: pretty;
+}
+.builder-action {
+  min-height: 44px;
+  padding: 9px 18px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: 700 16px/1.35 var(--sans);
+  cursor: pointer;
+}
+.builder-action:hover {
+  background: var(--accent-deep);
+  color: var(--on-accent);
+}
+.builder-controls:has(.builder-choices) {
+  flex-direction: column;
+  gap: 7px;
+}
+.builder-choices {
+  display: flex;
+  justify-content: center;
+  gap: clamp(3px, 1.2cqw, 10px);
+  width: 100%;
+}
+.builder-choice {
+  flex: 1;
+  min-width: 0;
+  max-width: 230px;
+  min-height: 44px;
+  padding: 6px clamp(1px, 0.6cqw, 5px);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  color: var(--fg);
+  background: var(--canvas-bg);
+  font: 700 clamp(13px, 4cqw, 16px)/1.35 var(--sans);
+  text-wrap: balance;
+  cursor: pointer;
+}
+.builder-choice:is(:focus, :hover) {
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: inset 0 -3px var(--accent);
+}
+.builder-choice.is-incorrect {
+  color: var(--warn);
+  border-color: var(--warn);
+  text-decoration: line-through;
+}
+@container (max-width: 290px) {
+  .builder-controls:has(.builder-choices) {
+    padding-inline: 3px;
+  }
+}
+@container (max-width: 550px) {
+  .builder-controls {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .builder-controls p {
+    flex: none;
+  }
+}
+
 @media (max-width: 640px) {
   .stage-controls-dock .overlay-control-panel {
     gap: 8px !important;

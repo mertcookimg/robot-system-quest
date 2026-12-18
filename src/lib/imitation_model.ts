@@ -63,7 +63,11 @@ export function stepLearner(robot: LearnerRobot, action: number, course: number)
   robot.errorSum += error;
   const outside = error > 44;
   if (outside && !robot.outside) robot.departures++;
-  if (outside) robot.outsideSeconds += IMITATION_DT;
+  if (outside) {
+    // Repeatedly adding 1/30 would leave 24 ticks just below the 0.8 s cutoff.
+    const outsideTicks = Math.round(robot.outsideSeconds / IMITATION_DT) + 1;
+    robot.outsideSeconds = outsideTicks * IMITATION_DT;
+  }
   robot.outside = outside;
 }
 export const teacherAction: ImitationPolicy = ([offset, velocity]) =>

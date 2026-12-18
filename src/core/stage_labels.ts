@@ -29,7 +29,7 @@ const JAPANESE_STAGE_LABELS: Readonly<Record<string, JapaneseStageLabel>> = {
   robo_baseball: { name: "ロボ野球", lesson: "投球を予測してタイミングよく打つ" },
   robo_tennis: { name: "ロボテニス", lesson: "ボールの高さと着地点を予測して返球する" },
   pubsub_builder: { name: "Pub/Subをつなぐ", lesson: "Publisher・Subscriberの基礎" },
-  service_builder: { name: "Serviceをつなぐ", lesson: "Serviceの呼び出し" },
+  service_builder: { name: "ゴールまであと何m？", lesson: "Serviceの要求と応答" },
   tf_puzzle: { name: "TFパズル", lesson: "TF座標フレーム" },
   feedforward_controller: { name: "フィードフォワード制御", lesson: "予測による制御" },
   feedforward_mission: { name: "フィードフォワード実践", lesson: "目標位置への走行" },

@@ -33,8 +33,8 @@ const CARD_PREVIEW: Record<string, CardPreview> = {
   swarm_rescue: { icon: "⋈", action: "3台で役割分担して仲間を救う" },
   robo_baseball: { icon: "⚾", action: "投球を追跡し、照準とタイミングを合わせて打つ" },
   robo_tennis: { icon: "🎾", action: "ボールの高さと着地点を読み、ラリーを続ける" },
-  pubsub_builder: { icon: "⇄", action: "PublisherとSubscriberを接続する" },
-  service_builder: { icon: "↔", action: "接続してCALLを繰り返し、GOALまで進める" },
+  pubsub_builder: { icon: "⇄", action: "速度を送り続けてロボットを動かす" },
+  service_builder: { icon: "↔", action: "距離を聞く側と答える側を体験する" },
   tf_puzzle: { icon: "⌗", action: "センサーの位置と向きを調整し、壁に点群を合わせる" },
   feedforward_controller: { icon: "△", action: "速度と時間を計算して正三角形を描く" },
   feedforward_mission: { icon: "┄", action: "速度と時間を組み合わせ、壁を避けてGOALへ進む" },
@@ -51,7 +51,7 @@ const CARD_PREVIEW: Record<string, CardPreview> = {
   joint_teleop: { icon: "⌇", action: "関節角を操作してアームを動かす" },
   ik_reach: { icon: "✣", action: "手先目標から必要な関節角を求める" },
   pick_place: { icon: "♢", action: "物体をつかんで指定場所へ運ぶ" },
-  action_builder: { icon: "▷", action: "Actionを接続してGoalから完了まで確認する" },
+  action_builder: { icon: "▷", action: "ゴールまでの移動を任せ、途中経過と結果を受け取る" },
   behavior_tree: { icon: "⑂", action: "条件に応じて、直進と迂回を選ぶ" },
 };
 
@@ -194,49 +194,52 @@ const ENGLISH_GUIDE: Record<string, EnglishGuideSeed> = {
       "A useful tracker combines position with motion dynamics so the robot can arrive before contact.",
   },
   pubsub_builder: {
-    action: "Connect the sender and receiver so motion messages reach the robot",
-    goal: "Identify the sending Publisher and receiving Subscriber",
-    observe:
-      "Match the Topic name, the named communication channel, and Message type, the data format",
+    action: "Drive the robot with a stream of speed commands",
+    goal: "See how a Publisher sends speed commands to a Subscriber",
+    observe: "The robot moves at 0.8 m/s until it receives a zero speed command at the goal",
     exercise:
-      "Connect the Publisher's output to the Subscriber's input, then inspect /cmd_vel. Explain why the robot did not move before the connection.",
+      "Compare the /cmd_vel messages during the drive and at the goal. Which command stops the robot?",
     goals: [
       "Identify the sender and receiver onscreen",
-      "Connect ports with matching channel names and data formats",
+      "Trace a speed command along the blue /cmd_vel line",
       "Explain the change in messages and motion after connecting",
     ],
     steps: [
-      "Compare the names and types beside the two ports",
-      "Tap or drag between ports with the same Topic name and Message type",
-      "Watch the robot and the speed messages recorded under /cmd_vel",
+      "Connect the two blue circles by tapping each one or dragging between them",
+      "Watch the dots travel along /cmd_vel. Each dot is one speed command",
+      "Watch for repeated 0.8 m/s commands, then 0 m/s at the goal",
     ],
     insight:
-      "The connection lets motion information reach the robot. In this lesson, a valid connection starts repeated messages and the robot moves according to those commands.",
+      "The Publisher sends speed commands on the /cmd_vel topic. The Subscriber receives them and the robot follows each command, including the final stop.",
     details: [
-      "A Node groups related software processing. Real ROS 2 communication also needs compatible QoS (Quality of Service) policies, which govern communication behavior. Loose coupling means senders do not need to know the internal processing of each receiver.",
+      "Connecting ports by hand is an exercise in this lesson. In ROS 2, nodes discover each other automatically. Publishers and subscribers need matching topic names and message types and compatible QoS (Quality of Service) settings.",
+      "The publisher program sets the rate. This lesson sends a Twist every 0.5 seconds (2 Hz) so you can follow each dot. During the 7.5-second drive, it sends 15 commands at 0.8 m/s, then one at 0 m/s to stop.",
       "Pub/Sub is loosely coupled, so logging, visualization, and control nodes can be added without changing the Publisher.",
     ],
   },
   service_builder: {
-    action: "Connect a requester and a responder, then press CALL",
-    goal: "Distinguish a connection from sending a request",
-    observe: "The Client makes a request; the Server processes it and returns a response",
-    exercise:
-      "Compare the moment just after connecting with the moment after pressing CALL. Explain why connecting alone did not move the robot, focusing on when a request is sent.",
+    action: "Try both sides of a distance request",
+    goal: "Match each request with one response",
+    observe: "Halfway to the goal, how would you check the remaining distance?",
+    exercise: "How would you send regular distance updates while the robot moves?",
     steps: [
-      "Connect ports with the same Service name and data format (srv type)",
-      "Press CALL once and watch the Request and Response",
-      "Repeat CALL to reach the goal; eight calls complete this lesson",
+      "Connect the yellow circles below L1’s blue line. Press “Ask distance”",
+      "At 6.0 m, press “Send reply”. This manual step helps you follow the first reply",
+      "Press “Move halfway”. Watch the blue line and check the first reply",
+      "Choose “Wait and see” for 3 seconds or “Ask again” right away",
+      "Compare both replies, choose how to send regular updates and press “Finish L2”",
     ],
     insight:
-      "A Service pairs a request with a response. Compare it with the repeated Topic messages in the previous lesson. Topics can also publish only when events occur; repetition is not what defines them.",
+      "The same two nodes use both lines. The yellow /get_distance service carries the question and reply. The blue /cmd_vel topic carries speed commands.",
     goals: [
-      "Identify the requester and responder",
-      "Distinguish connecting from sending a request",
-      "Relate one CALL to one request, response and movement",
+      "Identify the question (request) and its reply (response)",
+      "Compare the replies before and after moving",
+      "Decide how to share the distance regularly",
     ],
     details: [
-      "Use Topics for streams, Services for short request/response operations, and Actions for long-running goals.",
+      "The client in /command_node calls the lesson’s custom service /get_distance (rsq_interfaces/srv/GetDistance). The server in /robot_node normally replies in code. Only the first exchange pauses for “Send reply”.",
+      "The request names the destination in the string field target, set to “goal”. The response gives the distance in metres in the float32 field distance_m. This completes one service call.",
+      "“Move halfway” uses L1’s /cmd_vel topic. The lesson sends six commands at 1.0 m/s, one every 0.5 seconds (2 Hz), then one at 0 m/s. Each dot on the blue line represents one command. The program sets this rate.",
     ],
   },
   tf_puzzle: {
@@ -615,25 +618,27 @@ const ENGLISH_GUIDE: Record<string, EnglishGuideSeed> = {
     ],
   },
   action_builder: {
-    action: "Connect matching ports and watch a move from its goal to completion",
+    action: "Ask the robot to drive to the goal and report its progress and result",
     goal: "Distinguish a Goal, progress Feedback and the final Result",
-    observe: "An Action can report progress while a longer operation is running",
+    observe:
+      "Send one Goal to ask the robot to drive to the destination. Follow the distance updates and check the final Result",
     exercise:
       "Compare the records produced during motion and after arrival. Which information arrives repeatedly, and which marks completion?",
     goals: [
-      "Connect ports with matching names and data formats",
+      "Identify when the server accepts the request to move",
       "Identify the goal, progress updates and final result",
       "Explain why progress updates help during a move",
     ],
     steps: [
-      "Connect matching ports to start the move",
-      "Watch distance_remaining, the remaining distance, change in Feedback",
+      "Connect the round ports in the lesson. The robot waits for a Goal",
+      "Press “Send Goal” once. The robot starts moving when the server accepts the Goal",
+      "Follow the remaining distance (distance_remaining) in each Feedback update",
       "After arrival, find the Result and SUCCEEDED status",
     ],
     insight:
-      "A progress update does not mean the operation has finished. Distinguish information sent while the robot moves from the final result.",
+      "In L2 you asked for a single distance. Here you asked the robot to complete a trip. Feedback describes progress along the way. The Result tells you how the trip ended.",
     details: [
-      "In ROS 2, an Action server accepts or rejects a Goal and can send optional Feedback while executing an accepted Goal. It also decides whether to accept a cancellation request. This lesson demonstrates acceptance, feedback and successful completion; cancellation is not an available control here.",
+      "In ROS 2, an Action server accepts or rejects a Goal and can send optional Feedback while executing an accepted Goal. It also decides whether to accept a cancellation request. This lesson demonstrates acceptance, feedback and successful completion. Cancellation is not an available control here.",
     ],
   },
   behavior_tree: {
@@ -873,45 +878,49 @@ const COPY: Record<string, GuideCopy> = {
   },
   pubsub_builder: {
     overview:
-      "ロボットに動き方を知らせるメッセージを送ります。送る側をPublisher、受け取る側をSubscriberと呼びます。通信先の名前（Topic名）とデータの形式（Message型）が同じ端子をつなぎ、ロボットが動き始める様子を見ましょう。",
+      "送る側（Publisher）から受け取る側（Subscriber）へ、速度の指令を繰り返し送ります。ロボットが進み、ゴールで止まる様子を見ましょう。",
     goals: [
       "送る側と受け取る側を画面で見分ける",
-      "通信先の名前とデータ形式を合わせて接続する",
+      "青い線で速度の指令が届く向きを確かめる",
       "接続前後でメッセージと動きがどう変わったか説明する",
     ],
     steps: [
-      "左右の端子に書かれた名前と型を見比べる",
-      "同じTopic名とMessage型の端子をタップまたはドラッグでつなぐ",
-      "ロボットの動きと、/cmd_velに届く速度の記録を見る",
+      "左右の青い丸を順にタップするか、ドラッグでつなぐ",
+      "Topic「/cmd_vel」を流れる点を見る。点1つが速度の指令1件を表す",
+      "走行中は0.8 m/sが繰り返し届き、ゴールでは0 m/sが届くことを確かめる",
     ],
     exercise:
-      "Publisherの出力をSubscriberの入力へ接続し、/cmd_velのログを見ましょう。接続する前にロボットが動かなかった理由を説明してみましょう。",
+      "走行中とゴールで、/cmd_velの記録を比べましょう。ロボットを止めたのはどの指令でしょうか？",
     insight:
-      "接続は、動き方の情報を相手に届けるために必要です。この教材では正しくつなぐとメッセージが繰り返し送られ、その指令でロボットが進みます。",
+      "Publisherは速度の指令をTopic「/cmd_vel」に送ります。Subscriberが受け取った指令に応じて、ロボットは進んだり止まったりします。",
     details: [
-      "Node（ノード）は、ロボットのソフトウェアで関連する処理をまとめる単位です。実際のROS 2では、名前と型に加え、通信の振る舞いを決めるQoS（Quality of Service）の互換性も必要です。「疎結合」とは、送信側が受信側の内部処理を詳しく知らなくても接続できる性質です。",
+      "ポートを手でつなぐのは、この教材で通信相手を確かめるための操作です。実際のROS 2ではノード同士が自動で相手を見つけます。Topicで通信するには、名前と型の一致に加えて、QoS（通信の設定）の互換性も必要です。",
+      "送信の間隔は配信側のプログラムが決めます。この教材では点を目で追えるように、0.5秒に1回（2 Hz）Twistを送ります。7.5秒間に0.8 m/sの指令を15回、最後に停止の指令を1回送ります。",
       "Pub/Subの疎結合性により、記録・可視化・制御ノードを後から追加できます。",
     ],
   },
   service_builder: {
     overview:
-      "問い合わせを送って返事を受け取る、一往復の通信を試します。頼む側がClient、処理して返事をする側がServerです。つないだ後にCALLを押すと、要求と応答が1回ずつ発生してロボットが進みます。",
+      "「ゴールまであと何m？」と聞く側と答える側を体験します。半分進んだら、今の距離をどう確かめますか？",
     goals: [
-      "要求する側と応答する側を見分ける",
-      "接続することと要求を送ることを区別する",
-      "CALLを1回押したときの要求・応答・移動を対応させる",
+      "質問（要求）と返事（応答）の向きを見分ける",
+      "移動の前後で2つの返事を比べる",
+      "距離を定期的に知らせる方法を考える",
     ],
     steps: [
-      "同じService名とデータ形式（srv型）の端子をつなぐ",
-      "CALLを1回押し、要求（Request）と応答（Response）を見る",
-      "CALLを繰り返してゴールへ進む。この教材では8回で到着する",
+      "青い線の下の黄色い丸をつなぎ、「距離を聞く」を押す",
+      "6.0 mと出たら「答えを返す」を押す。返事の向きを見るため、初回だけ手動で送る",
+      "「半分まで進む」を押し、青い線と最初の返事を見る",
+      "「待ってみる」（3秒）か「もう一度聞く」を選ぶ",
+      "2つの返事を比べ、距離を定期的に知らせる方法を選んで「L2を完了」を押す",
     ],
-    exercise:
-      "つないだ直後と、CALLを押した後で動きを比べましょう。接続だけでは動かなかった理由を、要求を送るタイミングに注目して説明してみましょう。",
+    exercise: "走行中に距離を何度も自動で知らせるなら、どうしますか？",
     insight:
-      "Serviceは、要求とそれに対する応答を組にした通信です。前のLessonのTopicによる繰り返し配信と比べましょう。Topicは出来事に応じて配信することもあり、繰り返し送ることが定義ではありません。",
+      "同じ2つのNodeの間に2本の線があります。黄色のService「/get_distance」には質問と返事が、青いTopic「/cmd_vel」には速度の指令が流れます。",
     details: [
-      "頻繁なセンサーデータはTopic、設定変更や単発の問い合わせはService、長時間処理はActionが基本です。",
+      "質問するのは /command_node のClientです。教材独自のService「/get_distance」（rsq_interfaces/srv/GetDistance）を使います。通常は /robot_node のServerがプログラムで応答します。初回の「答えを返す」は教材用の操作です。",
+      "要求では、距離を知りたい目的地をtarget（string）に「goal」と指定します。応答のdistance_m（float32）にメートル単位の距離が入って返ると、1回の問い合わせが終わります。",
+      "「半分まで進む」では、L1と同じ /cmd_vel に1.0 m/sの指令を6回、停止の指令を1回送ります。青い線の点1つが指令1件です。送信間隔は教材のプログラムで0.5秒に1回（2 Hz）に設定しています。",
     ],
   },
   tf_puzzle: {
@@ -1267,21 +1276,22 @@ const COPY: Record<string, GuideCopy> = {
   },
   action_builder: {
     overview:
-      "時間のかかる処理では、終わったかどうかに加えて、途中の進み具合も知りたくなります。Actionは、目標（Goal）を送り、最終結果（Result）や必要に応じた途中経過（Feedback）を受け取る通信です。この教材では接続すると移動が始まります。",
+      "今度はActionでゴールまでの移動を1回頼みます。途中で何度も届く残りの距離と、到着したときの結果を見比べましょう。",
     goals: [
-      "名前とデータ形式を合わせて接続する",
+      "移動の依頼が受理されるタイミングを確かめる",
       "目標・途中経過・最終結果を見分ける",
       "移動中にも進み具合が分かる利点を説明する",
     ],
     steps: [
-      "同じ名前と型の端子をつないで移動を始める",
-      "Feedbackのdistance_remaining（残りの距離）が変わる様子を見る",
+      "教材の左右の丸いポートをつなぐ。ロボットは依頼を待っている",
+      "「移動を頼む」を1回押す。依頼（Goal）が受理されると、ロボットが走り始める",
+      "途中経過（Feedback）が届くたびに、残りの距離（distance_remaining）がどう変わるか見る",
       "到着後にResultとSUCCEEDED（成功）の表示を確認する",
     ],
     exercise:
       "移動中の記録と到着後の記録を比べましょう。途中に繰り返し届く情報と、完了時に届く情報はどれでしょうか。",
     insight:
-      "途中経過が届いても、処理が終わったとは限りません。ロボットが動いている間の情報と、完了したことを示す結果を区別しましょう。",
+      "L2で聞いたのは、そのときの距離です。今回頼んだのは、ゴールまでの移動です。Feedbackで進み具合が分かり、Resultで移動がどう終わったか分かります。",
     details: [
       "ROS 2のActionでは、ServerがGoalを受理または拒否します。受理した処理では必要に応じてFeedbackを送り、キャンセル要求を受理するかもServerが判断します。このLessonで体験するのはGoalの受付・Feedback・成功完了で、キャンセル操作は実装していません。",
     ],

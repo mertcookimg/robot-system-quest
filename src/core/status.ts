@@ -12,7 +12,8 @@ export function setStatus(text: string, color = ""): void {
 }
 
 export function setHud(lines: string[]): void {
-  ui.info.textContent = lines.join("\n");
+  const text = lines.join("\n");
+  if (ui.info.textContent !== text) ui.info.textContent = text;
 }
 
 export function setStatusForGamepad(text: string): void {

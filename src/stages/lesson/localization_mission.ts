@@ -1044,34 +1044,38 @@ class ParticleFilter:
         "On a real robot, Nav2's AMCL node estimates pose from a known /map, LiDAR /scan, and odometry (tf odom→base_link). You can provide an initial pose through /initialpose or redistribute hypotheses globally with `/reinitialize_global_localization`. SLAM does more than run separate mapping and localization processes at the same time: it estimates map and pose as a coupled problem.",
       ),
       state: {
-        nodes: ["/amcl", "/robot_node", "/lidar_node"],
+        nodes: ["/teleop", "/robot_node", "/lidar_node", "/mcl_localizer"],
         topics: [
           {
             name: "/cmd_vel",
             type: "geometry_msgs/msg/Twist",
-            pub: ["/robot_node"],
+            pub: ["/teleop"],
             sub: ["/robot_node"],
           },
           {
             name: "/scan",
             type: "sensor_msgs/msg/LaserScan",
             pub: ["/lidar_node"],
-            sub: ["/amcl"],
+            sub: ["/mcl_localizer"],
           },
           {
             name: "/amcl_pose",
             type: "geometry_msgs/msg/PoseWithCovarianceStamped",
-            pub: ["/amcl"],
+            pub: ["/mcl_localizer"],
           },
-          { name: "/particle_cloud", type: "nav2_msgs/msg/ParticleCloud", pub: ["/amcl"] },
+          { name: "/particle_cloud", type: "nav2_msgs/msg/ParticleCloud", pub: ["/mcl_localizer"] },
           {
             name: "/localization/events",
             type: "std_msgs/msg/String",
-            pub: ["/amcl"],
+            pub: ["/mcl_localizer"],
           },
         ],
         services: [
-          { name: "/reinitialize_global_localization", type: "std_srvs/srv/Empty", node: "/amcl" },
+          {
+            name: "/reinitialize_global_localization",
+            type: "std_srvs/srv/Empty",
+            node: "/mcl_localizer",
+          },
         ],
       },
     },

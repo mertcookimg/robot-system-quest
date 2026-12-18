@@ -86,6 +86,7 @@ export function makeImageProcessing(): Stage {
       <div class="ib-footer"><p class="ib-progress"></p><button type="button" id="image-next"></button><button type="button" id="image-finish">${tx("比較を終える", "Finish comparing")}</button></div>`;
     if (canvasWrap?.parentNode) canvasWrap.before(root);
     else g.overlay.append(root);
+    el('[data-image="before"]').dataset.stageFocus = "";
     for (const button of root.querySelectorAll<HTMLButtonElement>("[data-mode]"))
       button.addEventListener("click", () => selectMode(button.dataset.mode as Mode));
     for (const button of root.querySelectorAll<HTMLButtonElement>("[data-strength]"))

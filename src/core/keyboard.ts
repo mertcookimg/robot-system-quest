@@ -154,6 +154,12 @@ export function setupKeyboard(deps: Deps): void {
       }
     }
 
+    // A builder button can disappear on Enter. Auto-repeat must not
+    // trigger the next step or dismiss the completion dialog.
+    if (e.repeat && e.key === "Enter" && document.querySelector(".builder-controls")) {
+      e.preventDefault();
+      return;
+    }
     // Completion owns input before the canvas, including Navigation's cursor.
     if (clearOverlay.isOpen()) {
       if ((e.target as HTMLElement | null)?.closest?.("#clear-community") && ownsNativeKey(e))

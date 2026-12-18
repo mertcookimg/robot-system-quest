@@ -26,7 +26,8 @@ let setLang: (lang: "ja" | "en") => void;
 let stage: Stage;
 let awards: Array<{ stars: number; message: string }>;
 let statuses: string[];
-let published: string[];
+let published: Array<{ topic: string; message: string }>;
+const actionLog = () => published.filter((event) => event.topic === "/vla/action");
 let translations: Array<[number, number]>;
 let scrolls = 0;
 const descriptors = new Map<string, PropertyDescriptor | undefined>();
@@ -101,7 +102,10 @@ beforeEach(() => {
     setTimeout: noop,
     shake: noop,
     crash: noop,
-    publish: (_topic: string, message: string) => published.push(message),
+    publish: (topic: string, message: string, reading?: { ja: string; en: string }) => {
+      assert.ok(reading?.ja && reading.en, `Missing explanation for ${topic}`);
+      published.push({ topic, message });
+    },
     sfx: {},
     ghost: {},
     getBestTime: () => undefined,
@@ -169,6 +173,23 @@ function guidedComparison(): void {
   run();
 }
 
+test("only starting a run reveals an offscreen board, without interrupting graph inspection", () => {
+  const board = document.getElementById("game")!;
+  board.getBoundingClientRect = () => new browser.DOMRect(0, -260, 320, 200);
+  const brief = document.createElement("section");
+  brief.id = "lesson-brief";
+  brief.innerHTML = '<button id="lesson-graph-toggle">rqt_graph</button>';
+  document.body.append(brief);
+  click("run");
+  assert.equal(scrolls, 1);
+  const graph = brief.querySelector("button")!;
+  graph.focus();
+  frames(70);
+  assert.equal(visible(element("results")), true);
+  assert.equal(document.activeElement, graph);
+  assert.equal(scrolls, 1);
+});
+
 test("a run finishes without taking focus from terminal inspection", () => {
   const terminal = document.createElement("section");
   terminal.id = "ros-terminal";
@@ -195,6 +216,56 @@ test("initial V pixels and A prediction match the frozen model without starting 
   assert.equal(published.length, 0);
 });
 
+test("only image and instruction reach the VLA policy, and each move feeds the next image", () => {
+  const inputs = stage.ros2!.state!.topics.filter((topic) => topic.sub?.includes("/vla_policy"));
+  assert.deepEqual(inputs.map((topic) => topic.name).sort(), ["/vla/image", "/vla/instruction"]);
+  click("run");
+  assert.deepEqual(
+    published.map((event) => event.topic),
+    ["/vla/instruction", "/vla/scene", "/vla/image"],
+  );
+  assert.equal(published[0].message, 'data: "red"');
+  function checkFrame(scene: VlaScene): void {
+    const frame = JSON.parse(published.findLast((event) => event.topic === "/vla/image")!.message);
+    assert.equal(frame.width, VLA_WIDTH);
+    assert.equal(frame.height, VLA_HEIGHT);
+    assert.equal(frame.step, VLA_WIDTH * 3);
+    assert.equal(frame.encoding, "rgb8");
+    assert.deepEqual(
+      frame.data,
+      Array.from(renderVlaImage(scene), (v) => v * 255),
+    );
+    assert.deepEqual(
+      frame.data.map((v: number) => v / 255),
+      inputImage(),
+    );
+  }
+  let scene = VLA_SCENES[0];
+  checkFrame(scene);
+  for (const action of evaluateVla(scene, "red").actions) {
+    const before = published.length;
+    for (let i = 0; i < 5 && published.length === before; i++) stage.update(0.1);
+    const step = published.slice(before);
+    assert.deepEqual(
+      step.map((event) => event.topic),
+      ["/vla/command", "/vla/scene", "/vla/image", "/vla/action"],
+    );
+    assert.equal(step[0].message, `data: "${action}"`);
+    scene = stepVla(scene, action, "red").scene;
+    assert.ok(step[1].message.includes(`robot=(${scene.robot.x},${scene.robot.y})`));
+    checkFrame(scene);
+    assert.ok(step[3].message.includes(`action=${action}`));
+  }
+  assert.match(actionLog().at(-1)!.message, /at_target=true completed=true/);
+  const count = published.length;
+  frames(30);
+  click("next-language");
+  assert.equal(published.length, count, "Previewing an instruction must not execute a move");
+  click("run");
+  assert.equal(published[count].message, 'data: "blue"');
+  checkFrame(VLA_SCENES[0]);
+});
+
 test("the guided three runs isolate language then vision and permit completing the lesson once", () => {
   const initial = inputImage();
   run();
@@ -205,7 +276,7 @@ test("the guided three runs isolate language then vision and permit completing t
     "A stop prediction must not be confused with the Stop button",
   );
   assert.equal(element("action").dataset.action, "stop");
-  assert.equal(published.length, evaluateVla(VLA_SCENES[0], "red").steps);
+  assert.equal(actionLog().length, evaluateVla(VLA_SCENES[0], "red").steps);
   click("next-language");
   assert.deepEqual(
     inputImage(),
@@ -371,9 +442,9 @@ test("every live image and next action match the logical robot position shown on
   for (let move = 0; move < 3; move++) {
     const action = predictVla(renderVlaImage(expected), "red").action;
     expected = stepVla(expected, action, "red").scene;
-    const before = published.length;
-    for (let i = 0; i < 5 && published.length === before; i++) stage.update(0.1);
-    assert.equal(published.length, before + 1);
+    const before = actionLog().length;
+    for (let i = 0; i < 5 && actionLog().length === before; i++) stage.update(0.1);
+    assert.equal(actionLog().length, before + 1);
     assertInput(expected, "red");
     translations = [];
     stage.draw();

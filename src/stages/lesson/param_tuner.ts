@@ -500,7 +500,7 @@ export function makeParamTuner(): Stage {
         "ros2 param list /waypoint_driver",
         "ros2 param get /waypoint_driver max_speed",
         "ros2 param dump /waypoint_driver",
-        "ros2 topic echo /parameter_events",
+        `ros2 topic echo ${TOPIC_PARAM}`,
       ],
       python: `import rclpy
 from rclpy.node import Node
@@ -513,7 +513,8 @@ class WaypointDriver(Node):
         # 1) declare: name + default value
         self.declare_parameter('max_speed', 0.4)
         self.declare_parameter('turn_gain', 2.0)
-        self.pub = self.create_publisher(Twist, '/cmd_vel', 10)
+        self.declare_parameter('accel', 0.6)
+        self.pub = self.create_publisher(Twist, '${TOPIC_CMD}', 10)
         # 2) inspect proposed changes before accepting them
         self.add_on_set_parameters_callback(self.on_params)
         self.create_timer(0.1, self.control)

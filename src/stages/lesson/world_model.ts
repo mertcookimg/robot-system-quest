@@ -44,6 +44,12 @@ type Comparison = {
   error: number;
 };
 const ACTIONS: readonly WorldAction[] = ["weak", "strong", "none"];
+const TOPIC_OBSERVATION = "/world_model/observation";
+const TOPIC_GOAL = "/world_model/goal";
+const TOPIC_FORECASTS = "/world_model/forecasts";
+const TOPIC_TRIAL = "/world_model/trial";
+const TOPIC_MEASUREMENT = "/world_model/measurement";
+const TOPIC_RESULT = "/world_model/result";
 const goalName = (goal: WorldGoal) =>
   goal === "near" ? tx("近い目標", "Near target") : tx("遠い目標", "Far target");
 const goalFor = (experiment: Experiment): WorldGoal => (experiment === "near" ? "near" : "far");
@@ -79,12 +85,12 @@ const experimentHint = (experiment: Experiment) =>
           "目標は同じ。最初から動いている箱なら、予想は変わる？",
           "Same target, but the box starts moving. Will predictions change?",
         );
-const actionName = (action: WorldAction) =>
-  action === "weak"
-    ? tx("弱く押す", "Push gently")
-    : action === "strong"
-      ? tx("強く押す", "Push firmly")
-      : tx("押さない", "Do not push");
+const pushes = {
+  weak: { ja: "弱く押す", en: "Push gently" },
+  strong: { ja: "強く押す", en: "Push firmly" },
+  none: { ja: "押さない", en: "Do not push" },
+};
+const actionName = (action: WorldAction) => tx(pushes[action].ja, pushes[action].en);
 const distance = (meters: number) =>
   meters > 0 && meters < 0.001 ? tx("0.001 m未満", "less than 0.001 m") : `${meters.toFixed(3)} m`;
 const position = (x: number) => {
@@ -95,10 +101,9 @@ const position = (x: number) => {
       ? tx(`開始位置から右へ ${distance(delta)}`, `${distance(delta)} right of the start`)
       : tx(`開始位置から左へ ${distance(-delta)}`, `${distance(-delta)} left of the start`);
 };
-const movement = (x: number) => {
-  const meters = Math.abs(x - WORLD_INITIAL.x);
-  return meters > 0 && meters < 0.001 ? "< 0.001 m" : distance(meters);
-};
+const formatMeters = (meters: number) =>
+  meters > 0 && meters < 0.001 ? "< 0.001 m" : `${meters.toFixed(3)} m`;
+const movement = (x: number) => formatMeters(Math.abs(x - WORLD_INITIAL.x));
 
 export function makeWorldModel(): Stage {
   let g: GameContext;
@@ -125,6 +130,7 @@ export function makeWorldModel(): Stage {
   let note: "ready" | "done" | "stopped" = "ready";
   let playback = 0,
     elapsed = 0;
+  let runNumber = 0;
   const count = () => Object.keys(records).length;
   const complete = () => count() === EXPERIMENTS.length;
   const nextExperiment = () => EXPERIMENTS.find((choice) => !records[choice]);
@@ -209,9 +215,33 @@ export function makeWorldModel(): Stage {
     playback = 0;
     note = "ready";
   }
-  function prepare(next: WorldAction, source: Selection): void {
-    action = next;
-    selection = source;
+  // Report the shared snapshot when the predictions are revealed. Changing a
+  // manual choice reuses the same predictions, as does changing only the goal.
+  function publishPlanningInputs(): void {
+    const target = WORLD_TARGET_X[goal];
+    g.publish(
+      TOPIC_OBSERVATION,
+      `data: ${JSON.stringify(`initial_x=${initial.x} initial_velocity=${initial.velocity}`)}`,
+      {
+        ja: `箱の開始位置は x = ${initial.x} m、初速は ${initial.velocity} m/s です。`,
+        en: `The box starts at x = ${initial.x} m with a velocity of ${initial.velocity} m/s.`,
+      },
+    );
+    g.publish(TOPIC_GOAL, `data: ${target}`, {
+      ja: `目標位置は x = ${target} m。開始位置から右へ ${movement(target)} です。`,
+      en: `The target is at x = ${target} m, ${movement(target)} right of the start.`,
+    });
+    const { weak, strong, none } = candidates;
+    const forecasts = `horizon_s=${WORLD_HORIZON} weak_x=${weak.finalX} strong_x=${strong.finalX} none_x=${none.finalX}`;
+    g.publish(TOPIC_FORECASTS, `data: ${JSON.stringify(forecasts)}`, {
+      ja: `${WORLD_HORIZON}秒後の予測移動量は、弱く押すと ${movement(weak.finalX)}、強く押すと ${movement(strong.finalX)}、押さなければ ${movement(none.finalX)} です。`,
+      en: `Predicted travel after ${WORLD_HORIZON} s is ${movement(weak.finalX)} for a gentle push, ${movement(strong.finalX)} for a firm push and ${movement(none.finalX)} for no push.`,
+    });
+  }
+  function prepare(manual?: WorldAction): void {
+    if (!selection) publishPlanningInputs();
+    action = manual ?? planWorldAction(candidates, WORLD_TARGET_X[goal]).action;
+    selection = manual ? "manual" : "plan";
     prediction = candidates[action];
     clearTrial();
   }
@@ -461,6 +491,10 @@ export function makeWorldModel(): Stage {
     if (!actual || !selection) return;
     const returnToPrimary =
       document.activeElement === btn("stop") || document.activeElement === btn("skip");
+    g.publish(TOPIC_MEASUREMENT, `data: ${actual.finalX}`, {
+      ja: `${WORLD_HORIZON}秒後の箱の位置は x = ${actual.finalX.toFixed(3)} m。実際の移動量は ${movement(actual.finalX)} です。`,
+      en: `After ${WORLD_HORIZON} s the simulated box is at x = ${actual.finalX.toFixed(3)} m and has moved ${movement(actual.finalX)}.`,
+    });
     records[experiment] = {
       experiment,
       goal,
@@ -472,9 +506,16 @@ export function makeWorldModel(): Stage {
       actual: structuredClone(actual),
       error: Math.abs(prediction.finalX - actual.finalX),
     };
+    const error = Math.abs(prediction.finalX - actual.finalX);
+    const forecast = movement(prediction.finalX);
+    const measured = movement(actual.finalX);
     g.publish(
-      "/world_model/result",
-      `data: ${JSON.stringify(`experiment=${experiment} goal=${goal} action=${action} source=${selection} predicted_x=${prediction.finalX} actual_x=${actual.finalX} prediction_error_m=${Math.abs(prediction.finalX - actual.finalX)}`)}`,
+      TOPIC_RESULT,
+      `data: ${JSON.stringify(`experiment=${experiment} goal=${goal} action=${action} source=${selection} predicted_x=${prediction.finalX} actual_x=${actual.finalX} prediction_error_m=${error} initial_x=${initial.x} run=${runNumber}`)}`,
+      {
+        ja: `実行 #${runNumber}・${pushes[action].ja}。移動量は予測 ${forecast}、実際 ${measured}。予測誤差 ${formatMeters(error)}。`,
+        en: `Run #${runNumber} · ${pushes[action].en}. Predicted travel ${forecast}, actual travel ${measured}. Prediction error ${formatMeters(error)}.`,
+      },
     );
     running = false;
     paused = false;
@@ -525,7 +566,7 @@ export function makeWorldModel(): Stage {
       return;
     }
     if (running) return;
-    if (ACTIONS.includes(key as WorldAction)) prepare(key as WorldAction, "manual");
+    if (ACTIONS.includes(key as WorldAction)) prepare(key as WorldAction);
     else if (key === "retry") changeExperiment(experiment);
     else if (key === "review" && count() > 0) {
       const saved =
@@ -544,22 +585,27 @@ export function makeWorldModel(): Stage {
       renderResults();
     } else if (EXPERIMENTS.some((choice) => key === `experiment-${choice}`))
       changeExperiment(key.slice("experiment-".length) as Experiment);
-    else if (key === "plan")
-      prepare(planWorldAction(candidates, WORLD_TARGET_X[goal]).action, "plan");
+    else if (key === "plan") prepare();
     else if (key === "next") {
       const next = nextExperiment();
       if (next) changeExperiment(next);
     } else if (key === "run" && selection) {
-      // Keep the prediction snapshot from before execution. Only now simulate reality.
-      actual = simulateWorldTrajectory(action, { ...initial });
       running = true;
       paused = false;
       note = "ready";
       playback = 0;
+      runNumber++;
+      const forecast = movement(prediction.finalX);
       g.publish(
-        "/world_model/trial",
-        `data: ${JSON.stringify(`experiment=${experiment} goal=${goal} initial_velocity=${initial.velocity} action=${action} source=${selection} predicted_x=${prediction.finalX}`)}`,
+        TOPIC_TRIAL,
+        `data: ${JSON.stringify(`experiment=${experiment} goal=${goal} initial_velocity=${initial.velocity} action=${action} source=${selection} predicted_x=${prediction.finalX} initial_x=${initial.x} run=${runNumber}`)}`,
+        {
+          ja: `実行 #${runNumber}・${pushes[action].ja}。初速 ${initial.velocity} m/s、${WORLD_HORIZON}秒後の予測移動量 ${forecast}。`,
+          en: `Run #${runNumber} · ${pushes[action].en}. Initial velocity ${initial.velocity} m/s. Predicted travel after ${WORLD_HORIZON} s is ${forecast}.`,
+        },
       );
+      // Send the chosen action and predicted endpoint before simulating the trial.
+      actual = simulateWorldTrajectory(action, { ...initial });
       refresh();
       focus("continue");
       return;
@@ -588,6 +634,7 @@ export function makeWorldModel(): Stage {
     focus("continue");
   }
   function reset(): void {
+    runNumber = 0;
     const wasMounted = !!root;
     records = {};
     running = false;
@@ -758,45 +805,80 @@ export function makeWorldModel(): Stage {
     id: "world_model",
     name: "World Model Mini Lab",
     lesson: "Use learned predictions to plan an action",
-    lessonCmd: "",
+    lessonCmd: `ros2 topic echo ${TOPIC_TRIAL}`,
     get ros2() {
       return {
         title: tx("世界モデルミニラボ", "World Model Mini Lab"),
         summary: tx(
-          "ブラウザ内の疑似ノードが実行前の予測と、2秒後に確認した結果を別トピックへ記録します。topic echoは直近の記録を表示します。位置・誤差はm、初速はm/sです。実際のROS 2プロセスや実機には接続しません。",
-          "A simulated browser node logs the forecast before execution and the checked result after 2 s on separate topics. Topic echo displays recent log snapshots. Positions and errors are in m; initial velocity is in m/s. No ROS 2 processes or physical hardware are connected.",
+          "世界モデルが箱の位置と初速から3通りの動きを予測します。計画器は予測と目標位置を比べ、押し方を選びます。選んだ操作だけを試し、評価用ノードが2秒後の位置と予測のずれを調べます。",
+          "The world model predicts three outcomes from the starting position and velocity. The planner compares them with the target to choose a push. Only the selected action runs. The evaluator checks the position against its forecast after two seconds.",
         ),
-        msgTypes: ["std_msgs/msg/String"],
+        msgTypes: ["std_msgs/msg/String", "std_msgs/msg/Float32"],
         cli: [
-          "ros2 topic echo /world_model/result",
-          "ros2 topic echo /world_model/trial",
+          `ros2 topic echo ${TOPIC_TRIAL}`,
+          `ros2 topic echo ${TOPIC_RESULT}`,
+          `ros2 topic echo ${TOPIC_OBSERVATION}`,
+          `ros2 topic echo ${TOPIC_GOAL}`,
+          `ros2 topic echo ${TOPIC_FORECASTS}`,
+          `ros2 topic echo ${TOPIC_MEASUREMENT}`,
           "ros2 topic list -t",
-          "ros2 topic info /world_model/trial",
-          "ros2 topic info /world_model/result",
-          "ros2 topic type /world_model/trial",
-          "ros2 topic type /world_model/result",
+          `ros2 topic info ${TOPIC_TRIAL}`,
+          `ros2 topic info ${TOPIC_RESULT}`,
+          `ros2 topic type ${TOPIC_TRIAL}`,
+          `ros2 topic type ${TOPIC_RESULT}`,
           "ros2 node list",
           "ros2 node info /world_model_planner",
           "ros2 interface show std_msgs/msg/String",
+          "ros2 interface show std_msgs/msg/Float32",
         ],
         realWorld: tx(
-          "予測と実測を区別して記録するための診断ログです。この教材の実測もシミュレーションで、途中中止した実行は結果トピックへ記録しません。",
-          "Diagnostic logs keep predictions separate from measurements. Measurements here are simulated too; an interrupted run does not publish a completed result.",
+          "ブラウザ内の模擬通信です。目標位置が届くのは計画器なので、目標だけを変えても予測は同じです。手動で選ぶとその操作を試します。位置と誤差はm、初速はm/sです。途中で中止した試行に実測や結果の記録は残りません。",
+          "This browser simulation sends the target to the planner, so changing only the target leaves the forecasts unchanged. A manual choice overrides the suggestion. Positions and errors are in m and velocity in m/s. Interrupted trials publish no measurement or result.",
         ),
         state: {
-          nodes: ["/world_model_planner"],
+          nodes: [
+            "/experiment_panel",
+            "/world_simulator",
+            "/world_model",
+            "/world_model_planner",
+            "/world_evaluator",
+          ],
           topics: [
             {
-              name: "/world_model/trial",
+              name: TOPIC_OBSERVATION,
               type: "std_msgs/msg/String",
-              pub: ["/world_model_planner"],
-              sub: [],
+              pub: ["/world_simulator"],
+              sub: ["/world_model"],
             },
             {
-              name: "/world_model/result",
+              name: TOPIC_FORECASTS,
+              type: "std_msgs/msg/String",
+              pub: ["/world_model"],
+              sub: ["/world_model_planner"],
+            },
+            {
+              name: TOPIC_GOAL,
+              type: "std_msgs/msg/Float32",
+              pub: ["/experiment_panel"],
+              sub: ["/world_model_planner"],
+            },
+            {
+              name: TOPIC_TRIAL,
               type: "std_msgs/msg/String",
               pub: ["/world_model_planner"],
-              sub: [],
+              sub: ["/world_simulator", "/world_evaluator"],
+            },
+            {
+              name: TOPIC_MEASUREMENT,
+              type: "std_msgs/msg/Float32",
+              pub: ["/world_simulator"],
+              sub: ["/world_evaluator"],
+            },
+            {
+              name: TOPIC_RESULT,
+              type: "std_msgs/msg/String",
+              pub: ["/world_evaluator"],
+              sub: ["/experiment_panel"],
             },
           ],
           services: [],

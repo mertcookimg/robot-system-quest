@@ -18,6 +18,13 @@ export function mountLabCompletion(onClose: (event: Event) => void): () => void 
   };
 }
 
+/** In the single-column layout, starting an experiment can leave the board above the controls. */
+export function revealLabScene(canvas: HTMLCanvasElement): void {
+  const { top, bottom } = canvas.getBoundingClientRect();
+  if (top < 0 || bottom > window.innerHeight)
+    canvas.scrollIntoView({ block: "start", behavior: "instant" });
+}
+
 /** Share one responsive region for the robot and its nearby experiment controls. */
 export function mountLabWorkbench(canvas: HTMLCanvasElement): () => void {
   const scene = canvas.parentElement;

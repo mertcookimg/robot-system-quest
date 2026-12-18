@@ -9,6 +9,7 @@ import { drawTriangleCourse, TRIANGLE_VERTICES } from "../lib/triangle_course";
 import { laneCenter } from "../lib/imitation_model";
 import { RL_WIDTH, RL_HEIGHT, RL_WALLS, RL_GOAL, RL_BONUS } from "../lib/reinforcement_model";
 import { toGray, gaussianBlur, cannyEdges } from "../lib/imgproc";
+import { COMMAND_PERIOD, commandProgress, packetOpacity } from "../learning/velocity_stream";
 import { panel, line, dot, text, bot, ease, mix, type PreviewRenderer } from "./preview_art";
 
 type Point = [number, number];
@@ -154,71 +155,152 @@ function graphNode(
   if (input) dot(c, px, 54, 2.5, theme.floor);
 }
 
-function communication(kind: "topic" | "service" | "action"): PreviewRenderer {
-  return (c, t) => {
-    const color = kind === "topic" ? theme.accent : kind === "service" ? theme.warn : theme.accent2;
-    const phase = (t % 8) / 8;
-    const spec =
-      kind === "topic"
-        ? ["command_node", "robot_node", "/cmd_vel", "Twist"]
-        : kind === "service"
-          ? ["lamp_client", "lamp_server", "/toggle_lamp", "Trigger"]
-          : ["nav_client", "nav_server", "/navigate_to_pose", "NavigateToPose"];
+// L2 adds a second link between L1's nodes. Neither link disappears while idle.
+function driveNodes(c: Context, withService: boolean) {
+  for (const x of [16, 210]) {
+    const sender = x === 16;
+    panel(c, x, 12, 94, 70, theme.floor, theme.lineSoft, 4);
+    panel(c, x + 1, 13, 92, 20, theme.canvasPanel, undefined, 2);
+    label(c, sender ? "/command_node" : "/robot_node", x + 47, 23, theme.fg, 9, "center");
+    label(c, sender ? "Publisher" : "Subscriber", x + 47, 45, theme.accent, 9, "center");
+    if (withService) label(c, sender ? "Client" : "Server", x + 47, 70, theme.warn, 9, "center");
+  }
+  function channel(name: string, y: number, color: string) {
+    label(c, name, 160, y - 13, color, 8.5, "center");
     line(
       c,
       [
-        [127, 54],
-        [193, 54],
+        [110, y],
+        [210, y],
       ],
       color,
       2,
     );
-    const backwards = kind !== "topic" && phase > 0.24,
-      packet = (t * 0.8) % 1;
-    dot(
-      c,
-      mix(backwards ? 193 : 127, backwards ? 127 : 193, packet),
-      54,
-      3.5,
-      kind === "service" && backwards ? theme.ok : color,
-    );
-    graphNode(c, 16, spec[0], spec[2], spec[3], color, false);
-    graphNode(c, 193, spec[1], spec[2], spec[3], color, true);
-    label(
-      c,
-      kind === "topic"
-        ? "publish"
-        : kind === "service"
-          ? backwards
-            ? "response"
-            : "request"
-          : phase < 0.24
-            ? "goal"
-            : phase < 0.88
-              ? "feedback"
-              : "result",
-      160,
-      40,
-      color,
-      7.5,
-      "center",
-    );
+    dot(c, 110, y, 5, color);
+    dot(c, 210, y, 5, color);
+    dot(c, 210, y, 2.5, theme.floor);
+  }
+  channel("Topic  /cmd_vel", 45, theme.accent);
+  if (withService) channel("Service  /get_distance", 70, theme.warn);
+  else label(c, "Twist", 160, 63, theme.fgMid, 9, "center");
+}
+
+// Keep the course and the goal in the same place in L1–L3.
+// Each protocol determines what crosses the wire and what the learner sees.
+function communication(kind: "topic" | "service" | "action"): PreviewRenderer {
+  return (c, t) => {
+    const time = t % (kind === "service" ? 13.5 : kind === "action" ? 12 : 9);
+    // In L2, only the separate "Move halfway" step uses L1's velocity topic.
+    const driveStart = kind === "service" ? 7 : 0;
+    const driveDuration = kind === "service" ? 3 : 7.5;
+    const elapsed = time - driveStart;
+    const commandIndex = Math.floor(Math.min(elapsed, driveDuration) / COMMAND_PERIOD);
+    const color = kind === "service" ? theme.warn : theme.accent2;
+    let u: number;
+    function packet(caption: string, progress: number, reverse: boolean) {
+      const action = kind === "action";
+      const y = action ? 54 : 70;
+      const left = action ? 127 : 110;
+      const right = 320 - left;
+      if (action) label(c, caption, 160, 39, color, 10, "center");
+      else label(c, caption, 24, 104, color, 11);
+      const tip = reverse ? left + 9 : right - 9;
+      const tail = reverse ? tip + 5 : tip - 5;
+      line(
+        c,
+        [
+          [tail, y - 4],
+          [tip, y],
+          [tail, y + 4],
+        ],
+        color,
+        2,
+      );
+      const ink = action ? color : withA(color, packetOpacity(progress));
+      dot(c, mix(left, right, reverse ? 1 - progress : progress), y, 4, ink);
+    }
     panel(c, 16, 91, 288, 57, theme.canvasPanel, theme.lineSoft, 0);
-    const u = Math.min(1, Math.max(0, (phase - 0.12) / 0.75));
+    if (kind === "action") {
+      line(
+        c,
+        [
+          [127, 54],
+          [193, 54],
+        ],
+        color,
+        2,
+      );
+      graphNode(c, 16, "nav_client", "/navigate_to_pose", "NavigateToPose", color, false);
+      graphNode(c, 193, "nav_server", "/navigate_to_pose", "NavigateToPose", color, true);
+    } else {
+      driveNodes(c, kind === "service");
+      // The final command is the single stop at the end of the drive.
+      if (elapsed >= 0) {
+        const progress = commandProgress(elapsed - commandIndex * COMMAND_PERIOD);
+        if (progress !== undefined)
+          dot(c, mix(110, 210, progress), 45, 4, withA(theme.accent, packetOpacity(progress)));
+      }
+    }
     if (kind === "service") {
-      const on = phase > 0.24;
-      panel(c, 23, 97, 69, 15, withA(theme.scrim, 0.85), on ? theme.warn : theme.line, 0);
-      dot(c, 31, 104, 3.5, on ? theme.warn : theme.floor);
-      label(c, on ? "LAMP ON" : "LAMP OFF", 39, 105, theme.fgMid, 7);
+      u = Math.min(0.5, Math.max(0, elapsed / driveDuration / 2));
+      if (time < 1.5) {
+        label(c, tx("距離を聞く", "Ask distance"), 24, 104, color, 11);
+      } else if (time < 2.5) {
+        packet(tx("要求", "Request"), time - 1.5, false);
+        label(c, tx("ゴールまであと何m？", "How far to the goal?"), 94, 104, theme.fg, 11);
+      } else if (time < 4.5) {
+        label(c, "6.0 m", 24, 104, theme.fg, 11);
+        label(
+          c,
+          tx("答えを返す（初回は手動）", "Send reply (first time only)"),
+          250,
+          104,
+          color,
+          11,
+          "right",
+        );
+      } else if (time < 5.5) {
+        packet(tx("応答", "Response"), time - 4.5, true);
+        label(c, "6.0 m", 250, 104, theme.fg, 11, "right");
+      } else {
+        label(c, tx("1回目  6.0 m", "1st reply  6.0 m"), 24, 104, theme.fg, 11);
+        if (time < driveStart) {
+          label(c, tx("半分まで進む", "Move halfway"), 135, 104, theme.accent, 11);
+        } else if (elapsed < driveDuration + COMMAND_PERIOD) {
+          label(c, elapsed < driveDuration ? "1.0 m/s" : "0 m/s", 135, 104, theme.accent, 11);
+        } else {
+          // Leave the choice to the learner instead of playing either outcome.
+          label(
+            c,
+            tx("待ってみる ／ もう一度聞く", "Wait and see  /  Ask again"),
+            116,
+            104,
+            color,
+            10,
+          );
+        }
+      }
     } else if (kind === "action") {
-      panel(c, 24, 100, 75, 5, theme.panel, theme.lineSoft, 0);
-      panel(c, 24, 100, Math.max(1, 75 * u), 5, theme.accent2, undefined, 0);
-    } else label(c, "ROBOT SIMULATION", 24, 102, theme.fgDim, 7);
-    goal(c, 281, 126, t, 9);
-    c.save();
-    c.globalAlpha = phase > 0.95 ? (1 - phase) / 0.05 : 1;
-    bot(c, 40 + 241 * u, 126, 0, theme.accent, 0.85, t);
-    c.restore();
+      const drive = time - 3.5;
+      u = Math.min(1, Math.max(0, drive / 6));
+      if (time < 1.5) label(c, tx("移動を頼む", "Send Goal"), 24, 104, color, 11);
+      else if (time < 2.5) packet("Goal", time - 1.5, false);
+      else if (drive < 0) packet(tx("受理", "Accepted"), time - 2.5, true);
+      else if (drive < 6) {
+        packet("Feedback", (drive * 2) % 1, true);
+        const remaining = (6 - Math.floor(drive * 2) / 2).toFixed(1);
+        label(c, tx(`あと ${remaining} m`, `${remaining} m to go`), 24, 104, theme.fg, 11);
+      } else if (drive < 7) packet("Result", drive - 6, true);
+      else label(c, tx("到着  SUCCEEDED", "Arrived  SUCCEEDED"), 24, 104, theme.ok, 11);
+    } else {
+      u = Math.min(1, time / driveDuration);
+      const count = commandIndex + 1;
+      label(c, tx(`指令 ${count}件目`, `Command ${count}`), 24, 104, theme.accent, 11);
+      label(c, u < 1 ? "0.8 m/s" : tx("0 m/s  停止", "0 m/s  Stop"), 126, 104, theme.fg, 11);
+    }
+    const idleTime = kind === "action" ? t : 0;
+    goal(c, 281, 126, idleTime, 9);
+    bot(c, 40 + 241 * u, 126, 0, theme.accent, 0.85, idleTime);
   };
 }
 

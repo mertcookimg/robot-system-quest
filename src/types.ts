@@ -10,6 +10,14 @@ import type { SfxBank } from "./core/audio";
 export const W = 800;
 export const H = 500;
 
+/** A human reading of the same event, separate from the simulated ROS payload. */
+export interface TopicReading {
+  ja: string;
+  en: string;
+  /** Optional grid built from the same values as the recorded message. */
+  preview?: { kind: "policy"; rows: string[] } | { kind: "rgb8"; width: number; data: number[] };
+}
+
 export interface ClearOptions {
   /**
    * Completed attempt's scoring time in seconds, captured before any result delay.
@@ -79,7 +87,7 @@ export interface GameContext {
   resetStage?(): void;
 
   // === ROS topic monitor ===
-  publish(topic: string, msg: string): void;
+  publish(topic: string, msg: string, reading?: TopicReading): void;
 
   // === Audio ===
   sfx: SfxBank;
@@ -138,7 +146,9 @@ export interface TopicInfo {
 export interface ServiceInfo {
   name: string;
   type: string;
+  /** Node providing the service. */
   node?: string;
+  clients?: string[];
 }
 
 export interface ActionInfo {

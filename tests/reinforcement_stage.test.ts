@@ -6,7 +6,8 @@ import test, { after, afterEach, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { Window } from "happy-dom";
 import { createServer, type ViteDevServer } from "vite";
-import type { GameContext, Stage } from "../src/types";
+import type { GameContext, Stage, TopicReading } from "../src/types";
+import { createReinforcementTrainer, RL_EPISODES } from "../src/lib/reinforcement_model";
 
 let browser: Window;
 let server: ViteDevServer;
@@ -16,6 +17,7 @@ let stage: Stage;
 let awardCalls: Array<{ stars: number; message: string }>;
 let statuses: string[];
 let canvasText: string[];
+let messages: { topic: string; msg: string; reading?: TopicReading }[];
 let scrolls = 0;
 const descriptors = new Map<string, PropertyDescriptor | undefined>();
 
@@ -63,6 +65,7 @@ beforeEach(() => {
   awardCalls = [];
   statuses = [];
   canvasText = [];
+  messages = [];
   scrolls = 0;
   // Canvas drawing is a smoke test only; no pixel or layout assertions are made.
   const canvasContext = new Proxy(
@@ -89,7 +92,8 @@ beforeEach(() => {
     setTimeout: noop,
     shake: noop,
     crash: noop,
-    publish: noop,
+    publish: (topic: string, msg: string, reading?: TopicReading) =>
+      messages.push({ topic, msg, reading }),
     sfx: {},
     ghost: {},
     getBestTime: () => undefined,
@@ -153,6 +157,83 @@ function completedExperiment(): void {
   compare();
 }
 
+function payloads(topic: string): Record<string, string>[] {
+  return messages
+    .filter((m) => m.topic === topic)
+    .map(({ msg }) => {
+      assert.match(msg, /^data: /);
+      const data = JSON.parse(msg.slice(6)) as string;
+      return Object.fromEntries(data.split(" ").map((field) => field.split("=")));
+    });
+}
+
+test("training samples link one real action, observation and reward by episode and step", () => {
+  click("bonus");
+  assert.equal(messages.length, 0);
+  train();
+  assert.equal(messages[0].topic, "/rl/config");
+  assert.equal(payloads("/rl/config")[0].preset, "bonus");
+  const actions = payloads("/rl/action");
+  const observations = payloads("/rl/observation");
+  const rewards = payloads("/rl/reward");
+  assert.ok(actions.length > 1 && actions.length <= 10);
+  assert.equal(observations.length, actions.length);
+  assert.equal(rewards.length, actions.length);
+  const trainer = createReinforcementTrainer("bonus");
+  for (const [i, action] of actions.entries()) {
+    const episode = Number(action.episode);
+    assert.ok(episode > trainer.episode);
+    trainer.step(episode - trainer.episode);
+    const update = trainer.lastUpdate!;
+    const t = update.transition;
+    for (const sample of [action, observations[i], rewards[i]]) {
+      assert.equal(sample.preset, "bonus");
+      assert.equal(sample.episode, String(update.episode));
+      assert.equal(sample.step, String(update.step));
+    }
+    assert.equal(action.action, t.action);
+    assert.equal(action.explored, String(update.explored));
+    assert.equal(action.cell, `${t.state.x + 1},${t.state.y + 1}`);
+    assert.equal(observations[i].from, action.cell);
+    assert.equal(observations[i].to, `${t.nextState.x + 1},${t.nextState.y + 1}`);
+    assert.equal(Number(rewards[i].star), t.rewards.bonus);
+    assert.equal(Number(rewards[i].reward), t.reward);
+  }
+  assert.equal(trainer.episode, RL_EPISODES);
+  const policy = payloads("/rl/policy");
+  assert.equal(policy.length, 1);
+  const rows = policy[0].grid.split("/");
+  assert.equal(rows.length, 5);
+  assert.equal(rows[0][3], "#");
+  assert.equal(rows[2][6], "G");
+  const arrows = { up: "↑", down: "↓", left: "←", right: "→" };
+  assert.equal(rows[2][0], arrows[trainer.snapshot()({ x: 0, y: 2 })]);
+  assert.equal(payloads("/rl/evaluate").length, 0);
+  assert.equal(payloads("/rl/evaluation").length, 0);
+});
+
+test("only completed training and a fresh comparison publish policy and evaluation", () => {
+  click("train");
+  frames(3);
+  click("stop");
+  assert.equal(payloads("/rl/policy").length, 0);
+  completedExperiment();
+  assert.deepEqual(
+    messages.slice(-2).map((m) => m.topic),
+    ["/rl/evaluate", "/rl/evaluation"],
+  );
+  assert.equal(payloads("/rl/evaluate")[0].starts, "1,1/1,3/1,5");
+  assert.equal(payloads("/rl/evaluation")[0].current_success, "3/3");
+  const topics = stage.ros2!.state!.topics;
+  assert.deepEqual(new Set(messages.map((m) => m.topic)), new Set(topics.map((t) => t.name)));
+  for (const { topic, reading } of messages) assert.ok(reading?.ja && reading.en, topic);
+  const count = messages.length;
+  click("details");
+  click("replay");
+  frames(40);
+  assert.equal(messages.length, count);
+});
+
 test("600 trials finish within 2.1 simulated seconds and all three results appear immediately", () => {
   assert.equal(visible(button("train")), true);
   assert.equal(visible(button("compare")), false);
@@ -192,6 +273,19 @@ test("the default preview ends after a short first-start excerpt without playing
   frames(100);
   assert.ok(canvasText.includes("Same start 1 / 3"));
   assert.equal(element("cards").textContent, results);
+});
+
+test("only starting training or a preview reveals an offscreen board", () => {
+  const board = document.getElementById("game")!;
+  board.getBoundingClientRect = () => new browser.DOMRect(0, -260, 320, 200);
+  click("train");
+  assert.equal(scrolls, 1);
+  until(() => visible(button("compare")), 21);
+  assert.equal(scrolls, 1);
+  click("compare");
+  assert.equal(scrolls, 2);
+  until(() => !visible(button("show-results")), 35);
+  assert.equal(scrolls, 2);
 });
 
 test("training and preview finish without taking focus from terminal inspection", () => {

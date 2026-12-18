@@ -7,7 +7,7 @@ import { theme, themeColor, withA } from "../../core/theme";
 import { stageColor } from "../../lib/stage_colors";
 import type { GameContext, Stage } from "../../types";
 import { defineStage } from "../../core/stage_def";
-import { mountLabCompletion, mountLabWorkbench } from "../../lib/lab_completion";
+import { mountLabCompletion, mountLabWorkbench, revealLabScene } from "../../lib/lab_completion";
 import { onLangChange, tx } from "../../i18n";
 import { clearBackground, drawRobotBody } from "../../lib/draw";
 import { registerOverlayPad, unregisterOverlayPad } from "../../lib/overlaypad";
@@ -52,16 +52,21 @@ const colorName = (instruction: VlaInstruction | null) =>
     : instruction === "blue"
       ? tx("青い箱", "Blue box")
       : tx("未到達", "Neither box");
-const actionName = (action: VlaAction) =>
-  ({
-    up: tx("↑ 上へ", "↑ Up"),
-    right: tx("→ 右へ", "→ Right"),
-    down: tx("↓ 下へ", "↓ Down"),
-    left: tx("← 左へ", "← Left"),
-    stop: tx("■ 止まる", "■ Stop"),
-  })[action];
+const moves = {
+  up: { ja: "↑ 上へ", en: "↑ Up" },
+  right: { ja: "→ 右へ", en: "→ Right" },
+  down: { ja: "↓ 下へ", en: "↓ Down" },
+  left: { ja: "← 左へ", en: "← Left" },
+  stop: { ja: "■ 止まる", en: "■ Stop" },
+};
+const actionName = (action: VlaAction) => tx(moves[action].ja, moves[action].en);
 const STEP_SECONDS = 0.32;
 const MAX_STEPS = 20;
+const TOPIC_INSTRUCTION = "/vla/instruction";
+const TOPIC_SCENE = "/vla/scene";
+const TOPIC_IMAGE = "/vla/image";
+const TOPIC_COMMAND = "/vla/command";
+const TOPIC_ACTION = "/vla/action";
 
 export function makeVlaLab(): Stage {
   let g: GameContext;
@@ -103,18 +108,48 @@ export function makeVlaLab(): Stage {
       ?.querySelector<HTMLButtonElement>(`button[data-action="${action}"]`)
       ?.focus({ preventScroll: true });
   }
-  function observe(): void {
+  function observe(record: boolean): void {
+    if (record) {
+      const { robot, red, blue } = scene;
+      const positions = `robot=(${robot.x},${robot.y}) red=(${red.x},${red.y}) blue=(${blue.x},${blue.y})`;
+      g.publish(TOPIC_SCENE, `data: ${JSON.stringify(positions)}`, {
+        ja: `左上が (0,0)。ロボットは (${robot.x},${robot.y})、赤い箱は (${red.x},${red.y})、青い箱は (${blue.x},${blue.y}) です。`,
+        en: `From the top left (0,0), robot (${robot.x},${robot.y}), red box (${red.x},${red.y}), blue box (${blue.x},${blue.y}).`,
+      });
+    }
     pixels = renderVlaImage(scene);
+    if (record) {
+      // Encode the model's normalized input as the same RGB bytes shown on the grid.
+      const image = {
+        height: VLA_HEIGHT,
+        width: VLA_WIDTH,
+        encoding: "rgb8",
+        is_bigendian: 0,
+        step: VLA_WIDTH * 3,
+        data: Array.from(pixels, (value) => Math.round(value * 255)),
+      };
+      g.publish(TOPIC_IMAGE, JSON.stringify(image), {
+        ja: `${steps ? `${steps}手目の後` : "開始時"}の画像。緑がロボット、赤と青が箱です。重なると黄色か水色になります。`,
+        en: `Image ${steps ? `after step ${steps}` : "at the start"}. Green is the robot. Overlap with the red or blue box appears yellow or cyan.`,
+        preview: { kind: "rgb8", width: image.width, data: image.data },
+      });
+    }
     prediction = predictVla(pixels, instruction);
   }
-  function prepare(): void {
+  function prepare(forRun = false): void {
     scene = copyScene(VLA_SCENES[layout]);
     previousPosition = { ...scene.robot };
     path = [{ ...scene.robot }];
     steps = 0;
     clock = 0;
     note = "ready";
-    observe();
+    if (forRun) {
+      g.publish(TOPIC_INSTRUCTION, `data: ${JSON.stringify(instruction)}`, {
+        ja: `今回の指示は「${instruction === "red" ? "赤い箱へ" : "青い箱へ"}」です。`,
+        en: `For this run, go to the ${instruction} box.`,
+      });
+    }
+    observe(forRun);
     if (!lastRun) changed = "none";
     else {
       const imageChanged = !sameImage(lastRun.initialImage, Array.from(pixels));
@@ -423,7 +458,7 @@ export function makeVlaLab(): Stage {
       instruction = instruction === "red" ? "blue" : "red";
       prepare();
     } else if (action === "run" || action === "replay") {
-      prepare();
+      prepare(true);
       initialImage = Array.from(pixels);
       firstAction = prediction.action;
       running = true;
@@ -447,7 +482,8 @@ export function makeVlaLab(): Stage {
       );
     }
     refresh();
-    if (action === "run" || action === "replay") {
+    if ((action === "run" || action === "replay") && !isStageInteractionBlocked()) {
+      revealLabScene(g.canvas);
       focus("pause");
     }
     if (action === "next-language" || action === "next-vision") focus("run");
@@ -485,16 +521,25 @@ export function makeVlaLab(): Stage {
     if (clock < STEP_SECONDS) return;
     clock -= STEP_SECONDS;
     const action = prediction.action;
+    g.publish(TOPIC_COMMAND, `data: ${JSON.stringify(action)}`, {
+      ja: `画像と指示から、モデルが${steps + 1}手目に「${moves[action].ja}」を選びました。`,
+      en: `From the image and instruction, the model chose ${moves[action].en} for step ${steps + 1}.`,
+    });
     previousPosition = { ...scene.robot };
     const transition = stepVla(scene, action, instruction);
     scene = transition.scene;
     steps++;
     path.push({ ...scene.robot });
-    observe();
+    observe(true);
     const completed = transition.atTarget || action === "stop" || steps >= MAX_STEPS;
+    const target = transition.atTarget;
     g.publish(
-      "/vla/action",
-      `data: ${JSON.stringify(`instruction=${instruction} action=${action} step=${steps} at_target=${transition.atTarget} completed=${completed}`)}`,
+      TOPIC_ACTION,
+      `data: ${JSON.stringify(`instruction=${instruction} action=${action} step=${steps} at_target=${target} completed=${completed} layout=${layout + 1} first_action=${firstAction}`)}`,
+      {
+        ja: `配置${layout + 1}・${instruction === "red" ? "赤" : "青"}い箱へ。初手は${moves[firstAction].ja}。${steps}手目は${moves[action].ja}。${target ? "目標に到達" : completed ? "未到達で終了" : "移動中"}。`,
+        en: `Layout ${layout + 1} · Go to ${instruction}. First move ${moves[firstAction].en}. Step ${steps} · ${moves[action].en}. ${target ? "Reached target" : completed ? "Ended short of target" : "Moving"}.`,
+      },
     );
     if (completed) completeRun();
     else refresh();
@@ -586,32 +631,67 @@ export function makeVlaLab(): Stage {
     id: "vla_lab",
     name: "VLA Mini Lab",
     lesson: "Vision + Language → Action",
-    lessonCmd: "",
+    lessonCmd: `ros2 topic echo ${TOPIC_ACTION}`,
     get ros2() {
       return {
         title: tx("VLAミニラボ", "VLA Mini Lab"),
         summary: tx(
-          "ブラウザ内の疑似ノードから、実行した動作・指示・到達判定を記録します。topic echoは直近の記録を表示します。実際のROS 2プロセスや実機には接続しません。",
-          "A simulated browser node records executed actions, instructions and target arrival. Topic echo displays recent log snapshots; it does not connect to ROS 2 processes or physical hardware.",
+          "画像と赤・青の指示から、学習済みモデルが次の1手を選びます。ロボットが動くとカメラが新しい配置を画像にし、次の判断に使います。評価用ノードは実行した動作と到達判定を記録します。",
+          "A pretrained policy uses an image and a red or blue instruction to choose one move. The camera turns the updated scene into the next image. The evaluator logs the move and checks whether the robot reached its target.",
         ),
-        msgTypes: ["std_msgs/msg/String"],
+        msgTypes: ["std_msgs/msg/String", "sensor_msgs/msg/Image"],
         cli: [
-          "ros2 topic echo /vla/action",
+          `ros2 topic echo ${TOPIC_ACTION}`,
+          `ros2 topic echo ${TOPIC_INSTRUCTION}`,
+          `ros2 topic echo ${TOPIC_IMAGE}`,
+          `ros2 topic echo ${TOPIC_COMMAND}`,
+          `ros2 topic echo ${TOPIC_SCENE}`,
           "ros2 topic list -t",
-          "ros2 topic info /vla/action",
-          "ros2 topic type /vla/action",
+          `ros2 topic info ${TOPIC_ACTION}`,
+          `ros2 topic type ${TOPIC_ACTION}`,
           "ros2 node list",
           "ros2 node info /vla_policy",
+          "ros2 interface show sensor_msgs/msg/Image",
           "ros2 interface show std_msgs/msg/String",
         ],
         realWorld: tx(
-          "動作の指令と環境での結果を別々に確認するための診断ログです。VLAの入力画像そのものをROS画像トピックとして配信する実装ではありません。",
-          "Diagnostic logs distinguish a chosen action from its observed outcome. This lesson does not publish its input pixels as a ROS image topic.",
+          "ブラウザ内で処理の役割をROS 2のノードとTopicに見立てています。モデルに渡すのは7×5の画像と指示です。マスの座標は画像の生成と到達判定に使います。/vla/commandは動く前の指令、/vla/actionは動いた後の記録です。",
+          "This browser simulation represents each role as a ROS 2 node. The policy receives a 7×5 image and an instruction. Grid coordinates are used for rendering and evaluation. Compare the command before each move on /vla/command with the outcome logged on /vla/action.",
         ),
         state: {
-          nodes: ["/vla_policy"],
+          nodes: [
+            "/instruction_input",
+            "/vla_camera",
+            "/vla_policy",
+            "/robot_simulator",
+            "/vla_evaluator",
+          ],
           topics: [
-            { name: "/vla/action", type: "std_msgs/msg/String", pub: ["/vla_policy"], sub: [] },
+            {
+              name: TOPIC_INSTRUCTION,
+              type: "std_msgs/msg/String",
+              pub: ["/instruction_input"],
+              sub: ["/vla_policy", "/vla_evaluator"],
+            },
+            {
+              name: TOPIC_IMAGE,
+              type: "sensor_msgs/msg/Image",
+              pub: ["/vla_camera"],
+              sub: ["/vla_policy"],
+            },
+            {
+              name: TOPIC_COMMAND,
+              type: "std_msgs/msg/String",
+              pub: ["/vla_policy"],
+              sub: ["/robot_simulator", "/vla_evaluator"],
+            },
+            {
+              name: TOPIC_SCENE,
+              type: "std_msgs/msg/String",
+              pub: ["/robot_simulator"],
+              sub: ["/vla_camera", "/vla_evaluator"],
+            },
+            { name: TOPIC_ACTION, type: "std_msgs/msg/String", pub: ["/vla_evaluator"] },
           ],
           services: [],
         },

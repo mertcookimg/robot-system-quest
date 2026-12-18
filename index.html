@@ -630,6 +630,23 @@
           <span id="lesson-brief-subtitle"></span>
         </div>
         <button
+          id="lesson-graph-toggle"
+          class="lesson-graph-toggle"
+          type="button"
+          aria-expanded="false"
+          aria-controls="lesson-graph"
+        >
+          <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
+            <g fill="none" stroke="currentColor" stroke-width="1.6">
+              <path d="M6 10h4V4h4M10 10v6h4" />
+              <circle cx="3.5" cy="10" r="2.5" />
+              <rect x="14" y="1.5" width="5" height="5" rx="1" />
+              <rect x="14" y="13.5" width="5" height="5" rx="1" />
+            </g>
+          </svg>
+          rqt_graph
+        </button>
+        <button
           id="lesson-brief-guide"
           class="lesson-brief-guide"
           type="button"
@@ -641,6 +658,67 @@
         </button>
       </div>
       <p id="lesson-observe" class="lesson-observe"></p>
+      <section id="lesson-graph" class="lesson-graph" hidden aria-labelledby="lesson-graph-toggle">
+        <div class="ros-legend">
+          <strong>
+            <span class="i18n-ja">模擬通信の構成図</span>
+            <span class="i18n-en">Simulated graph</span>
+          </strong>
+          <span class="ros-node-key">
+            <span class="i18n-ja">ノード</span><span class="i18n-en">Node</span>
+          </span>
+          <span class="ros-topic-key">
+            <span class="i18n-ja">トピック</span><span class="i18n-en">Topic</span>
+          </span>
+          <span class="ros-message-key">
+            <span class="i18n-ja">配信履歴あり</span><span class="i18n-en">Message recorded</span>
+          </span>
+        </div>
+        <div id="lesson-graph-overview" class="ros-overview" hidden></div>
+        <div id="lesson-graph-map" class="ros-map"></div>
+        <div id="lesson-graph-info" class="ros-info"></div>
+        <details class="learning-details ros-reading">
+          <summary>
+            <span class="i18n-ja">図の読み方と名前のルール</span>
+            <span class="i18n-en">How to read the graph and names</span>
+          </summary>
+          <ul class="i18n-ja">
+            <li>
+              名前を選ぶと、その役割や通信相手が分かります。実線は「配信するノード → トピック →
+              購読するノード」の順にたどります。
+            </li>
+            <li>
+              破線の両矢印は教材用に加えた往復の通信です。サービスは要求と応答、アクションはゴールと途中の進み具合、最後の結果を示します。
+            </li>
+            <li>
+              この図は実行前から教材の接続を示します。観察用の出力など、受け手を描いていないものもあります。緑の点は配信の記録がある印です。
+            </li>
+            <li>
+              先頭の / はルートを表します。例えばルート直下のノード名 command_node
+              は、図や端末では完全修飾名 /command_node と表示されます。
+            </li>
+          </ul>
+          <ul class="i18n-en">
+            <li>
+              Select a name to see its role and connections. Follow solid arrows from a publishing
+              node through a topic to a subscribing node.
+            </li>
+            <li>
+              Dashed double arrows add two-way exchanges for this lesson. Services carry a request
+              and reply. Actions carry a goal, progress feedback and a final result.
+            </li>
+            <li>
+              The graph shows the planned connections even before you run the lesson. Some outputs
+              have no receiver shown. A green dot marks a recorded message.
+            </li>
+            <li>
+              The leading / marks the root namespace. For example, a node named command_node at the
+              root appears as /command_node in the graph and terminal. This is its fully qualified
+              name.
+            </li>
+          </ul>
+        </details>
+      </section>
       <details id="lesson-instructions" class="learning-details">
         <summary>
           <span class="i18n-ja">操作とクリア条件</span

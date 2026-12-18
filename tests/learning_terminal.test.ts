@@ -14,10 +14,25 @@ import { evaluateWorldAction, WORLD_INITIAL } from "../src/lib/world_model";
 const ids = ["imitation_learning", "reinforcement_learning", "vla_lab", "world_model"] as const;
 type LessonId = (typeof ids)[number];
 const contracts = {
-  imitation_learning: { node: "/imitation_lab", topic: "/imitation/data", panel: ".imitation-lab" },
-  reinforcement_learning: { node: "/rl_lab", topic: "/learning", panel: ".reinforcement-lab" },
-  vla_lab: { node: "/vla_policy", topic: "/vla/action", panel: ".vla-lab" },
-  world_model: { node: "/world_model_planner", topic: "/world_model/trial", panel: ".world-lab" },
+  imitation_learning: {
+    node: "/demo_recorder",
+    topic: "/imitation/data",
+    panel: ".imitation-lab",
+    subscribers: [],
+  },
+  reinforcement_learning: {
+    node: "/rl_agent",
+    topic: "/learning",
+    panel: ".reinforcement-lab",
+    subscribers: ["/rl_lab"],
+  },
+  vla_lab: { node: "/vla_evaluator", topic: "/vla/action", panel: ".vla-lab", subscribers: [] },
+  world_model: {
+    node: "/world_model_planner",
+    topic: "/world_model/trial",
+    panel: ".world-lab",
+    subscribers: ["/world_simulator", "/world_evaluator"],
+  },
 } as const;
 let browser: Window;
 let server: ViteDevServer;
@@ -197,6 +212,8 @@ function publishFromLesson(id: LessonId): void {
   if (id === "imitation_learning") {
     click(id, "manual");
     click(id, "start");
+    const stops = document.querySelectorAll('.imitation-lab button[data-action="stop"]');
+    assert.equal([...stops].filter((button) => !button.closest("[hidden]")).length, 1);
   } else if (id === "reinforcement_learning") click(id, "train");
   else if (id === "vla_lab") click(id, "run");
   else {
@@ -209,15 +226,25 @@ function publishFromLesson(id: LessonId): void {
 for (const id of ids) {
   test(`${id}: terminal inspects its declared graph and the real lesson's messages`, () => {
     load(id);
-    const { node, topic } = contracts[id];
+    const { node, topic, subscribers } = contracts[id];
     const concept = manager.getCurrent().ros2;
     assert.ok(concept?.state, "Lesson must supply the graph used by the terminal");
-    assert.deepEqual(run("ros2 node list"), [node]);
+    assert.deepEqual(run("ros2 node list"), concept.state.nodes);
+    assert.ok(concept.state.nodes.length >= 5);
+    assert.ok(concept.state.topics.length >= 5);
+    for (const name of concept.state.nodes) {
+      assert.ok(
+        concept.state.topics.some((t) => t.pub?.includes(name) || t.sub?.includes(name)),
+        name,
+      );
+    }
     assert.ok(run("ros2 topic list -t").includes(`${topic} [std_msgs/msg/String]`));
     assert.deepEqual(run(`ros2 topic type ${topic}`), ["std_msgs/msg/String"]);
     const info = run(`ros2 topic info ${topic}`);
     assert.ok(info.includes("Publisher count: 1"));
-    assert.ok(info.includes("Subscription count: 0"));
+    assert.ok(info.includes(`  ${node} : std_msgs/msg/String`));
+    assert.ok(info.includes(`Subscription count: ${subscribers.length}`));
+    for (const sub of subscribers) assert.ok(info.includes(`  ${sub} : std_msgs/msg/String`));
     assert.match(run(`ros2 node info ${node}`).join("\n"), new RegExp(topic));
     assert.deepEqual(run("ros2 interface show std_msgs/msg/String"), ["string data"]);
     assert.deepEqual(run("ros2 service list"), ["(no services in this stage)"]);
@@ -239,7 +266,12 @@ for (const id of ids) {
     assert.ok(messages.length > 0);
     for (const message of messages) {
       assert.match(message.msg, /^data: /);
+      assert.ok(message.reading?.ja && message.reading.en);
       assert.equal(typeof JSON.parse(message.msg.slice(6)), "string");
+    }
+    if (id === "vla_lab") {
+      assert.match(messages[0].msg, /layout=1 first_action=left/);
+      assert.match(messages[0].reading!.ja, /赤い箱.+左へ/);
     }
     const echoed = run(`ros2 topic echo ${topic}`);
     for (const message of messages) assert.ok(echoed.includes(message.msg));
@@ -261,6 +293,32 @@ for (const id of ids) {
   });
 }
 
+function checkLabRecords(): void {
+  for (const { name, type, pub, sub } of manager.getCurrent().ros2!.state!.topics) {
+    const record = monitor.latestMessage(name);
+    assert.ok(record?.reading?.ja && record.reading.en, name);
+    assert.ok(run(`ros2 topic echo ${name}`).includes(record.msg), name);
+    const endpoints = run(`ros2 topic info ${name}`);
+    for (const node of [...(pub ?? []), ...(sub ?? [])]) {
+      assert.ok(endpoints.includes(`  ${node} : ${type}`), name);
+    }
+  }
+}
+
+test("L23 publishes the image, instruction, chosen move, simulated scene and evaluation", () => {
+  load("vla_lab");
+  publishFromLesson("vla_lab");
+  checkLabRecords();
+  assert.deepEqual(run("ros2 topic type /vla/image"), ["sensor_msgs/msg/Image"]);
+  const frame = monitor.latestMessage("/vla/image")!;
+  const { width, data } = JSON.parse(frame.msg);
+  assert.deepEqual(frame.reading?.preview, { kind: "rgb8", width, data });
+  const inputs = run("ros2 node info /vla_policy").join("\n");
+  assert.match(inputs, /\/vla\/image/);
+  assert.match(inputs, /\/vla\/instruction/);
+  assert.doesNotMatch(inputs, /\/vla\/scene/);
+});
+
 test("L21 reports actual data collection, completed fitting and three-course evaluation", () => {
   load("imitation_learning");
   publishFromLesson("imitation_learning");
@@ -270,11 +328,7 @@ test("L21 reports actual data collection, completed fitting and three-course eva
   untilMessage("/imitation/training");
   click("imitation_learning", "compare");
   untilMessage("/imitation/evaluation", 500);
-  for (const topic of ["/imitation/data", "/imitation/training", "/imitation/evaluation"]) {
-    const saved = monitor.recentMessages(topic).at(-1)!;
-    assert.ok(saved);
-    assert.ok(run(`ros2 topic echo ${topic}`).includes(saved.msg));
-  }
+  checkLabRecords();
 });
 
 test("L21 recording and evaluation finish without taking terminal focus or scrolling", () => {
@@ -373,7 +427,18 @@ test("L22 evaluation and L24 actual result can be inspected after their real com
   click("reinforcement_learning", "compare");
   const evaluation = monitor.recentMessages("/rl/evaluation").at(-1);
   assert.ok(evaluation);
+  assert.match(evaluation.msg, /baseline_preset=goal/);
+  assert.match(evaluation.reading!.ja, /ゴール到達/);
+  for (let i = 0; i < 5; i++) manager.getCurrent().update(0.1);
+  assert.match(monitor.latestMessage("/learning")!.reading!.ja, /最後の1回/);
   assert.ok(run("ros2 topic echo /rl/evaluation").includes(evaluation.msg));
+  checkLabRecords();
+  const policy = monitor.latestMessage("/rl/policy")!;
+  const preview = policy.reading?.preview;
+  assert.ok(preview?.kind === "policy");
+  assert.equal(preview.rows.length, 5);
+  assert.ok(preview.rows.every((row) => row.length === 7));
+  assert.ok(policy.msg.includes(`grid=${preview.rows.join("/")}`));
   load("world_model");
   publishFromLesson("world_model");
   untilMessage("/world_model/result", 25);
@@ -389,7 +454,12 @@ test("L22 evaluation and L24 actual result can be inspected after their real com
   assert.equal(Number(fields.predicted_x), expected.prediction.finalX);
   assert.equal(Number(fields.actual_x), expected.actual.finalX);
   assert.equal(Number(fields.prediction_error_m), expected.error);
+  assert.equal(Number(fields.initial_x), WORLD_INITIAL.x);
+  assert.ok(result.reading!.ja.includes((expected.actual.finalX - WORLD_INITIAL.x).toFixed(3)));
+  assert.ok(result.reading!.en.includes((expected.prediction.finalX - WORLD_INITIAL.x).toFixed(3)));
+  assert.ok(result.reading!.ja.includes("実行 #1"));
   assert.ok(run("ros2 topic echo /world_model/result").includes(result.msg));
+  checkLabRecords();
 });
 
 test("stage transitions clear old topic data, terminal history and command choices", () => {
@@ -519,7 +589,6 @@ test("terminal keyboard history stays local and doctor reports the simulated gra
   }
   const diagnostic = run("ros2 doctor").join("\n");
   assert.match(diagnostic, /simulat/i);
-  assert.match(diagnostic, /1 node/);
-  assert.match(diagnostic, /2 topic/);
+  assert.match(diagnostic, /5 nodes, 6 topics/);
   assert.doesNotMatch(diagnostic, /All 1 checks passed/);
 });

@@ -530,7 +530,7 @@ export function makeFeedbackController(): Stage {
           }
         : comparison.hint(),
     lesson: "Feedback (odom)",
-    lessonCmd: "ros2 topic echo /robot/odometry/odometry",
+    lessonCmd: `ros2 topic echo ${TOPIC_ODOM}`,
     ros2: {
       title: tx(
         "Feedback — Odometryを使って正三角形を描く",
@@ -542,9 +542,9 @@ export function makeFeedbackController(): Stage {
         "時間ではなくOdometryの推定結果を使って各辺と回転を終えます。",
       msgTypes: ["geometry_msgs/msg/Twist", "nav_msgs/msg/Odometry"],
       cli: [
-        "ros2 topic echo /robot/odometry/odometry",
-        "ros2 topic echo /robot/manual_control/cmd_vel",
-        "ros2 topic info /robot/odometry/odometry",
+        `ros2 topic echo ${TOPIC_ODOM}`,
+        `ros2 topic echo ${TOPIC_CMD}`,
+        `ros2 topic info ${TOPIC_ODOM}`,
       ],
       python: `import math, numpy as np, rclpy
 from rclpy.node import Node
@@ -556,9 +556,9 @@ class RobotFeedbackControl(Node):
     def __init__(self):
         super().__init__('robot_feedback_control')
         self.cmd_vel_pub = self.create_publisher(
-            Twist, '/robot/manual_control/cmd_vel', 10)
+            Twist, '${TOPIC_CMD}', 10)
         self.create_subscription(
-            Odometry, '/robot/odometry/odometry',
+            Odometry, '${TOPIC_ODOM}',
             self.callback_odom, 10)
         self.x = self.y = self.yaw = None
         while self.x is None:
@@ -608,13 +608,13 @@ class RobotFeedbackControl(Node):
         nodes: ["/robot_feedback_control", "/robot_node"],
         topics: [
           {
-            name: "/robot/manual_control/cmd_vel",
+            name: TOPIC_CMD,
             type: "geometry_msgs/msg/Twist",
             pub: ["/robot_feedback_control"],
             sub: ["/robot_node"],
           },
           {
-            name: "/robot/odometry/odometry",
+            name: TOPIC_ODOM,
             type: "nav_msgs/msg/Odometry",
             pub: ["/robot_node"],
             sub: ["/robot_feedback_control"],

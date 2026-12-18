@@ -6,11 +6,13 @@
 // the terminal queries `recentMessages()`, the main loop calls `render()`.
 
 import { getLang } from "../i18n";
+import type { TopicReading } from "../types";
 
 export interface TopicEntry {
   ts: number;
   topic: string;
   msg: string;
+  reading?: TopicReading;
 }
 
 const MAX_ENTRIES = 14;
@@ -20,8 +22,8 @@ const log: TopicEntry[] = [];
 // Topics are stage-defined; both histories are cleared on stage load/restart.
 const topicLogs = new Map<string, TopicEntry[]>();
 
-export function publish(topic: string, msg: string): void {
-  const entry = { ts: performance.now() / 1000, topic, msg };
+export function publish(topic: string, msg: string, reading?: TopicReading): void {
+  const entry = { ts: performance.now() / 1000, topic, msg, reading };
   log.push(entry);
   if (log.length > MAX_ENTRIES) log.shift();
   const entries = topicLogs.get(topic) ?? [];
@@ -40,6 +42,11 @@ export function recentMessages(topic?: string, n = 10): TopicEntry[] {
   return filtered.slice(-n);
 }
 
+/** Look up graph activity without copying each topic's history on every frame. */
+export function latestMessage(topic: string): TopicEntry | undefined {
+  return topicLogs.get(topic)?.at(-1);
+}
+
 function topicColor(topic: string): string {
   if (topic.includes("cmd_vel")) return "var(--accent)";
   if (topic.includes("scan")) return "var(--accent-2)";
@@ -52,10 +59,18 @@ function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+// The loop visits the monitor every frame. Keep the DOM stable between messages.
+const rendered = new WeakMap<HTMLElement, { latest?: TopicEntry; lang: string }>();
+
 export function render(el: HTMLElement): void {
+  const latest = log.at(-1);
+  const lang = getLang();
+  const previous = rendered.get(el);
+  if (previous && previous.latest === latest && previous.lang === lang) return;
+  rendered.set(el, { latest, lang });
   if (log.length === 0) {
     const wait =
-      getLang() === "ja"
+      lang === "ja"
         ? "// 待機中... ステージで操作するとメッセージが流れます"
         : "// idle... move on a stage to see messages";
     el.innerHTML = `<span class="dim">$ ros2 topic echo &lt;topic&gt;\n${wait}</span>`;

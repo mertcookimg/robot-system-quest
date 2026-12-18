@@ -41,8 +41,10 @@ export function getLessonVideo(id: string, lang: Lang): { href: string; time: st
   };
 }
 
-/** The recording predates the replacement recovery exercise. Keep that distinction visible. */
+/** Flag chapters that still show an earlier exercise. */
 export function getLessonVideoNote(id: string, lang: Lang): string | undefined {
+  if (id === "service_builder")
+    return lang === "ja" ? "旧版の動画（ランプ操作）" : "Earlier video (lamp control)";
   if (id !== "behavior_tree") return;
   return lang === "ja" ? "旧版の動画（ルール編集）" : "Earlier video (rule editor)";
 }

@@ -1,645 +1,172 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
-import { stageColor } from "../../lib/stage_colors";
-import { drawWrappedText } from "../../lib/canvas_text";
-
-// pubsub: Pub/Sub Basics — feel the core ROS 2 concept via a puzzle.
-// Drag a wire from an output port (right side) to an input port (left side).
-// Both topic name and msgType must match for the wire to stick — that's
-// the ROS contract.
-// Once everything is wired correctly, pseudo-publishing starts and the
-// robot drives toward the GOAL.
-import { W, type Stage, type GameContext } from "../../types";
-import { theme, themeColor, withA } from "../../core/theme";
-
+import type { Stage, GameContext } from "../../types";
 import { defineStage } from "../../core/stage_def";
+import { onLangChange, tx } from "../../i18n";
 import { lessonFlow } from "../../learning/lesson_flow";
-import { drawHint, drawRobotBody, drawRobotLabel, COLORS, clearBackground } from "../../lib/draw";
-import { Particles } from "../../lib/particles";
-import { canvasInteractionRadius } from "../../lib/canvas_touch";
-import { readStageGamepads } from "../../lib/stage_gamepads";
-import { t, tx } from "../../i18n";
+import {
+  CommunicationBuilder,
+  VELOCITY_PORTS,
+  START_X,
+  GOAL_X,
+  TRACK_Y,
+  PX_PER_M,
+} from "../../lib/communication_builder";
+import { COMMAND_PERIOD } from "../../learning/velocity_stream";
+import { fmtTwist } from "../../lib/draw";
 
-interface Port {
-  id: string;
-  nodeId: string;
-  kind: "in" | "out";
-  topic: string;
-  msgType: string;
-  offX: number;
-  offY: number;
-}
-
-interface NodeCard {
-  id: string;
-  name: string;
-  desc: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-interface WireData {
-  fromPortId: string;
-  toPortId: string;
-  valid: boolean;
-  errorReason?: string;
-}
-
-const NODES: NodeCard[] = [
-  { id: "controller", name: "command_node", desc: "", x: 50, y: 80, w: 280, h: 140 },
-  { id: "motor", name: "robot_node", desc: "", x: 470, y: 80, w: 280, h: 140 },
-];
-
-// Minimal 1 publisher + 1 subscriber setup — a single wire conveys the
-// essence of Pub/Sub.
-const PORTS: Port[] = [
-  {
-    id: "c_out",
-    nodeId: "controller",
-    kind: "out",
-    topic: "/cmd_vel",
-    msgType: "geometry_msgs/msg/Twist",
-    offX: 280,
-    offY: 90,
-  },
-  {
-    id: "m_in_cmd",
-    nodeId: "motor",
-    kind: "in",
-    topic: "/cmd_vel",
-    msgType: "geometry_msgs/msg/Twist",
-    offX: 0,
-    offY: 90,
-  },
-];
-
-const REQUIRED: { from: string; to: string }[] = [{ from: "c_out", to: "m_in_cmd" }];
-
-const TYPE_COLORS: Record<string, string> = {
-  "geometry_msgs/msg/Twist": "#075f93",
-  "nav_msgs/msg/Odometry": "#6d42b5",
-};
-
-const ROBOT_START_X = 100;
-const ROBOT_GOAL_X = 700;
-const ROBOT_Y = 410;
+const LINEAR_SPEED_MPS = 0.8;
+const EPSILON = 1e-9;
 
 export function makePubsub(): Stage {
   let g!: GameContext;
-  const wires: WireData[] = [];
-  const particles = new Particles();
-  let dragFrom: Port | null = null;
-  let mouseX = 0,
-    mouseY = 0;
-  let robotX = ROBOT_START_X;
+  const link = new CommunicationBuilder("Topic", VELOCITY_PORTS);
+  let robotX = START_X;
   let elapsed = 0;
   let pubAcc = 0;
+  let commandAge = Infinity;
+  let sent = 0;
+  let speed = 0;
   let cleared = false;
-  let allValid = false;
+  let offLang: (() => void) | undefined;
 
-  // Pad / keyboard navigation (works without a mouse).
-  let focusedPortIdx = 0;
-  const inpPrev = { left: false, right: false, up: false, down: false, a: false, b: false };
-  let lastMouseAt = 0;
-  let lastPadAt = 0;
-
-  let onMouseDown: ((e: MouseEvent) => void) | null = null;
-  let onMouseMove: ((e: MouseEvent) => void) | null = null;
-  let onMouseUp: ((e: MouseEvent) => void) | null = null;
-  let onMouseLeave: (() => void) | null = null;
-
-  function portAbsPos(p: Port): { x: number; y: number } {
-    const node = NODES.find((n) => n.id === p.nodeId)!;
-    return { x: node.x + p.offX, y: node.y + p.offY };
-  }
-
-  function portAt(x: number, y: number): Port | null {
-    const hitRadius = canvasInteractionRadius(g.canvas, 28, 28);
-    for (const p of PORTS) {
-      const pos = portAbsPos(p);
-      const dx = x - pos.x,
-        dy = y - pos.y;
-      if (dx * dx + dy * dy < hitRadius * hitRadius) return p;
-    }
-    return null;
-  }
-
-  function wireAt(x: number, y: number): number {
-    const hitRadius = canvasInteractionRadius(g.canvas, 16, 24);
-    for (let i = 0; i < wires.length; i++) {
-      const w = wires[i];
-      const p1 = portAbsPos(PORTS.find((p) => p.id === w.fromPortId)!);
-      const p2 = portAbsPos(PORTS.find((p) => p.id === w.toPortId)!);
-      for (let t = 0.1; t <= 0.9; t += 0.1) {
-        const cpx = (p1.x + p2.x) / 2;
-        const xi = bezierAt(p1.x, cpx, cpx, p2.x, t);
-        const yi = bezierAt(p1.y, p1.y, p2.y, p2.y, t);
-        const dx = x - xi,
-          dy = y - yi;
-        if (dx * dx + dy * dy < hitRadius * hitRadius) return i;
-      }
-    }
-    return -1;
-  }
-
-  function snapTarget(from: Port, x: number, y: number): Port | null {
-    const maxSideways = canvasInteractionRadius(g.canvas, 48, 32);
-    for (const target of PORTS) {
-      if (target.kind === from.kind) continue;
-      const a = portAbsPos(from);
-      const b = portAbsPos(target);
-      const vx = b.x - a.x;
-      const vy = b.y - a.y;
-      const lengthSq = vx * vx + vy * vy;
-      const progress = ((x - a.x) * vx + (y - a.y) * vy) / lengthSq;
-      const sideways = Math.abs((x - a.x) * vy - (y - a.y) * vx) / Math.sqrt(lengthSq);
-      if (progress >= 0.42 && sideways <= maxSideways) return target;
-    }
-    return null;
-  }
-
-  function checkAllValid(): boolean {
-    return REQUIRED.every((req) =>
-      wires.some((w) => w.fromPortId === req.from && w.toPortId === req.to && w.valid),
+  function status() {
+    if (!link.connected)
+      return link.showPorts(
+        sent
+          ? tx(
+              "停止しました。もう一度つなぐと、速度を送り始めます。",
+              "Stopped. Reconnect to resume the stream.",
+            )
+          : tx(
+              "速度を繰り返し送って、ロボットをゴールまで動かそう。",
+              "Send a stream of speeds to drive the robot to the goal.",
+            ),
+      );
+    const count = String(sent).padStart(2, "\u2007");
+    link.show(
+      tx(`速度の指令 → ${speed.toFixed(1)} m/s`, `Velocity → ${speed.toFixed(1)} m/s`),
+      tx(`/cmd_vel　送信 ${count} 回`, `/cmd_vel   ${count} sent`),
+      cleared
+        ? tx(
+            "ゴールに着いたので、速度を0にしました。",
+            "Goal reached. The last command sets the speed to zero.",
+          )
+        : link.animatePackets
+          ? tx(
+              "点1つが速度の指令1回分です。ここでは0.5秒ごとに送ります。",
+              "Each dot is one command. This lesson sends one every half second.",
+            )
+          : tx(
+              "0.5秒ごとに速度の指令を送ります。送信回数を見てみましょう。",
+              "Watch the count increase as a speed command is sent every half second.",
+            ),
     );
   }
 
-  function canvasCoords(e: MouseEvent): { x: number; y: number } {
-    const rect = g.canvas.getBoundingClientRect();
-    const sx = g.canvas.width / rect.width;
-    const sy = g.canvas.height / rect.height;
-    return { x: (e.clientX - rect.left) * sx, y: (e.clientY - rect.top) * sy };
+  // Sample the distance alongside /odom so the digits change only on sends.
+  function updateHud() {
+    g.setHud([
+      "topic: /cmd_vel",
+      `sent: ${sent}`,
+      `linear.x: ${speed.toFixed(1)} m/s`,
+      `distance at send: ${((robotX - START_X) / PX_PER_M).toFixed(2)} m`,
+    ]);
+  }
+
+  function send(value: number, age = 0) {
+    commandAge = age;
+    speed = value;
+    sent++;
+    g.publish("/cmd_vel", fmtTwist(speed, 0));
+    g.publish(
+      "/odom",
+      `nav_msgs/msg/Odometry x:${(robotX / PX_PER_M).toFixed(2)} y:${(TRACK_Y / PX_PER_M).toFixed(2)} theta:0.00`,
+    );
+    updateHud();
+    status();
   }
 
   function init(ctx: GameContext) {
     g = ctx;
+    link.init(g, () => {
+      if (link.connected) {
+        pubAcc = 0;
+        send(LINEAR_SPEED_MPS);
+      } else if (speed) send(0);
+      else status();
+    });
+    offLang = onLangChange(status);
     reset();
-
-    onMouseDown = (e) => {
-      if (cleared) return;
-      const { x, y } = canvasCoords(e);
-      const p = portAt(x, y);
-      if (p) {
-        if (dragFrom && dragFrom.id !== p.id) tryConnect(p);
-        else if (!dragFrom) selectPort(p);
-        return;
-      }
-      if (dragFrom) {
-        cancelSelection();
-        return;
-      }
-      const wIdx = wireAt(x, y);
-      if (wIdx >= 0) {
-        wires.splice(wIdx, 1);
-        g.sfx.click();
-      }
-    };
-    onMouseMove = (e) => {
-      const { x, y } = canvasCoords(e);
-      mouseX = x;
-      mouseY = y;
-      lastMouseAt = performance.now();
-    };
-    onMouseUp = (e) => {
-      if (!dragFrom) return;
-      const { x, y } = canvasCoords(e);
-      const p = portAt(x, y);
-      if (p && p.id !== dragFrom.id) tryConnect(p);
-      else {
-        const target = snapTarget(dragFrom, x, y);
-        if (target) tryConnect(target);
-      }
-    };
-    onMouseLeave = () => cancelSelection();
-    g.canvas.addEventListener("mousedown", onMouseDown);
-    g.canvas.addEventListener("mousemove", onMouseMove);
-    g.canvas.addEventListener("mouseup", onMouseUp);
-    g.canvas.addEventListener("mouseleave", onMouseLeave);
   }
 
   function dispose() {
-    if (onMouseDown) g.canvas.removeEventListener("mousedown", onMouseDown);
-    if (onMouseMove) g.canvas.removeEventListener("mousemove", onMouseMove);
-    if (onMouseUp) g.canvas.removeEventListener("mouseup", onMouseUp);
-    if (onMouseLeave) g.canvas.removeEventListener("mouseleave", onMouseLeave);
-    onMouseDown = onMouseMove = onMouseUp = onMouseLeave = null;
+    link.dispose();
+    offLang?.();
   }
 
   function reset() {
-    wires.length = 0;
-    particles.reset();
-    dragFrom = null;
-    robotX = ROBOT_START_X;
-    elapsed = 0;
-    pubAcc = 0;
+    link.reset();
+    robotX = START_X;
+    speed = sent = pubAcc = elapsed = 0;
+    commandAge = Infinity;
+
     cleared = false;
-    allValid = false;
-    focusedPortIdx = 0;
-    inpPrev.left = inpPrev.right = inpPrev.up = inpPrev.down = inpPrev.a = inpPrev.b = false;
-    lastMouseAt = 0;
-    lastPadAt = 0;
     g.ghost.startRecording();
-    g.setStatus(t("puzzle.status.connect"), "");
-  }
-
-  function selectPort(port: Port) {
-    dragFrom = port;
-    g.sfx.click();
-    g.setStatus(t("pubsub_builder.status.select_other"), "var(--accent)");
-  }
-
-  function cancelSelection() {
-    if (!dragFrom) return;
-    dragFrom = null;
-    g.setStatus(t("puzzle.status.connect"), "");
-  }
-
-  // Commit a connection in either selection order (shared by touch / mouse / pad).
-  function tryConnect(otherPort: Port) {
-    if (!dragFrom || otherPort.id === dragFrom.id) return;
-    if (otherPort.kind === dragFrom.kind) {
-      selectPort(otherPort);
-      return;
-    }
-    const fromPort = dragFrom.kind === "out" ? dragFrom : otherPort;
-    const toPort = dragFrom.kind === "in" ? dragFrom : otherPort;
-    const exists = wires.some((w) => w.fromPortId === fromPort.id && w.toPortId === toPort.id);
-    if (!exists) {
-      const valid = fromPort.msgType === toPort.msgType && fromPort.topic === toPort.topic;
-      let errorReason: string | undefined;
-      if (!valid) {
-        if (fromPort.msgType !== toPort.msgType) errorReason = "TYPE MISMATCH";
-        else errorReason = "TOPIC MISMATCH";
-      }
-      wires.push({ fromPortId: fromPort.id, toPortId: toPort.id, valid, errorReason });
-      g.sfx.click();
-      if (valid) g.shake(0.1);
-      else g.sfx.bump();
-    }
-    dragFrom = null;
-  }
-
-  // Pad + keyboard handle port focus and A/B confirm/cancel.
-  function pollPuzzleNav() {
-    const pads = readStageGamepads();
-    let pad: Gamepad | null = null;
-    for (const p of pads) {
-      if (p) {
-        pad = p;
-        break;
-      }
-    }
-    const STICK_DEAD = 0.4;
-    const ax = pad?.axes[0] ?? 0;
-    const ay = pad?.axes[1] ?? 0;
-    const inp = {
-      left: (pad?.buttons[14]?.pressed ?? false) || ax < -STICK_DEAD || g.keys.has("arrowleft"),
-      right: (pad?.buttons[15]?.pressed ?? false) || ax > STICK_DEAD || g.keys.has("arrowright"),
-      up: (pad?.buttons[12]?.pressed ?? false) || ay < -STICK_DEAD || g.keys.has("arrowup"),
-      down: (pad?.buttons[13]?.pressed ?? false) || ay > STICK_DEAD || g.keys.has("arrowdown"),
-      a: (pad?.buttons[0]?.pressed ?? false) || g.keys.has("enter"),
-      b: (pad?.buttons[1]?.pressed ?? false) || g.keys.has("backspace"),
-    };
-    const edge = {
-      left: inp.left && !inpPrev.left,
-      right: inp.right && !inpPrev.right,
-      up: inp.up && !inpPrev.up,
-      down: inp.down && !inpPrev.down,
-      a: inp.a && !inpPrev.a,
-      b: inp.b && !inpPrev.b,
-    };
-    inpPrev.left = inp.left;
-    inpPrev.right = inp.right;
-    inpPrev.up = inp.up;
-    inpPrev.down = inp.down;
-    inpPrev.a = inp.a;
-    inpPrev.b = inp.b;
-
-    const anyEdge = edge.left || edge.right || edge.up || edge.down || edge.a || edge.b;
-    if (anyEdge) lastPadAt = performance.now();
-
-    if (edge.left || edge.up) {
-      focusedPortIdx = (focusedPortIdx - 1 + PORTS.length) % PORTS.length;
-      g.sfx.click();
-    }
-    if (edge.right || edge.down) {
-      focusedPortIdx = (focusedPortIdx + 1) % PORTS.length;
-      g.sfx.click();
-    }
-    if (edge.a) {
-      const fp = PORTS[focusedPortIdx];
-      if (!dragFrom) selectPort(fp);
-      else if (dragFrom.id !== fp.id) tryConnect(fp);
-    }
-    if (edge.b) {
-      if (dragFrom) {
-        cancelSelection();
-        g.sfx.click();
-      } else {
-        const fp = PORTS[focusedPortIdx];
-        const idx = wires.findIndex((w) => w.fromPortId === fp.id || w.toPortId === fp.id);
-        if (idx >= 0) {
-          wires.splice(idx, 1);
-          g.sfx.click();
-        }
-      }
-    }
-  }
-
-  function isPadMode(): boolean {
-    return lastPadAt > lastMouseAt;
+    updateHud();
+    status();
   }
 
   function update(dt: number) {
-    particles.update(dt);
+    if (!cleared) link.poll();
+    commandAge += dt;
     if (cleared) return;
     elapsed += dt;
-
-    pollPuzzleNav();
-
-    const valid = checkAllValid();
-    if (valid && !allValid) {
-      g.shake(0.3);
-      particles.burst(400, 280, COLORS.OK, 24);
-      g.setStatus(t("pubsub_builder.status.success"), "var(--ok)");
-    } else if (!valid && allValid) {
-      g.setStatus(t("pubsub_builder.status.incomplete"), "var(--warn)");
-    }
-    allValid = valid;
-
-    if (allValid) {
-      robotX += 80 * dt;
-      pubAcc += dt;
-      if (pubAcc > 0.2) {
-        pubAcc = 0;
-        g.publish("/cmd_vel", `geometry_msgs/msg/Twist linear.x:0.50 angular.z:0.00`);
-        g.publish(
-          "/odom",
-          `nav_msgs/msg/Odometry x:${(robotX / 100).toFixed(2)} y:4.10 theta:0.00`,
-        );
-      }
-      if (robotX >= ROBOT_GOAL_X) {
-        cleared = true;
-        particles.burst(ROBOT_GOAL_X, ROBOT_Y, COLORS.OK, 30);
-        g.shake(0.4);
-        const stars = elapsed < 25 ? 3 : elapsed < 50 ? 2 : 1;
-        const stats =
-          `Time   <b>${elapsed.toFixed(2)} s</b><br>` +
-          `wires  <b>${wires.length}</b><br>` +
-          `valid  <b>${wires.filter((w) => w.valid).length}</b>`;
-        const timeSeconds = elapsed;
-        g.setTimeout(() => {
-          g.sfx.clear();
-          g.showClear(stars, stats, { timeSeconds });
-        }, 350);
+    if (link.connected) {
+      // Send the first command before moving, then sample odometry on the
+      // same command clock even when a frame straddles more than one tick.
+      while (dt > EPSILON) {
+        const step = Math.min(dt, COMMAND_PERIOD - pubAcc);
+        robotX += speed * PX_PER_M * step;
+        dt -= step;
+        pubAcc += step;
+        if (robotX + EPSILON >= GOAL_X) {
+          robotX = GOAL_X;
+          cleared = link.locked = true;
+          send(0, dt);
+          const timeSeconds = elapsed;
+          g.setTimeout(() => {
+            g.sfx.clear();
+            g.showClear(
+              3,
+              tx(
+                "ゴールで速度を0にして停止。次はこのTopicを残して、距離を聞くServiceを加えます。",
+                "A speed of zero stopped the robot. Next, keep this topic and add a service to ask for distance.",
+              ),
+              { timeSeconds },
+            );
+          }, 800);
+          break;
+        }
+        if (pubAcc + EPSILON >= COMMAND_PERIOD) {
+          pubAcc = 0;
+          send(LINEAR_SPEED_MPS, dt);
+        }
       }
     }
-
-    g.setHud([
-      `mode:    pub/sub graph`,
-      `wires:   ${wires.length}  (valid ${wires.filter((w) => w.valid).length})`,
-      `status:  ${allValid ? "all topics connected" : "incomplete graph"}`,
-      `tip:     ${t("pubsub_builder.tip_hud")}`,
-    ]);
   }
 
   function draw() {
-    const c = g.ctx;
-    clearBackground(c);
-
-    // Title.
-    c.fillStyle = stageColor("#075f93");
-    c.font = "700 18px ui-monospace, monospace";
-    c.textAlign = "left";
-    c.fillText(t("pubsub_builder.title"), 40, 32);
-    c.fillStyle = stageColor("#425570");
-    c.font = "12px ui-monospace, monospace";
-    c.fillText(t("pubsub_builder.subtitle"), 40, 52);
-
-    // Graph divider.
-    c.strokeStyle = stageColor("rgba(170, 188, 212,0.7)");
-    c.lineWidth = 1;
-    c.beginPath();
-    c.moveTo(40, 290);
-    c.lineTo(W - 40, 290);
-    c.stroke();
-
-    // Wires (background layer).
-    for (const w of wires) {
-      const p1 = portAbsPos(PORTS.find((p) => p.id === w.fromPortId)!);
-      const p2 = portAbsPos(PORTS.find((p) => p.id === w.toPortId)!);
-      drawWire(c, p1.x, p1.y, p2.x, p2.y, w);
-    }
-    // In-progress wire — endpoint = focused port (pad) or mouse pos (mouse).
-    if (dragFrom) {
-      const p1 = portAbsPos(dragFrom);
-      let endX = mouseX,
-        endY = mouseY;
-      if (isPadMode()) {
-        const focused = PORTS[focusedPortIdx];
-        if (focused && focused.id !== dragFrom.id) {
-          const fpos = portAbsPos(focused);
-          endX = fpos.x;
-          endY = fpos.y;
-        }
-      }
-      drawWire(c, p1.x, p1.y, endX, endY, null);
-    }
-    // Nodes on top.
-    for (const node of NODES) drawNode(c, node);
-    for (const p of PORTS) drawPort(c, p);
-
-    // ── ROBOT SIMULATION ──
-    c.fillStyle = theme.canvasPanel;
-    c.fillRect(40, 320, W - 80, 160);
-    c.strokeStyle = stageColor("rgba(170, 188, 212,0.7)");
-    c.strokeRect(40, 320, W - 80, 160);
-    c.fillStyle = stageColor("#425570");
-    c.font = "12px ui-monospace, monospace";
-    c.textAlign = "left";
-    c.fillText(t("pubsub_builder.sim_label"), 50, 340);
-
-    // GOAL
-    c.fillStyle = stageColor("rgba(8, 119, 100, 0.15)");
-    c.beginPath();
-    c.arc(ROBOT_GOAL_X, ROBOT_Y, 30, 0, Math.PI * 2);
-    c.fill();
-    c.strokeStyle = COLORS.OK;
-    c.lineWidth = 1.5;
-    c.beginPath();
-    c.arc(ROBOT_GOAL_X, ROBOT_Y, 30, 0, Math.PI * 2);
-    c.stroke();
-    c.fillStyle = COLORS.OK;
-    c.font = "700 13px ui-monospace, monospace";
-    c.textAlign = "center";
-    c.fillText("GOAL", ROBOT_GOAL_X, ROBOT_Y - 40);
-
-    // robot
-    c.save();
-    c.translate(robotX, ROBOT_Y);
-    drawRobotBody(c, 0, elapsed);
-    drawRobotLabel(c);
-    c.restore();
-
-    particles.draw(c);
-
-    // Status badge.
-    c.save();
-    const badgeColor = allValid ? COLORS.OK : "#925b00";
-    c.fillStyle = withA(theme.scrim, 0.85);
-    c.fillRect(W - 240, 296, 200, 32);
-    c.strokeStyle = stageColor(badgeColor);
-    c.strokeRect(W - 240, 296, 200, 32);
-    c.fillStyle = stageColor(badgeColor);
-    c.font = "700 13px ui-monospace, monospace";
-    c.textAlign = "left";
-    c.textBaseline = "middle";
-    c.fillText(allValid ? "✓ all topics connected" : "✗ incomplete graph", W - 228, 312);
-    c.restore();
-
-    drawHint(c, t("pubsub_builder.hint"));
-  }
-
-  function drawNode(c: CanvasRenderingContext2D, n: NodeCard) {
-    c.save();
-    c.fillStyle = stageColor("#e8eff7");
-    c.strokeStyle = themeColor(theme.accent, stageColor("rgba(7, 95, 147,0.4)"));
-    c.lineWidth = 1.5;
-    c.beginPath();
-    c.roundRect(n.x, n.y, n.w, n.h, 8);
-    c.fill();
-    c.stroke();
-    // Title bar (height 32).
-    c.fillStyle = themeColor(withA(theme.accent, 0.08), stageColor("rgba(7, 95, 147,0.22)"));
-    c.fillRect(n.x + 1, n.y + 1, n.w - 2, 31);
-    c.fillStyle = stageColor("#075f93");
-    c.font = "700 16px ui-monospace, monospace";
-    c.textAlign = "left";
-    c.textBaseline = "middle";
-    c.fillText(n.name, n.x + 14, n.y + 16);
-    // Description.
-    c.fillStyle = stageColor("#425570");
-    c.font = "13px ui-monospace, monospace";
-    drawWrappedText(c, t(`pubsub_builder.node.${n.id}`), n.x + 14, n.y + 45, n.w - 28, 15);
-    c.restore();
-  }
-
-  function drawPort(c: CanvasRenderingContext2D, p: Port) {
-    const pos = portAbsPos(p);
-    const isHover = portAt(mouseX, mouseY) === p;
-    const isDrag = dragFrom === p;
-    const isFocused = isPadMode() && PORTS[focusedPortIdx]?.id === p.id;
-    const typeColor = TYPE_COLORS[p.msgType] || "#586a82";
-    c.save();
-    // Outer ring (color = type); highlighted ports grow slightly + glow.
-    const baseRadius = canvasInteractionRadius(g.canvas, 9, 12);
-    const r = isHover || isDrag || isFocused ? baseRadius + 3 : baseRadius;
-    if (isHover || isDrag) {
-      c.fillStyle = stageColor(typeColor + "55"); // translucent glow
-      c.beginPath();
-      c.arc(pos.x, pos.y, r + 4, 0, Math.PI * 2);
-      c.fill();
-    }
-    if (isFocused) {
-      // Pad / keyboard focus: yellow pulsing ring.
-      const pulse = 0.5 + 0.5 * Math.sin(elapsed * 4);
-      c.strokeStyle = stageColor("#925b00");
-      c.lineWidth = 2.5;
-      c.globalAlpha = 0.8 + 0.2 * pulse;
-      c.beginPath();
-      c.arc(pos.x, pos.y, r + 6, 0, Math.PI * 2);
-      c.stroke();
-      c.globalAlpha = 1;
-    }
-    c.fillStyle = stageColor(typeColor);
-    c.beginPath();
-    c.arc(pos.x, pos.y, r, 0, Math.PI * 2);
-    c.fill();
-    // Inner: input ports are hollow, output ports are filled.
-    if (p.kind === "in") {
-      c.fillStyle = stageColor("#e8eff7");
-      c.beginPath();
-      c.arc(pos.x, pos.y, r - 3, 0, Math.PI * 2);
-      c.fill();
-    }
-    // Keep the arrow visible on both the hollow input and filled output.
-    c.fillStyle = p.kind === "in" ? stageColor(typeColor) : theme.onAccent;
-    c.font = "700 9px ui-monospace, monospace";
-    c.textAlign = "center";
-    c.textBaseline = "middle";
-    c.fillText(p.kind === "out" ? "▶" : "◀", pos.x, pos.y);
-
-    // Label sits inside the node (left for out, right for in).
-    c.textBaseline = "middle";
-    if (p.kind === "out") {
-      c.textAlign = "right";
-      c.font = "700 15px ui-monospace, monospace";
-      c.fillStyle = stageColor(typeColor);
-      c.fillText(p.topic, pos.x - 18, pos.y - 9);
-      c.fillStyle = stageColor("#586a82");
-      c.font = "12px ui-monospace, monospace";
-      c.fillText(p.msgType, pos.x - 18, pos.y + 11);
-    } else {
-      c.textAlign = "left";
-      c.font = "700 15px ui-monospace, monospace";
-      c.fillStyle = stageColor(typeColor);
-      c.fillText(p.topic, pos.x + 18, pos.y - 9);
-      c.fillStyle = stageColor("#586a82");
-      c.font = "12px ui-monospace, monospace";
-      c.fillText(p.msgType, pos.x + 18, pos.y + 11);
-    }
-    c.restore();
-  }
-
-  function drawWire(
-    c: CanvasRenderingContext2D,
-    x1: number,
-    y1: number,
-    x2: number,
-    y2: number,
-    w: WireData | null,
-  ) {
-    const valid = w?.valid ?? true;
-    const color = w === null ? "#425570" : valid ? COLORS.OK : COLORS.DANGER;
-    c.save();
-    c.strokeStyle = stageColor(color);
-    c.lineWidth = 2.5;
-    c.beginPath();
-    const cpx = (x1 + x2) / 2;
-    c.moveTo(x1, y1);
-    c.bezierCurveTo(cpx, y1, cpx, y2, x2, y2);
-    c.stroke();
-
-    // Message dot (only rendered when all wires are valid).
-    if (w && valid && allValid) {
-      const phase = (elapsed * 1.4) % 1;
-      const xi = bezierAt(x1, cpx, cpx, x2, phase);
-      const yi = bezierAt(y1, y1, y2, y2, phase);
-      c.fillStyle = stageColor("#925b00");
-      c.beginPath();
-      c.arc(xi, yi, 5, 0, Math.PI * 2);
-      c.fill();
-      c.fillStyle = stageColor("rgba(146, 91, 0, 0.4)");
-      c.beginPath();
-      c.arc(xi, yi, 9, 0, Math.PI * 2);
-      c.fill();
-    }
-    // error
-    if (w && !valid) {
-      c.fillStyle = COLORS.DANGER;
-      c.font = "700 10px ui-monospace, monospace";
-      c.textAlign = "center";
-      c.fillText(w.errorReason || "MISMATCH", (x1 + x2) / 2, (y1 + y2) / 2 - 6);
-    }
-    c.restore();
-  }
-
-  function bezierAt(p0: number, p1: number, p2: number, p3: number, t: number): number {
-    const u = 1 - t;
-    return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
+    link.draw({
+      roles: [
+        tx("Publisher　速度を送る", "Publisher   Send velocity"),
+        tx("Subscriber　速度を受け取る", "Subscriber   Get velocity"),
+      ],
+      commandAge,
+      robotX,
+      elapsed,
+    });
   }
 
   return {
@@ -651,18 +178,18 @@ export function makePubsub(): Stage {
           ja: "メッセージを受けてロボットがゴールへ到達しました。配信側と受信側の役割を図で確かめられます。",
           en: "The robot reached the goal while receiving messages. Use the diagram to check the sender's and receiver's roles.",
         };
-      if (allValid)
+      if (link.connected)
         return {
           ja: "接続できました。この教材では速度のメッセージを繰り返し送り、ロボットが動きます。Topic Monitorの/cmd_velを観察してください。",
           en: "Connected. This lesson repeatedly sends velocity messages to move the robot. Watch /cmd_vel in Topic Monitor.",
         };
-      if (dragFrom)
+      if (link.selecting)
         return {
-          ja: "片側の端子を選択しています。反対側の対応する端子を選ぶと接続できます。",
+          ja: "片方の丸を選びました。もう片方の丸を押してつなぎましょう。",
           en: "One endpoint is selected. Choose the matching endpoint on the other node to connect it.",
         };
       return {
-        ja: "まだ接続していません。送信側の端子を選び、受信側の対応する端子を選びます。",
+        ja: "まだ接続していません。左右の丸を順に押してつなぎましょう。",
         en: "Not connected yet. Select the sender's endpoint, then the matching receiver endpoint.",
       };
     },
@@ -670,11 +197,10 @@ export function makePubsub(): Stage {
     lessonCmd: "ros2 topic echo /cmd_vel",
     ros2: {
       title: tx("Pub/Sub — NodeをTopicでつなぐ", "Pub/Sub — link nodes via topics"),
-      summary:
-        "ROS 2では、独立したNodeがTopicを介してMessageをやり取りします。" +
-        "このレッスンでは、Topic名とMessage型の一致を確認します。" +
-        "実機で通信するにはQoSにも互換性が必要です。" +
-        "すべて正しく接続すると擬似的なpublishが始まり、ロボットが動き出します。",
+      summary: tx(
+        "Topic名とメッセージの型をそろえると、この教材ではcommand_nodeが速度を繰り返し送り、robot_nodeがその速度でロボットを動かします。",
+        "Match the topic name and message type. In this lesson command_node then streams velocity commands and robot_node uses them to move the robot.",
+      ),
       msgTypes: ["geometry_msgs/msg/Twist", "nav_msgs/msg/Odometry"],
       cli: [
         "ros2 node list",
@@ -713,8 +239,8 @@ export default defineStage({
   diagram: () =>
     lessonFlow({
       caption: {
-        ja: "同じTopic名とMessage型をもつ送信口と受信口を結びます。",
-        en: "Connect a sender and receiver with the same topic name and message type.",
+        ja: "青い線を動く点1つが、速度の指令1回分です。",
+        en: "Each moving dot on the blue line represents one velocity command.",
       },
       steps: [
         {
@@ -731,12 +257,12 @@ export default defineStage({
         {
           icon: "connect",
           title: {
-            ja: "Topic名と型",
-            en: "Topic and type",
+            ja: "速度のTopic",
+            en: "Velocity topic",
           },
           text: {
-            ja: "/cmd_velとTwistの組をそろえる。",
-            en: "Match /cmd_vel and Twist at both ports.",
+            ja: "/cmd_vel に0.5秒ごとに指令を送ります。",
+            en: "One command travels on /cmd_vel every half second.",
           },
         },
         {
@@ -746,58 +272,32 @@ export default defineStage({
             en: "Receive and move",
           },
           text: {
-            ja: "robot_nodeが受け取り、GOALへ移動。",
-            en: "robot_node receives the commands and moves toward GOAL.",
+            ja: "robot_nodeが指令を受け取り、最後の0 m/sで止まります。",
+            en: "robot_node follows each command and stops at 0 m/s.",
           },
         },
       ],
     }),
   lessonModal: {
     title: {
-      ja: "Pub/Sub — メッセージを届ける",
-      en: "Pub/Sub — send messages",
+      ja: "Topic — 速度の指令を届ける",
+      en: "Topic — send velocity commands",
     },
     learn: {
-      ja: "送信側（Publisher）が配信した速度を、受信側（Subscriber）が受け取って動きます。接続後、流れるメッセージとロボットの移動を見比べましょう。",
-      en: "The sender (Publisher) streams velocity messages to the receiver (Subscriber). Connect them and watch how incoming messages make the robot move.",
+      ja: "ロボットに「この速さで進んで」と繰り返し伝えます。メッセージの通り道がTopicです。ここでは /cmd_vel という名前を使います。",
+      en: "Keep telling the robot how fast to go. The messages travel on a named channel called a topic. Here, the topic is /cmd_vel.",
     },
     goal: {
-      ja: "command_nodeとrobot_nodeをつなぎ、自動で動くロボットがGOALに着くとクリアです。",
-      en: "Connect command_node and robot_node. The lesson clears when the robot automatically reaches GOAL.",
+      ja: "送信回数が増えていく様子と、ゴールで最後の指令が0 m/sになるところを見ましょう。",
+      en: "Watch the command count increase and the final command set the speed to 0 m/s at the goal.",
     },
     first: {
-      ja: "左右の丸いポートを順にタップ／クリックします。/cmd_velとTwistの表示が同じか確認しましょう。ポート間のドラッグでも接続できます。",
-      en: "Tap or click the two round ports in turn. Check that both show /cmd_vel and Twist. You can also drag between the ports.",
+      ja: "左右の丸を順に押して、送る側（Publisher）と受け取る側（Subscriber）をつなぎます。",
+      en: "Tap the two circles to connect the sender (Publisher) and receiver (Subscriber).",
     },
     details: {
-      ja: "ROS 2のNode（ノード）は、関連する処理をまとめる単位です。1つのNodeに送信と受信の両方を持たせることもできます。実際の通信では、Topic名とMessage型に加えてQoS（Quality of Service：通信の振る舞いを定める設定）の互換性も必要です。この教材で確認するのは名前と型の一致です。",
-      en: "A ROS 2 node groups related processing; one node can contain both senders and receivers. Real communication also needs compatible QoS (Quality of Service) policies, which govern communication behavior. This lesson checks matching topic names and message types.",
-    },
-  },
-  strings: {
-    ja: {
-      hint: "左右のポートを順不同でタップ / 反対側へ半分ほどドラッグしても自動接続",
-      "node.controller": "接続後に/cmd_velを自動publish",
-      "node.motor": "/cmd_velをsubscribe → モーターを駆動",
-      sim_label: "ROBOT SIMULATION（Graphの完成後に自動で起動）",
-      "status.incomplete": "配線が不完全 — 必要な接続を見直してください",
-      "status.success": "接続完成 — Messageが流れ、ロボットが動き始めました",
-      "status.select_other": "ポートを選択中 — 反対側のポートをタップ",
-      subtitle: "左右のポートを順不同でタップ / 半分ほどドラッグすると自動接続",
-      tip_hud: "このレッスン：Message型とTopic名 / 実機：QoSの互換性も必要",
-      title: "Pub/Sub Builder — NodeをTopicでつなぐ",
-    },
-    en: {
-      hint: "Tap both ports in either order / drag about halfway to auto-connect",
-      "node.controller": "Auto-publishes /cmd_vel once connected",
-      "node.motor": "Subscribes /cmd_vel → drives the motors",
-      sim_label: "ROBOT SIMULATION  (auto-starts when the graph is complete)",
-      "status.incomplete": "Graph incomplete — review required connections",
-      "status.success": "Wires complete — messages flowing, robot moving",
-      "status.select_other": "Port selected — tap the port on the other side",
-      subtitle: "Tap both ports in either order, or drag about halfway to auto-connect",
-      tip_hud: "This lesson: type + topic / real ROS 2: compatible QoS too",
-      title: "Pub/Sub Builder — link nodes via topics",
+      ja: "この教材では速度の指令を0.5秒に1回（2 Hz）送ります。送信のタイミングは配信側のプログラムで決まります。丸をつなぐ操作は通信の相手を示すための演出です。実際のROS 2では通信相手を自動的に見つけます。Node（ノード）は、関連する処理をまとめる単位です。1つのNodeに送信と受信の両方を持たせることもできます。実際の通信では、Topic名とMessage型に加えてQoS（Quality of Service：通信の振る舞いを定める設定）の互換性も必要です。この教材で確認するのは名前と型の一致です。",
+      en: "The publisher controls the timing. In this lesson it sends a command every half second (2 Hz). The circles illustrate who communicates. In ROS 2, nodes discover each other automatically. A node groups related processing and can both publish and subscribe. Real communication also needs compatible QoS (Quality of Service) policies, which govern communication behavior. This lesson checks matching topic names and message types.",
     },
   },
   build: makePubsub,

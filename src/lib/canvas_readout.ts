@@ -15,6 +15,15 @@ let timerElement: HTMLElement | null = null;
 let hint = "";
 let timer: { elapsed: number; best?: number } | null = null;
 
+/** Show the controls under the board without scrolling its top out of view. */
+export function revealCanvasControls(wrap: HTMLElement) {
+  const view = wrap.ownerDocument.defaultView;
+  if (!view || !wrap.isConnected) return;
+  const { top, bottom } = wrap.getBoundingClientRect();
+  const offset = Math.min(top - 8, bottom + 24 - view.innerHeight);
+  if (offset > 0) view.scrollBy(0, offset);
+}
+
 export function setupCanvasReadout(target: HTMLCanvasElement): void {
   panel?.remove();
   canvas = target;

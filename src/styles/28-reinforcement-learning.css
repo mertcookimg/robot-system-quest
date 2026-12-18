@@ -63,17 +63,19 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   list-style: none;
   gap: 8px;
-  padding: 0 0 10px;
+  padding: 0;
   margin: 0 0 12px;
   border-bottom: 1px solid var(--line-soft);
 }
 .rl-workflow li {
+  padding: 0 0 8px;
   text-align: center;
   color: var(--fg-mid);
   font-weight: 600;
 }
 .rl-workflow [aria-current] {
   color: var(--accent);
+  box-shadow: inset 0 -3px var(--accent);
 }
 .rl-section {
   margin-top: 16px;
@@ -196,6 +198,7 @@
 .rl-utilities {
   border-top: 1px solid var(--line-soft);
   padding-top: 12px;
+  margin-bottom: 0;
 }
 .rl-utilities .rl-button {
   color: var(--fg-mid);
@@ -209,6 +212,24 @@
   margin-top: 12px !important;
   color: var(--fg-mid);
   font-size: 14px;
+}
+@media (min-width: 1100px) {
+  .reinforcement-lab {
+    line-height: 1.5;
+  }
+  .rl-section {
+    margin-top: 10px;
+    padding-top: 10px;
+  }
+  .rl-choice {
+    margin: 8px 0;
+  }
+  .rl-rule {
+    padding: 0;
+  }
+  .rl-actions > .rl-primary {
+    flex: 1 1 auto;
+  }
 }
 @media (max-width: 520px) {
   .reinforcement-lab {

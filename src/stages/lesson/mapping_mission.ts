@@ -581,9 +581,14 @@ class MapBuilder(Node):
         "Real SLAM systems such as slam_toolbox use scans and motion information to jointly estimate pose and map. This lesson illustrates projecting scans into a grid while assuming pose is known. Adjusting scan_range is a conceptual example of sensor configuration; a physical sensor's range is also constrained by its hardware and environment.",
       ),
       state: {
-        nodes: ["/teleop", "/robot", "/lidar_node", "/map_builder"],
+        nodes: ["/teleop", "/robot_node", "/lidar_node", "/map_builder"],
         topics: [
-          { name: "/cmd_vel", type: "geometry_msgs/msg/Twist", pub: ["/teleop"], sub: ["/robot"] },
+          {
+            name: "/cmd_vel",
+            type: "geometry_msgs/msg/Twist",
+            pub: ["/teleop"],
+            sub: ["/robot_node"],
+          },
           {
             name: "/scan",
             type: "sensor_msgs/msg/LaserScan",

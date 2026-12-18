@@ -331,12 +331,12 @@ def ik(x, y, L1, L2, elbow_up=True):
         "MoveIt Servo computes joint commands from end-effector velocity or pose commands using Jacobian calculations or an IK solver. The output format and destination are configured for the chosen controller. This lesson uses only the position in PoseStamped as a 2D target; end-effector orientation is not independently commanded.",
       ),
       state: {
-        nodes: ["/ik_reach", "/robot_state_publisher"],
+        nodes: ["/target_input", "/ik_reach", "/robot_state_publisher"],
         topics: [
           {
             name: "/tip_target",
             type: "geometry_msgs/msg/PoseStamped",
-            pub: ["/ik_reach"],
+            pub: ["/target_input"],
             sub: ["/ik_reach"],
           },
           {

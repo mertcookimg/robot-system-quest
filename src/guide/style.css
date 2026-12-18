@@ -2495,7 +2495,7 @@ main {
   margin-bottom: 24px;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0;
+  gap: 18px 0;
 }
 .mechanism-steps > div {
   position: relative;
@@ -2589,6 +2589,20 @@ main {
 }
 .guide-communication {
   margin: 0 0 36px;
+  overflow-wrap: anywhere;
+}
+.guide-communication .node-strip span {
+  line-height: 1.4;
+}
+.guide-communication .topic-list > div {
+  grid-template-columns: 64px minmax(0, 1fr);
+}
+.guide-communication .graph-note {
+  display: block;
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  color: var(--fg-mid);
+  font: 14px/1.5 var(--sans);
 }
 .guide-communication .article-section {
   margin: 20px 0 0;

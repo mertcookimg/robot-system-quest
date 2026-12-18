@@ -6,6 +6,7 @@
 
 import { sfx } from "./audio";
 import { ui } from "./dom";
+import { revealCanvasControls } from "../lib/canvas_readout";
 import { t, onLangChange } from "../i18n";
 import { StorageKeys, loadJson, saveJson } from "./storage";
 import { isGameStage, getGameIds, getLessonIds } from "./modes";
@@ -111,6 +112,10 @@ export function open(stageId: string): void {
   cancelPendingAutoOpen();
   const game = isGameStage(stageId);
   ui.lessonModal.dataset.kind = game ? "game" : "lesson";
+  ui.lessonModal.classList.toggle(
+    "builder-intro",
+    autoOpenedFor === stageId && !!ui.stageOverlay.querySelector(".builder-controls"),
+  );
   // GAME stages use a mission-briefing layout:
   //   - Large stage badge (G1/G2/...)
   //   - Stage name (Delivery / Racing / ...) as the main title
@@ -181,7 +186,10 @@ export function dismiss(stageId: string): void {
   // If this was the first-visit auto-open, restart the stage so the
   // 220ms head-start before the modal appeared doesn't show up on the
   // timer / state when the player begins.
-  if (wasAuto) onAutoDismiss?.();
+  if (wasAuto) {
+    onAutoDismiss?.();
+    if (ui.stageOverlay.querySelector(".builder-controls")) revealCanvasControls(ui.canvasWrap);
+  }
 }
 
 /**
@@ -204,12 +212,12 @@ export function maybeAutoOpen(
   pendingAutoOpen = setStageTimeout(() => {
     pendingAutoOpen = null;
     if (isOpen() || loadSeen().has(stageId)) return;
-    // Home or another dialog may have opened during the delay. Keep that UI
+    // The graph or another dialog may have opened during the delay. Keep that UI
     // in charge; Home/menu dismissal can offer the unseen briefing again.
     if (
       document.querySelector(
         "#intro-screen.show, #help-modal.show, #allclear-screen.show, " +
-          "#clear-overlay.show, body.stage-menu-open",
+          "#clear-overlay.show, body.stage-menu-open, #lesson-graph:not([hidden])",
       )
     )
       return;

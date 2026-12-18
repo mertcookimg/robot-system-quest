@@ -14,6 +14,8 @@ import {
   stepLearner,
   replayAction,
   imitationSuccess,
+  IMITATION_DT,
+  IMITATION_SPEED,
   IMITATION_TESTS,
   type Demonstration,
 } from "../src/lib/imitation_model";
@@ -139,4 +141,14 @@ test("observations reflect movement and simulation keeps the robot in view", () 
   assert.ok(robot.y <= 424 && robot.y >= 118);
   assert.ok(robot.outsideSeconds > 0 && robot.departures > 0);
   assert.equal(imitationSuccess(robot), false);
+});
+
+test("a finished run passes only below 0.8 seconds outside the lane", () => {
+  for (const ticks of [23, 24, 25]) {
+    const start = 740 - (ticks - 0.5) * IMITATION_SPEED * IMITATION_DT;
+    const robot = makeLearnerRobot(0, 150, start);
+    while (robot.x < 740) stepLearner(robot, 0, 0);
+    assert.equal(imitationSuccess(robot), ticks < 24);
+    assert.equal(robot.outsideSeconds, ticks * IMITATION_DT);
+  }
 });

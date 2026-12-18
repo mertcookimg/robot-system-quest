@@ -1264,8 +1264,8 @@
     "mode": "lesson",
     "lessonNumber": 1,
     "diagram": {
-      "ja": "<figure class=\"lesson-flow\">\n    <figcaption class=\"lesson-flow-caption\">同じTopic名とMessage型をもつ送信口と受信口を結びます。</figcaption>\n    <ol class=\"lesson-flow-steps\"><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"8\" width=\"10\" height=\"16\" rx=\"3\"/><rect x=\"27\" y=\"8\" width=\"10\" height=\"16\" rx=\"3\"/><path d=\"M13 13h14m-14 6h14m-4-10 4 4-4 4m-6-2-4 4 4 4\"/></svg>\n            <span class=\"lesson-flow-number\">01</span>\n          </div>\n          <strong class=\"lesson-flow-title\">送信側</strong>\n          <p class=\"lesson-flow-text\">command_nodeが速度のメッセージを配信。</p>\n        </li><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"8\" width=\"10\" height=\"16\" rx=\"3\"/><rect x=\"27\" y=\"8\" width=\"10\" height=\"16\" rx=\"3\"/><path d=\"M13 13h14m-14 6h14m-4-10 4 4-4 4m-6-2-4 4 4 4\"/></svg>\n            <span class=\"lesson-flow-number\">02</span>\n          </div>\n          <strong class=\"lesson-flow-title\">Topic名と型</strong>\n          <p class=\"lesson-flow-text\">/cmd_velとTwistの組をそろえる。</p>\n        </li><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 26h10V8h20m-6-6 6 6-6 6\"/><circle cx=\"7\" cy=\"26\" r=\"3\"/><path d=\"M20 26h14\" stroke-dasharray=\"2 4\"/></svg>\n            <span class=\"lesson-flow-number\">03</span>\n          </div>\n          <strong class=\"lesson-flow-title\">受信して進む</strong>\n          <p class=\"lesson-flow-text\">robot_nodeが受け取り、GOALへ移動。</p>\n        </li></ol>\n  </figure>",
-      "en": "<figure class=\"lesson-flow\">\n    <figcaption class=\"lesson-flow-caption\">Connect a sender and receiver with the same topic name and message type.</figcaption>\n    <ol class=\"lesson-flow-steps\"><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"8\" width=\"10\" height=\"16\" rx=\"3\"/><rect x=\"27\" y=\"8\" width=\"10\" height=\"16\" rx=\"3\"/><path d=\"M13 13h14m-14 6h14m-4-10 4 4-4 4m-6-2-4 4 4 4\"/></svg>\n            <span class=\"lesson-flow-number\">01</span>\n          </div>\n          <strong class=\"lesson-flow-title\">Publisher</strong>\n          <p class=\"lesson-flow-text\">command_node publishes velocity messages.</p>\n        </li><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"8\" width=\"10\" height=\"16\" rx=\"3\"/><rect x=\"27\" y=\"8\" width=\"10\" height=\"16\" rx=\"3\"/><path d=\"M13 13h14m-14 6h14m-4-10 4 4-4 4m-6-2-4 4 4 4\"/></svg>\n            <span class=\"lesson-flow-number\">02</span>\n          </div>\n          <strong class=\"lesson-flow-title\">Topic and type</strong>\n          <p class=\"lesson-flow-text\">Match /cmd_vel and Twist at both ports.</p>\n        </li><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 26h10V8h20m-6-6 6 6-6 6\"/><circle cx=\"7\" cy=\"26\" r=\"3\"/><path d=\"M20 26h14\" stroke-dasharray=\"2 4\"/></svg>\n            <span class=\"lesson-flow-number\">03</span>\n          </div>\n          <strong class=\"lesson-flow-title\">Receive and move</strong>\n          <p class=\"lesson-flow-text\">robot_node receives the commands and moves toward GOAL.</p>\n        </li></ol>\n  </figure>"
+      "ja": "<figure class=\"lesson-flow\">\n    <figcaption class=\"lesson-flow-caption\">青い線を動く点1つが、速度の指令1回分です。</figcaption>\n    <ol class=\"lesson-flow-steps\"><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"8\" width=\"10\" height=\"16\" rx=\"3\"/><rect x=\"27\" y=\"8\" width=\"10\" height=\"16\" rx=\"3\"/><path d=\"M13 13h14m-14 6h14m-4-10 4 4-4 4m-6-2-4 4 4 4\"/></svg>\n            <span class=\"lesson-flow-number\">01</span>\n          </div>\n          <strong class=\"lesson-flow-title\">送信側</strong>\n          <p class=\"lesson-flow-text\">command_nodeが速度のメッセージを配信。</p>\n        </li><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"8\" width=\"10\" height=\"16\" rx=\"3\"/><rect x=\"27\" y=\"8\" width=\"10\" height=\"16\" rx=\"3\"/><path d=\"M13 13h14m-14 6h14m-4-10 4 4-4 4m-6-2-4 4 4 4\"/></svg>\n            <span class=\"lesson-flow-number\">02</span>\n          </div>\n          <strong class=\"lesson-flow-title\">速度のTopic</strong>\n          <p class=\"lesson-flow-text\">/cmd_vel に0.5秒ごとに指令を送ります。</p>\n        </li><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 26h10V8h20m-6-6 6 6-6 6\"/><circle cx=\"7\" cy=\"26\" r=\"3\"/><path d=\"M20 26h14\" stroke-dasharray=\"2 4\"/></svg>\n            <span class=\"lesson-flow-number\">03</span>\n          </div>\n          <strong class=\"lesson-flow-title\">受信して進む</strong>\n          <p class=\"lesson-flow-text\">robot_nodeが指令を受け取り、最後の0 m/sで止まります。</p>\n        </li></ol>\n  </figure>",
+      "en": "<figure class=\"lesson-flow\">\n    <figcaption class=\"lesson-flow-caption\">Each moving dot on the blue line represents one velocity command.</figcaption>\n    <ol class=\"lesson-flow-steps\"><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"8\" width=\"10\" height=\"16\" rx=\"3\"/><rect x=\"27\" y=\"8\" width=\"10\" height=\"16\" rx=\"3\"/><path d=\"M13 13h14m-14 6h14m-4-10 4 4-4 4m-6-2-4 4 4 4\"/></svg>\n            <span class=\"lesson-flow-number\">01</span>\n          </div>\n          <strong class=\"lesson-flow-title\">Publisher</strong>\n          <p class=\"lesson-flow-text\">command_node publishes velocity messages.</p>\n        </li><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"8\" width=\"10\" height=\"16\" rx=\"3\"/><rect x=\"27\" y=\"8\" width=\"10\" height=\"16\" rx=\"3\"/><path d=\"M13 13h14m-14 6h14m-4-10 4 4-4 4m-6-2-4 4 4 4\"/></svg>\n            <span class=\"lesson-flow-number\">02</span>\n          </div>\n          <strong class=\"lesson-flow-title\">Velocity topic</strong>\n          <p class=\"lesson-flow-text\">One command travels on /cmd_vel every half second.</p>\n        </li><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 26h10V8h20m-6-6 6 6-6 6\"/><circle cx=\"7\" cy=\"26\" r=\"3\"/><path d=\"M20 26h14\" stroke-dasharray=\"2 4\"/></svg>\n            <span class=\"lesson-flow-number\">03</span>\n          </div>\n          <strong class=\"lesson-flow-title\">Receive and move</strong>\n          <p class=\"lesson-flow-text\">robot_node follows each command and stops at 0 m/s.</p>\n        </li></ol>\n  </figure>"
     },
     "ja": {
       "id": "pubsub_builder",
@@ -1274,7 +1274,7 @@
       "lessonCmd": "ros2 topic echo /cmd_vel",
       "ros2": {
         "title": "Pub/Sub — NodeをTopicでつなぐ",
-        "summary": "ROS 2では、独立したNodeがTopicを介してMessageをやり取りします。このレッスンでは、Topic名とMessage型の一致を確認します。実機で通信するにはQoSにも互換性が必要です。すべて正しく接続すると擬似的なpublishが始まり、ロボットが動き出します。",
+        "summary": "Topic名とメッセージの型をそろえると、この教材ではcommand_nodeが速度を繰り返し送り、robot_nodeがその速度でロボットを動かします。",
         "msgTypes": ["geometry_msgs/msg/Twist", "nav_msgs/msg/Odometry"],
         "cli": [
           "ros2 node list",
@@ -1304,7 +1304,7 @@
       "lessonCmd": "ros2 topic echo /cmd_vel",
       "ros2": {
         "title": "Pub/Sub — link nodes via topics",
-        "summary": "ROS 2では、独立したNodeがTopicを介してMessageをやり取りします。このレッスンでは、Topic名とMessage型の一致を確認します。実機で通信するにはQoSにも互換性が必要です。すべて正しく接続すると擬似的なpublishが始まり、ロボットが動き出します。",
+        "summary": "Match the topic name and message type. In this lesson command_node then streams velocity commands and robot_node uses them to move the robot.",
         "msgTypes": ["geometry_msgs/msg/Twist", "nav_msgs/msg/Odometry"],
         "cli": [
           "ros2 node list",
@@ -1333,59 +1333,83 @@
     "mode": "lesson",
     "lessonNumber": 2,
     "diagram": {
-      "ja": "<figure class=\"lesson-flow\">\n    <figcaption class=\"lesson-flow-caption\">CALLを1回押すと、RequestとResponseが1往復します。</figcaption>\n    <ol class=\"lesson-flow-steps\"><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"8\" width=\"10\" height=\"16\" rx=\"3\"/><rect x=\"27\" y=\"8\" width=\"10\" height=\"16\" rx=\"3\"/><path d=\"M13 13h14m-14 6h14m-4-10 4 4-4 4m-6-2-4 4 4 4\"/></svg>\n            <span class=\"lesson-flow-number\">01</span>\n          </div>\n          <strong class=\"lesson-flow-title\">要求を送る</strong>\n          <p class=\"lesson-flow-text\">CALLでClientから処理を依頼。</p>\n        </li><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 4v24M20 4v24M32 4v24\"/><rect x=\"4\" y=\"9\" width=\"8\" height=\"6\" rx=\"2\"/><rect x=\"16\" y=\"19\" width=\"8\" height=\"6\" rx=\"2\"/><rect x=\"28\" y=\"6\" width=\"8\" height=\"6\" rx=\"2\"/></svg>\n            <span class=\"lesson-flow-number\">02</span>\n          </div>\n          <strong class=\"lesson-flow-title\">処理して返す</strong>\n          <p class=\"lesson-flow-text\">Serverがランプを切り替え、応答を返す。</p>\n        </li><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 26h10V8h20m-6-6 6 6-6 6\"/><circle cx=\"7\" cy=\"26\" r=\"3\"/><path d=\"M20 26h14\" stroke-dasharray=\"2 4\"/></svg>\n            <span class=\"lesson-flow-number\">03</span>\n          </div>\n          <strong class=\"lesson-flow-title\">結果を確かめる</strong>\n          <p class=\"lesson-flow-text\">応答のたびにロボットが1段階進む。</p>\n        </li></ol>\n  </figure>",
-      "en": "<figure class=\"lesson-flow\">\n    <figcaption class=\"lesson-flow-caption\">One press of CALL produces one Request and one Response.</figcaption>\n    <ol class=\"lesson-flow-steps\"><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"8\" width=\"10\" height=\"16\" rx=\"3\"/><rect x=\"27\" y=\"8\" width=\"10\" height=\"16\" rx=\"3\"/><path d=\"M13 13h14m-14 6h14m-4-10 4 4-4 4m-6-2-4 4 4 4\"/></svg>\n            <span class=\"lesson-flow-number\">01</span>\n          </div>\n          <strong class=\"lesson-flow-title\">Send a request</strong>\n          <p class=\"lesson-flow-text\">CALL sends a request from the Client.</p>\n        </li><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 4v24M20 4v24M32 4v24\"/><rect x=\"4\" y=\"9\" width=\"8\" height=\"6\" rx=\"2\"/><rect x=\"16\" y=\"19\" width=\"8\" height=\"6\" rx=\"2\"/><rect x=\"28\" y=\"6\" width=\"8\" height=\"6\" rx=\"2\"/></svg>\n            <span class=\"lesson-flow-number\">02</span>\n          </div>\n          <strong class=\"lesson-flow-title\">Process and reply</strong>\n          <p class=\"lesson-flow-text\">The Server switches the lamp and sends a response.</p>\n        </li><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 26h10V8h20m-6-6 6 6-6 6\"/><circle cx=\"7\" cy=\"26\" r=\"3\"/><path d=\"M20 26h14\" stroke-dasharray=\"2 4\"/></svg>\n            <span class=\"lesson-flow-number\">03</span>\n          </div>\n          <strong class=\"lesson-flow-title\">Check the result</strong>\n          <p class=\"lesson-flow-text\">Each response advances the robot one step.</p>\n        </li></ol>\n  </figure>"
+      "ja": "<figure class=\"lesson-flow\">\n    <figcaption class=\"lesson-flow-caption\">要求と応答で1往復。次の距離がほしいときは、もう一度聞きます。</figcaption>\n    <ol class=\"lesson-flow-steps\"><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"8\" width=\"10\" height=\"16\" rx=\"3\"/><rect x=\"27\" y=\"8\" width=\"10\" height=\"16\" rx=\"3\"/><path d=\"M13 13h14m-14 6h14m-4-10 4 4-4 4m-6-2-4 4 4 4\"/></svg>\n            <span class=\"lesson-flow-number\">01</span>\n          </div>\n          <strong class=\"lesson-flow-title\">要求を送る</strong>\n          <p class=\"lesson-flow-text\">「距離を聞く」でcommand_nodeが質問を送ります。</p>\n        </li><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"8\" cy=\"24\" r=\"3\"/><path d=\"M8 17a7 7 0 0 1 7 7m-7-14a14 14 0 0 1 14 14M8 3a21 21 0 0 1 21 21M8 24 32 6\"/></svg>\n            <span class=\"lesson-flow-number\">02</span>\n          </div>\n          <strong class=\"lesson-flow-title\">距離を計算する</strong>\n          <p class=\"lesson-flow-text\">robot_nodeが今いる場所からゴールまでの距離を計算します。</p>\n        </li><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"4\" width=\"14\" height=\"24\" rx=\"3\"/><rect x=\"23\" y=\"4\" width=\"14\" height=\"24\" rx=\"3\"/><path d=\"M7 22v-7m6 7V9m14 13V9m6 13v-5\"/></svg>\n            <span class=\"lesson-flow-number\">03</span>\n          </div>\n          <strong class=\"lesson-flow-title\">応答を受け取る</strong>\n          <p class=\"lesson-flow-text\">最初は「答えを返す」を押します。左に距離が届けば1往復です。</p>\n        </li></ol>\n  </figure>",
+      "en": "<figure class=\"lesson-flow\">\n    <figcaption class=\"lesson-flow-caption\">One request, one reply. Ask again to get a new measurement.</figcaption>\n    <ol class=\"lesson-flow-steps\"><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"8\" width=\"10\" height=\"16\" rx=\"3\"/><rect x=\"27\" y=\"8\" width=\"10\" height=\"16\" rx=\"3\"/><path d=\"M13 13h14m-14 6h14m-4-10 4 4-4 4m-6-2-4 4 4 4\"/></svg>\n            <span class=\"lesson-flow-number\">01</span>\n          </div>\n          <strong class=\"lesson-flow-title\">Send a request</strong>\n          <p class=\"lesson-flow-text\">Press “Ask distance” to send a request from command_node.</p>\n        </li><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"8\" cy=\"24\" r=\"3\"/><path d=\"M8 17a7 7 0 0 1 7 7m-7-14a14 14 0 0 1 14 14M8 3a21 21 0 0 1 21 21M8 24 32 6\"/></svg>\n            <span class=\"lesson-flow-number\">02</span>\n          </div>\n          <strong class=\"lesson-flow-title\">Measure the distance</strong>\n          <p class=\"lesson-flow-text\">robot_node measures from its current position to the goal.</p>\n        </li><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"4\" width=\"14\" height=\"24\" rx=\"3\"/><rect x=\"23\" y=\"4\" width=\"14\" height=\"24\" rx=\"3\"/><path d=\"M7 22v-7m6 7V9m14 13V9m6 13v-5\"/></svg>\n            <span class=\"lesson-flow-number\">03</span>\n          </div>\n          <strong class=\"lesson-flow-title\">Receive a response</strong>\n          <p class=\"lesson-flow-text\">Press “Send reply” the first time. The call ends when the client receives the distance.</p>\n        </li></ol>\n  </figure>"
     },
     "ja": {
       "id": "service_builder",
       "name": "Service Builder",
-      "lesson": "Service Call",
-      "lessonCmd": "ros2 service list",
+      "lesson": "Service",
+      "lessonCmd": "ros2 service type /get_distance",
       "ros2": {
-        "title": "Service — ClientとServerによるRequest/Response",
-        "summary": "ROS 2のServiceは、必要なときに呼び出すRequest/Response形式の通信です。通常、1つのService名に1つのServerを用意し、複数のClientから呼び出せます。要求ごとに応答を受け取る用途に適しています（例：lamp on/off、take_picture、reset_odom）。一方、Pub/Subでは要求への応答とは独立して、周期的なデータや出来事を配信します。接続するにはService名とsrv型の両方が一致している必要があります。",
-        "msgTypes": ["std_srvs/srv/Trigger", "std_msgs/msg/String"],
+        "title": "Service — ゴールまであと何m？",
+        "summary": "L1の2つのNodeが、速度を送るTopicと、距離を聞くServiceの両方を使います。距離を1回聞くと、そのときの答えが1回返ってきます。",
+        "msgTypes": ["rsq_interfaces/srv/GetDistance", "geometry_msgs/msg/Twist"],
         "cli": [
+          "ros2 service type /get_distance",
           "ros2 service list",
-          "ros2 service type /toggle_lamp",
-          "ros2 topic echo /service/events"
+          "ros2 interface show rsq_interfaces/srv/GetDistance",
+          "ros2 node info /robot_node",
+          "ros2 topic echo /cmd_vel"
         ],
         "state": {
-          "nodes": ["/lamp_client", "/lamp_server"],
-          "topics": [
-            { "name": "/service/events", "type": "std_msgs/msg/String", "pub": ["/lamp_server"] }
-          ],
+          "nodes": ["/command_node", "/robot_node"],
           "services": [
-            { "name": "/toggle_lamp", "type": "std_srvs/srv/Trigger", "node": "/lamp_server" }
+            {
+              "name": "/get_distance",
+              "type": "rsq_interfaces/srv/GetDistance",
+              "node": "/robot_node",
+              "clients": ["/command_node"]
+            }
+          ],
+          "topics": [
+            {
+              "name": "/cmd_vel",
+              "type": "geometry_msgs/msg/Twist",
+              "pub": ["/command_node"],
+              "sub": ["/robot_node"]
+            }
           ]
         },
-        "realWorld": "実機のROS 2では、ros2 service listで利用可能なServiceを確認し、ros2 service callで動作を試せます。LifecycleやParameterなどの機能でも、内部でServiceが利用されています。"
+        "realWorld": "必要なときに短い計算を頼み、その結果を受け取るのがServiceの使いどころです。/get_distance は教材用の例です。次のL3では移動そのものをActionで頼み、走行中の残りの距離をFeedbackで受け取ります。"
       }
     },
     "en": {
       "id": "service_builder",
       "name": "Service Builder",
-      "lesson": "Service Call",
-      "lessonCmd": "ros2 service list",
+      "lesson": "Service",
+      "lessonCmd": "ros2 service type /get_distance",
       "ros2": {
-        "title": "Service — request → response between Client and Server",
-        "summary": "ROS 2のServiceは、必要なときに呼び出すRequest/Response形式の通信です。通常、1つのService名に1つのServerを用意し、複数のClientから呼び出せます。要求ごとに応答を受け取る用途に適しています（例：lamp on/off、take_picture、reset_odom）。一方、Pub/Subでは要求への応答とは独立して、周期的なデータや出来事を配信します。接続するにはService名とsrv型の両方が一致している必要があります。",
-        "msgTypes": ["std_srvs/srv/Trigger", "std_msgs/msg/String"],
+        "title": "Service — how far to the goal?",
+        "summary": "The same two nodes use a topic for speed commands and a service for distance. Each request gets one reading.",
+        "msgTypes": ["rsq_interfaces/srv/GetDistance", "geometry_msgs/msg/Twist"],
         "cli": [
+          "ros2 service type /get_distance",
           "ros2 service list",
-          "ros2 service type /toggle_lamp",
-          "ros2 topic echo /service/events"
+          "ros2 interface show rsq_interfaces/srv/GetDistance",
+          "ros2 node info /robot_node",
+          "ros2 topic echo /cmd_vel"
         ],
         "state": {
-          "nodes": ["/lamp_client", "/lamp_server"],
-          "topics": [
-            { "name": "/service/events", "type": "std_msgs/msg/String", "pub": ["/lamp_server"] }
-          ],
+          "nodes": ["/command_node", "/robot_node"],
           "services": [
-            { "name": "/toggle_lamp", "type": "std_srvs/srv/Trigger", "node": "/lamp_server" }
+            {
+              "name": "/get_distance",
+              "type": "rsq_interfaces/srv/GetDistance",
+              "node": "/robot_node",
+              "clients": ["/command_node"]
+            }
+          ],
+          "topics": [
+            {
+              "name": "/cmd_vel",
+              "type": "geometry_msgs/msg/Twist",
+              "pub": ["/command_node"],
+              "sub": ["/robot_node"]
+            }
           ]
         },
-        "realWorld": "In real ROS 2, list available services with ros2 service list and try requests with ros2 service call. Features such as lifecycle transitions and parameter access also use services internally."
+        "realWorld": "Use a service to request a quick calculation on demand. This lesson defines its own /get_distance example. In L3, an action requests the whole trip and reports the remaining distance as feedback."
       }
     }
   },
@@ -1394,8 +1418,8 @@
     "mode": "lesson",
     "lessonNumber": 3,
     "diagram": {
-      "ja": "<figure class=\"lesson-flow\">\n    <figcaption class=\"lesson-flow-caption\">依頼はGoal、途中経過はFeedback、最後の返事はResult。</figcaption>\n    <ol class=\"lesson-flow-steps\"><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"20\" cy=\"16\" r=\"13\"/><circle cx=\"20\" cy=\"16\" r=\"7\"/><path d=\"m15 16 4 4 8-9\"/></svg>\n            <span class=\"lesson-flow-number\">01</span>\n          </div>\n          <strong class=\"lesson-flow-title\">Goalを送る</strong>\n          <p class=\"lesson-flow-text\">接続すると目的地への移動を依頼。</p>\n        </li><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 26h10V8h20m-6-6 6 6-6 6\"/><circle cx=\"7\" cy=\"26\" r=\"3\"/><path d=\"M20 26h14\" stroke-dasharray=\"2 4\"/></svg>\n            <span class=\"lesson-flow-number\">02</span>\n          </div>\n          <strong class=\"lesson-flow-title\">Feedbackを見る</strong>\n          <p class=\"lesson-flow-text\">移動中に残りの距離が届く。</p>\n        </li><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"20\" cy=\"16\" r=\"13\"/><circle cx=\"20\" cy=\"16\" r=\"7\"/><path d=\"m15 16 4 4 8-9\"/></svg>\n            <span class=\"lesson-flow-number\">03</span>\n          </div>\n          <strong class=\"lesson-flow-title\">Resultで完了</strong>\n          <p class=\"lesson-flow-text\">到着時に成功の結果を受け取る。</p>\n        </li></ol>\n  </figure>",
-      "en": "<figure class=\"lesson-flow\">\n    <figcaption class=\"lesson-flow-caption\">Goal requests the task, Feedback reports progress, and Result finishes it.</figcaption>\n    <ol class=\"lesson-flow-steps\"><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"20\" cy=\"16\" r=\"13\"/><circle cx=\"20\" cy=\"16\" r=\"7\"/><path d=\"m15 16 4 4 8-9\"/></svg>\n            <span class=\"lesson-flow-number\">01</span>\n          </div>\n          <strong class=\"lesson-flow-title\">Send a Goal</strong>\n          <p class=\"lesson-flow-text\">Connecting requests travel to the destination.</p>\n        </li><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 26h10V8h20m-6-6 6 6-6 6\"/><circle cx=\"7\" cy=\"26\" r=\"3\"/><path d=\"M20 26h14\" stroke-dasharray=\"2 4\"/></svg>\n            <span class=\"lesson-flow-number\">02</span>\n          </div>\n          <strong class=\"lesson-flow-title\">Watch Feedback</strong>\n          <p class=\"lesson-flow-text\">Remaining-distance updates arrive during motion.</p>\n        </li><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"20\" cy=\"16\" r=\"13\"/><circle cx=\"20\" cy=\"16\" r=\"7\"/><path d=\"m15 16 4 4 8-9\"/></svg>\n            <span class=\"lesson-flow-number\">03</span>\n          </div>\n          <strong class=\"lesson-flow-title\">Finish with Result</strong>\n          <p class=\"lesson-flow-text\">Arrival returns a successful result.</p>\n        </li></ol>\n  </figure>"
+      "ja": "<figure class=\"lesson-flow\">\n    <figcaption class=\"lesson-flow-caption\">依頼はGoal、途中経過はFeedback、最後の返事はResult。</figcaption>\n    <ol class=\"lesson-flow-steps\"><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"20\" cy=\"16\" r=\"13\"/><circle cx=\"20\" cy=\"16\" r=\"7\"/><path d=\"m15 16 4 4 8-9\"/></svg>\n            <span class=\"lesson-flow-number\">01</span>\n          </div>\n          <strong class=\"lesson-flow-title\">Goalを送る</strong>\n          <p class=\"lesson-flow-text\">「移動を頼む」で目的地を送ります。</p>\n        </li><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 26h10V8h20m-6-6 6 6-6 6\"/><circle cx=\"7\" cy=\"26\" r=\"3\"/><path d=\"M20 26h14\" stroke-dasharray=\"2 4\"/></svg>\n            <span class=\"lesson-flow-number\">02</span>\n          </div>\n          <strong class=\"lesson-flow-title\">Feedbackを見る</strong>\n          <p class=\"lesson-flow-text\">受付後、移動中に残りの距離が届きます。</p>\n        </li><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"20\" cy=\"16\" r=\"13\"/><circle cx=\"20\" cy=\"16\" r=\"7\"/><path d=\"m15 16 4 4 8-9\"/></svg>\n            <span class=\"lesson-flow-number\">03</span>\n          </div>\n          <strong class=\"lesson-flow-title\">Resultで完了</strong>\n          <p class=\"lesson-flow-text\">到着時に成功の結果を受け取る。</p>\n        </li></ol>\n  </figure>",
+      "en": "<figure class=\"lesson-flow\">\n    <figcaption class=\"lesson-flow-caption\">Goal requests the task, Feedback reports progress, and Result finishes it.</figcaption>\n    <ol class=\"lesson-flow-steps\"><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"20\" cy=\"16\" r=\"13\"/><circle cx=\"20\" cy=\"16\" r=\"7\"/><path d=\"m15 16 4 4 8-9\"/></svg>\n            <span class=\"lesson-flow-number\">01</span>\n          </div>\n          <strong class=\"lesson-flow-title\">Send a Goal</strong>\n          <p class=\"lesson-flow-text\">Press “Send Goal” to request the trip.</p>\n        </li><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 26h10V8h20m-6-6 6 6-6 6\"/><circle cx=\"7\" cy=\"26\" r=\"3\"/><path d=\"M20 26h14\" stroke-dasharray=\"2 4\"/></svg>\n            <span class=\"lesson-flow-number\">02</span>\n          </div>\n          <strong class=\"lesson-flow-title\">Watch Feedback</strong>\n          <p class=\"lesson-flow-text\">After acceptance, distance updates arrive as the robot moves.</p>\n        </li><li class=\"lesson-flow-step\">\n          <div class=\"lesson-flow-symbol\" aria-hidden=\"true\">\n            <svg viewBox=\"0 0 40 32\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"20\" cy=\"16\" r=\"13\"/><circle cx=\"20\" cy=\"16\" r=\"7\"/><path d=\"m15 16 4 4 8-9\"/></svg>\n            <span class=\"lesson-flow-number\">03</span>\n          </div>\n          <strong class=\"lesson-flow-title\">Finish with Result</strong>\n          <p class=\"lesson-flow-text\">Arrival returns a successful result.</p>\n        </li></ol>\n  </figure>"
     },
     "ja": {
       "id": "action_builder",
@@ -1403,8 +1427,8 @@
       "lesson": "Action Goal",
       "lessonCmd": "ros2 action list",
       "ros2": {
-        "title": "Action — 長時間処理・進捗・キャンセル",
-        "summary": "ROS 2のActionは、ナビゲーション・把持・移動など、完了まで時間のかかる処理に適した仕組みです。ClientがGoalを送り、Serverが受け付けた場合に処理を実行します。実行中は必要に応じてFeedbackを返し、終了時にResultを返します。Serviceと異なり、途中経過の通知とキャンセル要求を扱えます。接続するにはAction名とAction型の両方が一致している必要があります。この教材の/action_builder/eventsは進行状況を観察するための要約ログで、ROS 2内部のAction通信そのものではありません。",
+        "title": "Action — 移動を頼んで進み具合と結果を受け取る",
+        "summary": "L2で聞いた残りの距離が、今度は移動中のFeedbackとして繰り返し届きます。最後にResultで結果がわかります。/action_builder/events はこの教材の観察用ログです。",
         "msgTypes": ["nav2_msgs/action/NavigateToPose", "std_msgs/msg/String"],
         "cli": [
           "ros2 action list",
@@ -1417,7 +1441,7 @@
             {
               "name": "/action_builder/events",
               "type": "std_msgs/msg/String",
-              "pub": ["/nav_server"]
+              "pub": ["/nav_client"]
             }
           ],
           "actions": [
@@ -1438,8 +1462,8 @@
       "lesson": "Action Goal",
       "lessonCmd": "ros2 action list",
       "ros2": {
-        "title": "Action — long-running tasks + progress + cancellation",
-        "summary": "ROS 2のActionは、ナビゲーション・把持・移動など、完了まで時間のかかる処理に適した仕組みです。ClientがGoalを送り、Serverが受け付けた場合に処理を実行します。実行中は必要に応じてFeedbackを返し、終了時にResultを返します。Serviceと異なり、途中経過の通知とキャンセル要求を扱えます。接続するにはAction名とAction型の両方が一致している必要があります。この教材の/action_builder/eventsは進行状況を観察するための要約ログで、ROS 2内部のAction通信そのものではありません。",
+        "title": "Action — request a trip and track its progress",
+        "summary": "The distance you asked for in L2 now arrives repeatedly as Feedback while the robot moves. A Result reports the outcome. This lesson uses /action_builder/events to log the exchange.",
         "msgTypes": ["nav2_msgs/action/NavigateToPose", "std_msgs/msg/String"],
         "cli": [
           "ros2 action list",
@@ -1452,7 +1476,7 @@
             {
               "name": "/action_builder/events",
               "type": "std_msgs/msg/String",
-              "pub": ["/nav_server"]
+              "pub": ["/nav_client"]
             }
           ],
           "actions": [
@@ -1595,12 +1619,12 @@
         ],
         "realWorld": "実機ではタイヤ径や床の摩擦によって、同じ速度と時間でも三角形が閉じないことがあります。測定せずに動かす方法のシンプルさと限界を確認できます。",
         "state": {
-          "nodes": ["/sandbox", "/robot_node"],
+          "nodes": ["/feedforward_controller", "/robot_node"],
           "topics": [
             {
               "name": "/cmd_vel",
               "type": "geometry_msgs/msg/Twist",
-              "pub": ["/sandbox"],
+              "pub": ["/feedforward_controller"],
               "sub": ["/robot_node"]
             },
             {
@@ -1629,12 +1653,12 @@
         ],
         "realWorld": "On a real robot, wheel size and floor friction can keep the triangle from closing even with the same speed and time. This exposes both the simplicity and limits of motion without measurement.",
         "state": {
-          "nodes": ["/sandbox", "/robot_node"],
+          "nodes": ["/feedforward_controller", "/robot_node"],
           "topics": [
             {
               "name": "/cmd_vel",
               "type": "geometry_msgs/msg/Twist",
-              "pub": ["/sandbox"],
+              "pub": ["/feedforward_controller"],
               "sub": ["/robot_node"]
             },
             {
@@ -1670,14 +1694,14 @@
           "ros2 topic echo /robot/odom",
           "ros2 topic hz /cmd_vel"
         ],
-        "realWorld": "講義の初期課題と同様に、時間と速度をあらかじめ決めて/cmd_velを送る開ループ制御を扱います。実機ではBase Controller、安全設定、床や車体の特性によって結果が変わるため、安全な環境で低速から確認します。",
+        "realWorld": "講義の初期課題と同様に、時間と速度をあらかじめ決めて/cmd_velを送る開ループ制御を扱います。実機ではBase Controller、安全設定、床の状態やロボットの特性によって結果が変わるため、安全な環境で低速から確認します。",
         "state": {
-          "nodes": ["/programmer", "/robot_node"],
+          "nodes": ["/feedforward_controller", "/robot_node"],
           "topics": [
             {
               "name": "/cmd_vel",
               "type": "geometry_msgs/msg/Twist",
-              "pub": ["/programmer"],
+              "pub": ["/feedforward_controller"],
               "sub": ["/robot_node"]
             },
             {
@@ -1706,12 +1730,12 @@
         ],
         "realWorld": "Like the introductory lecture exercise, this lesson sends a preplanned sequence of timed /cmd_vel commands as open-loop control. Results on a physical robot depend on its base controller, safety configuration, floor, and mechanics, so testing should begin slowly in a safe area.",
         "state": {
-          "nodes": ["/programmer", "/robot_node"],
+          "nodes": ["/feedforward_controller", "/robot_node"],
           "topics": [
             {
               "name": "/cmd_vel",
               "type": "geometry_msgs/msg/Twist",
-              "pub": ["/programmer"],
+              "pub": ["/feedforward_controller"],
               "sub": ["/robot_node"]
             },
             {
@@ -1984,10 +2008,20 @@
         ],
         "realWorld": "実機ロボットのセンサー取り付け位置は、URDFまたはstatic_transform_publisherを使ってTF Treeへ登録します。誤ったTransformは、SLAMやNav2の認識・走行にずれを生じさせます。このステージは平面上のtx / ty / yawに絞っていますが、URDFの<origin xyz=\"...\" rpy=\"...\"/>では3次元の位置と姿勢を設定します。",
         "state": {
-          "nodes": ["/lidar_node", "/static_tf_pub", "/robot"],
+          "nodes": ["/lidar_node", "/static_tf_pub", "/scan_viewer"],
           "topics": [
-            { "name": "/tf_static", "type": "tf2_msgs/msg/TFMessage", "pub": ["/static_tf_pub"] },
-            { "name": "/scan", "type": "sensor_msgs/msg/LaserScan", "pub": ["/lidar_node"] }
+            {
+              "name": "/tf_static",
+              "type": "tf2_msgs/msg/TFMessage",
+              "pub": ["/static_tf_pub"],
+              "sub": ["/scan_viewer"]
+            },
+            {
+              "name": "/scan",
+              "type": "sensor_msgs/msg/LaserScan",
+              "pub": ["/lidar_node"],
+              "sub": ["/scan_viewer"]
+            }
           ]
         }
       }
@@ -2012,10 +2046,20 @@
         ],
         "realWorld": "On a physical robot, sensor mounts are registered in the TF tree through URDF or static_transform_publisher. Incorrect transforms can distort perception and navigation. This stage focuses on planar tx, ty, and yaw, while URDF's <origin xyz=... rpy=.../> describes full 3D position and orientation.",
         "state": {
-          "nodes": ["/lidar_node", "/static_tf_pub", "/robot"],
+          "nodes": ["/lidar_node", "/static_tf_pub", "/scan_viewer"],
           "topics": [
-            { "name": "/tf_static", "type": "tf2_msgs/msg/TFMessage", "pub": ["/static_tf_pub"] },
-            { "name": "/scan", "type": "sensor_msgs/msg/LaserScan", "pub": ["/lidar_node"] }
+            {
+              "name": "/tf_static",
+              "type": "tf2_msgs/msg/TFMessage",
+              "pub": ["/static_tf_pub"],
+              "sub": ["/scan_viewer"]
+            },
+            {
+              "name": "/scan",
+              "type": "sensor_msgs/msg/LaserScan",
+              "pub": ["/lidar_node"],
+              "sub": ["/scan_viewer"]
+            }
           ]
         }
       }
@@ -2045,13 +2089,13 @@
         "cli": ["ros2 topic echo /scan", "ros2 topic echo /map --once", "ros2 topic hz /map"],
         "realWorld": "slam_toolboxなどの実機のSLAMでは、スキャンと移動情報から地図とロボットの位置・向きを関連付けて推定します。このLessonは位置・向きを既知として、スキャンを地図へ投影する部分を扱います。scan_rangeはセンサー設定を考えるための例で、実機の観測距離は機器の性能や環境にも制約されます。",
         "state": {
-          "nodes": ["/teleop", "/robot", "/lidar_node", "/map_builder"],
+          "nodes": ["/teleop", "/robot_node", "/lidar_node", "/map_builder"],
           "topics": [
             {
               "name": "/cmd_vel",
               "type": "geometry_msgs/msg/Twist",
               "pub": ["/teleop"],
-              "sub": ["/robot"]
+              "sub": ["/robot_node"]
             },
             {
               "name": "/scan",
@@ -2080,13 +2124,13 @@
         "cli": ["ros2 topic echo /scan", "ros2 topic echo /map --once", "ros2 topic hz /map"],
         "realWorld": "Real SLAM systems such as slam_toolbox use scans and motion information to jointly estimate pose and map. This lesson illustrates projecting scans into a grid while assuming pose is known. Adjusting scan_range is a conceptual example of sensor configuration; a physical sensor's range is also constrained by its hardware and environment.",
         "state": {
-          "nodes": ["/teleop", "/robot", "/lidar_node", "/map_builder"],
+          "nodes": ["/teleop", "/robot_node", "/lidar_node", "/map_builder"],
           "topics": [
             {
               "name": "/cmd_vel",
               "type": "geometry_msgs/msg/Twist",
               "pub": ["/teleop"],
-              "sub": ["/robot"]
+              "sub": ["/robot_node"]
             },
             {
               "name": "/scan",
@@ -2131,33 +2175,41 @@
         ],
         "realWorld": "実機ではNav2のamcl Nodeが、既知の地図（/map）、LiDAR（/scan）、Odometry（TF odom → base_link）を入力として位置と向きを推定します。/initialposeで初期の位置・向きを与え、`/reinitialize_global_localization`で地図全域に仮説を配置し直せます。SLAMはMappingとLocalizationを別々に実行するのではなく、地図と位置・向きを互いに関連付けて推定します。",
         "state": {
-          "nodes": ["/amcl", "/robot_node", "/lidar_node"],
+          "nodes": ["/teleop", "/robot_node", "/lidar_node", "/mcl_localizer"],
           "topics": [
             {
               "name": "/cmd_vel",
               "type": "geometry_msgs/msg/Twist",
-              "pub": ["/robot_node"],
+              "pub": ["/teleop"],
               "sub": ["/robot_node"]
             },
             {
               "name": "/scan",
               "type": "sensor_msgs/msg/LaserScan",
               "pub": ["/lidar_node"],
-              "sub": ["/amcl"]
+              "sub": ["/mcl_localizer"]
             },
             {
               "name": "/amcl_pose",
               "type": "geometry_msgs/msg/PoseWithCovarianceStamped",
-              "pub": ["/amcl"]
+              "pub": ["/mcl_localizer"]
             },
-            { "name": "/particle_cloud", "type": "nav2_msgs/msg/ParticleCloud", "pub": ["/amcl"] },
-            { "name": "/localization/events", "type": "std_msgs/msg/String", "pub": ["/amcl"] }
+            {
+              "name": "/particle_cloud",
+              "type": "nav2_msgs/msg/ParticleCloud",
+              "pub": ["/mcl_localizer"]
+            },
+            {
+              "name": "/localization/events",
+              "type": "std_msgs/msg/String",
+              "pub": ["/mcl_localizer"]
+            }
           ],
           "services": [
             {
               "name": "/reinitialize_global_localization",
               "type": "std_srvs/srv/Empty",
-              "node": "/amcl"
+              "node": "/mcl_localizer"
             }
           ]
         }
@@ -2186,33 +2238,41 @@
         ],
         "realWorld": "On a real robot, Nav2's AMCL node estimates pose from a known /map, LiDAR /scan, and odometry (tf odom→base_link). You can provide an initial pose through /initialpose or redistribute hypotheses globally with `/reinitialize_global_localization`. SLAM does more than run separate mapping and localization processes at the same time: it estimates map and pose as a coupled problem.",
         "state": {
-          "nodes": ["/amcl", "/robot_node", "/lidar_node"],
+          "nodes": ["/teleop", "/robot_node", "/lidar_node", "/mcl_localizer"],
           "topics": [
             {
               "name": "/cmd_vel",
               "type": "geometry_msgs/msg/Twist",
-              "pub": ["/robot_node"],
+              "pub": ["/teleop"],
               "sub": ["/robot_node"]
             },
             {
               "name": "/scan",
               "type": "sensor_msgs/msg/LaserScan",
               "pub": ["/lidar_node"],
-              "sub": ["/amcl"]
+              "sub": ["/mcl_localizer"]
             },
             {
               "name": "/amcl_pose",
               "type": "geometry_msgs/msg/PoseWithCovarianceStamped",
-              "pub": ["/amcl"]
+              "pub": ["/mcl_localizer"]
             },
-            { "name": "/particle_cloud", "type": "nav2_msgs/msg/ParticleCloud", "pub": ["/amcl"] },
-            { "name": "/localization/events", "type": "std_msgs/msg/String", "pub": ["/amcl"] }
+            {
+              "name": "/particle_cloud",
+              "type": "nav2_msgs/msg/ParticleCloud",
+              "pub": ["/mcl_localizer"]
+            },
+            {
+              "name": "/localization/events",
+              "type": "std_msgs/msg/String",
+              "pub": ["/mcl_localizer"]
+            }
           ],
           "services": [
             {
               "name": "/reinitialize_global_localization",
               "type": "std_srvs/srv/Empty",
-              "node": "/amcl"
+              "node": "/mcl_localizer"
             }
           ]
         }
@@ -2693,12 +2753,12 @@
         ],
         "realWorld": "実機のMoveIt Servoでは、手先の速度や位置・向きの指令から、ヤコビ行列やIKソルバーを使って関節指令を求めます。出力先と形式は使用するコントローラーに合わせて設定します。この教材はPoseStampedの位置だけを2次元の目標として扱い、手先の向きは独立には指定しません。",
         "state": {
-          "nodes": ["/ik_reach", "/robot_state_publisher"],
+          "nodes": ["/target_input", "/ik_reach", "/robot_state_publisher"],
           "topics": [
             {
               "name": "/tip_target",
               "type": "geometry_msgs/msg/PoseStamped",
-              "pub": ["/ik_reach"],
+              "pub": ["/target_input"],
               "sub": ["/ik_reach"]
             },
             {
@@ -2727,12 +2787,12 @@
         ],
         "realWorld": "MoveIt Servo computes joint commands from end-effector velocity or pose commands using Jacobian calculations or an IK solver. The output format and destination are configured for the chosen controller. This lesson uses only the position in PoseStamped as a 2D target; end-effector orientation is not independently commanded.",
         "state": {
-          "nodes": ["/ik_reach", "/robot_state_publisher"],
+          "nodes": ["/target_input", "/ik_reach", "/robot_state_publisher"],
           "topics": [
             {
               "name": "/tip_target",
               "type": "geometry_msgs/msg/PoseStamped",
-              "pub": ["/ik_reach"],
+              "pub": ["/target_input"],
               "sub": ["/ik_reach"]
             },
             {
@@ -2856,32 +2916,76 @@
       "lessonCmd": "ros2 topic echo /imitation/data",
       "ros2": {
         "title": "模倣学習ミニラボ",
-        "summary": "記録の追加・学習完了・比較完了を、ブラウザ内の疑似ノードが文字列メッセージとして通知します。ターミナルでは直近の通知を確認できます。実際のROS 2プロセスへの接続ではありません。",
-        "msgTypes": ["std_msgs/msg/String"],
+        "summary": "手動走行ではコースの観測と上下の操作を組にして記録します。選んだお手本で学習すると、今度はAIが観測から操作を決めます。比較走行では、同じ3条件でのコース外の時間と成功回数を確認できます。",
+        "msgTypes": ["std_msgs/msg/String", "std_msgs/msg/Float32"],
         "cli": [
+          "ros2 topic echo /imitation/observation",
+          "ros2 topic echo /imitation/manual_cmd",
           "ros2 topic echo /imitation/data",
+          "ros2 topic echo /imitation/dataset",
           "ros2 topic echo /imitation/training",
+          "ros2 topic echo /imitation/policy_cmd",
+          "ros2 topic echo /imitation/run",
           "ros2 topic echo /imitation/evaluation",
           "ros2 topic list -t",
-          "ros2 topic type /imitation/data",
-          "ros2 topic info /imitation/data",
-          "ros2 node info /imitation_lab",
+          "ros2 topic info /imitation/observation",
+          "ros2 node info /demo_recorder",
+          "ros2 node info /driving_policy",
+          "ros2 interface show std_msgs/msg/Float32",
           "ros2 interface show std_msgs/msg/String"
         ],
-        "realWorld": "ROS 2と連携する学習システムでは、記録・学習・評価の状態をトピックで共有できます。このLessonでは、その通知をブラウザ内のログとして再現します。",
+        "realWorld": "実機では観測と操作の時刻を合わせてお手本を作ります。このLessonではブラウザ内で通信を模擬し、手動走行と今回のAIの観測・操作を抜粋して表示します。お手本とモデルの重みはブラウザ内に保持し、学習データの識別子やモデルの版番号をトピックで知らせます。",
         "state": {
-          "nodes": ["/imitation_lab"],
+          "nodes": [
+            "/teleop",
+            "/lane_sim",
+            "/demo_recorder",
+            "/bc_trainer",
+            "/driving_policy",
+            "/drive_evaluator"
+          ],
           "topics": [
-            { "name": "/imitation/data", "type": "std_msgs/msg/String", "pub": ["/imitation_lab"] },
+            {
+              "name": "/imitation/manual_cmd",
+              "type": "std_msgs/msg/Float32",
+              "pub": ["/teleop"],
+              "sub": ["/lane_sim", "/demo_recorder"]
+            },
+            { "name": "/imitation/data", "type": "std_msgs/msg/String", "pub": ["/demo_recorder"] },
+            {
+              "name": "/imitation/dataset",
+              "type": "std_msgs/msg/String",
+              "pub": ["/demo_recorder"],
+              "sub": ["/bc_trainer"]
+            },
+            {
+              "name": "/imitation/observation",
+              "type": "std_msgs/msg/String",
+              "pub": ["/lane_sim"],
+              "sub": ["/demo_recorder", "/driving_policy"]
+            },
             {
               "name": "/imitation/training",
               "type": "std_msgs/msg/String",
-              "pub": ["/imitation_lab"]
+              "pub": ["/bc_trainer"],
+              "sub": ["/driving_policy"]
+            },
+            {
+              "name": "/imitation/policy_cmd",
+              "type": "std_msgs/msg/Float32",
+              "pub": ["/driving_policy"],
+              "sub": ["/lane_sim"]
+            },
+            {
+              "name": "/imitation/run",
+              "type": "std_msgs/msg/String",
+              "pub": ["/lane_sim"],
+              "sub": ["/drive_evaluator"]
             },
             {
               "name": "/imitation/evaluation",
               "type": "std_msgs/msg/String",
-              "pub": ["/imitation_lab"]
+              "pub": ["/drive_evaluator"]
             }
           ],
           "services": []
@@ -2895,32 +2999,76 @@
       "lessonCmd": "ros2 topic echo /imitation/data",
       "ros2": {
         "title": "Imitation Learning Mini Lab",
-        "summary": "A simulated browser node reports added demonstrations, completed training and completed comparisons as string messages. The terminal inspects recent messages; it is not connected to ROS 2 processes.",
-        "msgTypes": ["std_msgs/msg/String"],
+        "summary": "During manual driving, the recorder pairs lane observations with steering inputs. A policy trained on the selected examples then steers from observations. Compare time outside the lane and successful runs under the same three conditions.",
+        "msgTypes": ["std_msgs/msg/String", "std_msgs/msg/Float32"],
         "cli": [
+          "ros2 topic echo /imitation/observation",
+          "ros2 topic echo /imitation/manual_cmd",
           "ros2 topic echo /imitation/data",
+          "ros2 topic echo /imitation/dataset",
           "ros2 topic echo /imitation/training",
+          "ros2 topic echo /imitation/policy_cmd",
+          "ros2 topic echo /imitation/run",
           "ros2 topic echo /imitation/evaluation",
           "ros2 topic list -t",
-          "ros2 topic type /imitation/data",
-          "ros2 topic info /imitation/data",
-          "ros2 node info /imitation_lab",
+          "ros2 topic info /imitation/observation",
+          "ros2 node info /demo_recorder",
+          "ros2 node info /driving_policy",
+          "ros2 interface show std_msgs/msg/Float32",
           "ros2 interface show std_msgs/msg/String"
         ],
-        "realWorld": "A learning system integrated with ROS 2 can share recording, training and evaluation status through topics. This lesson represents those notifications as browser logs.",
+        "realWorld": "A robot can pair timestamped observations with commands for training. This browser simulation shows a sample of the observations and steering commands from manual driving and the current model. Examples and model weights stay in memory. The simulated topics identify the selected dataset and the trained model revision.",
         "state": {
-          "nodes": ["/imitation_lab"],
+          "nodes": [
+            "/teleop",
+            "/lane_sim",
+            "/demo_recorder",
+            "/bc_trainer",
+            "/driving_policy",
+            "/drive_evaluator"
+          ],
           "topics": [
-            { "name": "/imitation/data", "type": "std_msgs/msg/String", "pub": ["/imitation_lab"] },
+            {
+              "name": "/imitation/manual_cmd",
+              "type": "std_msgs/msg/Float32",
+              "pub": ["/teleop"],
+              "sub": ["/lane_sim", "/demo_recorder"]
+            },
+            { "name": "/imitation/data", "type": "std_msgs/msg/String", "pub": ["/demo_recorder"] },
+            {
+              "name": "/imitation/dataset",
+              "type": "std_msgs/msg/String",
+              "pub": ["/demo_recorder"],
+              "sub": ["/bc_trainer"]
+            },
+            {
+              "name": "/imitation/observation",
+              "type": "std_msgs/msg/String",
+              "pub": ["/lane_sim"],
+              "sub": ["/demo_recorder", "/driving_policy"]
+            },
             {
               "name": "/imitation/training",
               "type": "std_msgs/msg/String",
-              "pub": ["/imitation_lab"]
+              "pub": ["/bc_trainer"],
+              "sub": ["/driving_policy"]
+            },
+            {
+              "name": "/imitation/policy_cmd",
+              "type": "std_msgs/msg/Float32",
+              "pub": ["/driving_policy"],
+              "sub": ["/lane_sim"]
+            },
+            {
+              "name": "/imitation/run",
+              "type": "std_msgs/msg/String",
+              "pub": ["/lane_sim"],
+              "sub": ["/drive_evaluator"]
             },
             {
               "name": "/imitation/evaluation",
               "type": "std_msgs/msg/String",
-              "pub": ["/imitation_lab"]
+              "pub": ["/drive_evaluator"]
             }
           ],
           "services": []
@@ -2943,23 +3091,76 @@
       "lessonCmd": "ros2 topic echo /learning",
       "ros2": {
         "title": "強化学習ミニラボ",
-        "summary": "ブラウザ内の疑似ノードが学習の進行・完了と、3つの開始位置での比較結果を通知します。ターミナルで直近の文字列メッセージを確認できます。実際のROS 2プロセスへの接続ではありません。",
+        "summary": "行動を選ぶエージェント、移動先を返す環境、報酬を計算するノードのやり取りをブラウザで再現します。学習中の抜粋は同じ試行番号（episode）と手数（step）で照合できます。位置は左上を（1,1）とした列・行です。",
         "msgTypes": ["std_msgs/msg/String"],
         "cli": [
           "ros2 topic echo /learning",
+          "ros2 topic echo /rl/config",
+          "ros2 topic echo /rl/action",
+          "ros2 topic echo /rl/observation",
+          "ros2 topic echo /rl/reward",
+          "ros2 topic echo /rl/policy",
+          "ros2 topic echo /rl/evaluate",
           "ros2 topic echo /rl/evaluation",
           "ros2 topic list -t",
           "ros2 topic type /learning",
           "ros2 topic info /learning",
           "ros2 node info /rl_lab",
+          "ros2 node info /rl_agent",
           "ros2 interface show std_msgs/msg/String"
         ],
-        "realWorld": "ROS 2と連携する学習システムでは、学習状況と評価結果をトピックで共有できます。このLessonは、その通知をブラウザ内で再現します。ターミナルから報酬やQ値を書き換えることはしません。",
+        "realWorld": "ROS 2では、学習と評価を別々のノードに分けて方策や成績を共有できます。このLessonでは学習後の各マスの行動を評価側に渡し、探索を止めて同じ3地点から比べます。端末では模擬通信の記録を確認できます。",
         "state": {
-          "nodes": ["/rl_lab"],
+          "nodes": ["/rl_lab", "/rl_agent", "/grid_world", "/reward_model", "/rl_evaluator"],
           "topics": [
-            { "name": "/learning", "type": "std_msgs/msg/String", "pub": ["/rl_lab"] },
-            { "name": "/rl/evaluation", "type": "std_msgs/msg/String", "pub": ["/rl_lab"] }
+            {
+              "name": "/rl/action",
+              "pub": ["/rl_agent"],
+              "sub": ["/grid_world"],
+              "type": "std_msgs/msg/String"
+            },
+            {
+              "name": "/rl/observation",
+              "pub": ["/grid_world"],
+              "sub": ["/rl_agent", "/reward_model"],
+              "type": "std_msgs/msg/String"
+            },
+            {
+              "name": "/rl/reward",
+              "pub": ["/reward_model"],
+              "sub": ["/rl_agent"],
+              "type": "std_msgs/msg/String"
+            },
+            {
+              "name": "/rl/config",
+              "pub": ["/rl_lab"],
+              "sub": ["/rl_agent", "/reward_model"],
+              "type": "std_msgs/msg/String"
+            },
+            {
+              "name": "/learning",
+              "pub": ["/rl_agent"],
+              "sub": ["/rl_lab"],
+              "type": "std_msgs/msg/String"
+            },
+            {
+              "name": "/rl/policy",
+              "pub": ["/rl_agent"],
+              "sub": ["/rl_evaluator"],
+              "type": "std_msgs/msg/String"
+            },
+            {
+              "name": "/rl/evaluate",
+              "pub": ["/rl_lab"],
+              "sub": ["/rl_evaluator"],
+              "type": "std_msgs/msg/String"
+            },
+            {
+              "name": "/rl/evaluation",
+              "pub": ["/rl_evaluator"],
+              "sub": ["/rl_lab"],
+              "type": "std_msgs/msg/String"
+            }
           ],
           "services": []
         }
@@ -2972,23 +3173,76 @@
       "lessonCmd": "ros2 topic echo /learning",
       "ros2": {
         "title": "Reinforcement Learning Mini Lab",
-        "summary": "A simulated browser node reports training progress and completion, and comparison results from three starting positions. The terminal inspects recent string messages; it is not connected to ROS 2 processes.",
+        "summary": "Simulated nodes exchange actions, grid observations and rewards in the browser. Match sampled training messages by episode and step. Positions are (column,row), starting at (1,1) in the top left.",
         "msgTypes": ["std_msgs/msg/String"],
         "cli": [
           "ros2 topic echo /learning",
+          "ros2 topic echo /rl/config",
+          "ros2 topic echo /rl/action",
+          "ros2 topic echo /rl/observation",
+          "ros2 topic echo /rl/reward",
+          "ros2 topic echo /rl/policy",
+          "ros2 topic echo /rl/evaluate",
           "ros2 topic echo /rl/evaluation",
           "ros2 topic list -t",
           "ros2 topic type /learning",
           "ros2 topic info /learning",
           "ros2 node info /rl_lab",
+          "ros2 node info /rl_agent",
           "ros2 interface show std_msgs/msg/String"
         ],
-        "realWorld": "A learning system integrated with ROS 2 can share training status and evaluation results through topics. This lesson represents those notifications inside the browser; the terminal does not modify rewards or Q values.",
+        "realWorld": "ROS 2 nodes can share policies and evaluation results. Here the agent sends the learned action for each cell to the evaluator, which compares policies from three starts without exploration. The terminal inspects simulated messages.",
         "state": {
-          "nodes": ["/rl_lab"],
+          "nodes": ["/rl_lab", "/rl_agent", "/grid_world", "/reward_model", "/rl_evaluator"],
           "topics": [
-            { "name": "/learning", "type": "std_msgs/msg/String", "pub": ["/rl_lab"] },
-            { "name": "/rl/evaluation", "type": "std_msgs/msg/String", "pub": ["/rl_lab"] }
+            {
+              "name": "/rl/action",
+              "pub": ["/rl_agent"],
+              "sub": ["/grid_world"],
+              "type": "std_msgs/msg/String"
+            },
+            {
+              "name": "/rl/observation",
+              "pub": ["/grid_world"],
+              "sub": ["/rl_agent", "/reward_model"],
+              "type": "std_msgs/msg/String"
+            },
+            {
+              "name": "/rl/reward",
+              "pub": ["/reward_model"],
+              "sub": ["/rl_agent"],
+              "type": "std_msgs/msg/String"
+            },
+            {
+              "name": "/rl/config",
+              "pub": ["/rl_lab"],
+              "sub": ["/rl_agent", "/reward_model"],
+              "type": "std_msgs/msg/String"
+            },
+            {
+              "name": "/learning",
+              "pub": ["/rl_agent"],
+              "sub": ["/rl_lab"],
+              "type": "std_msgs/msg/String"
+            },
+            {
+              "name": "/rl/policy",
+              "pub": ["/rl_agent"],
+              "sub": ["/rl_evaluator"],
+              "type": "std_msgs/msg/String"
+            },
+            {
+              "name": "/rl/evaluate",
+              "pub": ["/rl_lab"],
+              "sub": ["/rl_evaluator"],
+              "type": "std_msgs/msg/String"
+            },
+            {
+              "name": "/rl/evaluation",
+              "pub": ["/rl_evaluator"],
+              "sub": ["/rl_lab"],
+              "type": "std_msgs/msg/String"
+            }
           ],
           "services": []
         }
@@ -3007,30 +3261,60 @@
       "id": "vla_lab",
       "name": "VLA Mini Lab",
       "lesson": "Vision + Language → Action",
-      "lessonCmd": "",
+      "lessonCmd": "ros2 topic echo /vla/action",
       "ros2": {
         "title": "VLAミニラボ",
-        "summary": "ブラウザ内の疑似ノードから、実行した動作・指示・到達判定を記録します。topic echoは直近の記録を表示します。実際のROS 2プロセスや実機には接続しません。",
-        "msgTypes": ["std_msgs/msg/String"],
+        "summary": "画像と赤・青の指示から、学習済みモデルが次の1手を選びます。ロボットが動くとカメラが新しい配置を画像にし、次の判断に使います。評価用ノードは実行した動作と到達判定を記録します。",
+        "msgTypes": ["std_msgs/msg/String", "sensor_msgs/msg/Image"],
         "cli": [
           "ros2 topic echo /vla/action",
+          "ros2 topic echo /vla/instruction",
+          "ros2 topic echo /vla/image",
+          "ros2 topic echo /vla/command",
+          "ros2 topic echo /vla/scene",
           "ros2 topic list -t",
           "ros2 topic info /vla/action",
           "ros2 topic type /vla/action",
           "ros2 node list",
           "ros2 node info /vla_policy",
+          "ros2 interface show sensor_msgs/msg/Image",
           "ros2 interface show std_msgs/msg/String"
         ],
-        "realWorld": "動作の指令と環境での結果を別々に確認するための診断ログです。VLAの入力画像そのものをROS画像トピックとして配信する実装ではありません。",
+        "realWorld": "ブラウザ内で処理の役割をROS 2のノードとTopicに見立てています。モデルに渡すのは7×5の画像と指示です。マスの座標は画像の生成と到達判定に使います。/vla/commandは動く前の指令、/vla/actionは動いた後の記録です。",
         "state": {
-          "nodes": ["/vla_policy"],
+          "nodes": [
+            "/instruction_input",
+            "/vla_camera",
+            "/vla_policy",
+            "/robot_simulator",
+            "/vla_evaluator"
+          ],
           "topics": [
             {
-              "name": "/vla/action",
+              "name": "/vla/instruction",
+              "type": "std_msgs/msg/String",
+              "pub": ["/instruction_input"],
+              "sub": ["/vla_policy", "/vla_evaluator"]
+            },
+            {
+              "name": "/vla/image",
+              "type": "sensor_msgs/msg/Image",
+              "pub": ["/vla_camera"],
+              "sub": ["/vla_policy"]
+            },
+            {
+              "name": "/vla/command",
               "type": "std_msgs/msg/String",
               "pub": ["/vla_policy"],
-              "sub": []
-            }
+              "sub": ["/robot_simulator", "/vla_evaluator"]
+            },
+            {
+              "name": "/vla/scene",
+              "type": "std_msgs/msg/String",
+              "pub": ["/robot_simulator"],
+              "sub": ["/vla_camera", "/vla_evaluator"]
+            },
+            { "name": "/vla/action", "type": "std_msgs/msg/String", "pub": ["/vla_evaluator"] }
           ],
           "services": []
         }
@@ -3040,30 +3324,60 @@
       "id": "vla_lab",
       "name": "VLA Mini Lab",
       "lesson": "Vision + Language → Action",
-      "lessonCmd": "",
+      "lessonCmd": "ros2 topic echo /vla/action",
       "ros2": {
         "title": "VLA Mini Lab",
-        "summary": "A simulated browser node records executed actions, instructions and target arrival. Topic echo displays recent log snapshots; it does not connect to ROS 2 processes or physical hardware.",
-        "msgTypes": ["std_msgs/msg/String"],
+        "summary": "A pretrained policy uses an image and a red or blue instruction to choose one move. The camera turns the updated scene into the next image. The evaluator logs the move and checks whether the robot reached its target.",
+        "msgTypes": ["std_msgs/msg/String", "sensor_msgs/msg/Image"],
         "cli": [
           "ros2 topic echo /vla/action",
+          "ros2 topic echo /vla/instruction",
+          "ros2 topic echo /vla/image",
+          "ros2 topic echo /vla/command",
+          "ros2 topic echo /vla/scene",
           "ros2 topic list -t",
           "ros2 topic info /vla/action",
           "ros2 topic type /vla/action",
           "ros2 node list",
           "ros2 node info /vla_policy",
+          "ros2 interface show sensor_msgs/msg/Image",
           "ros2 interface show std_msgs/msg/String"
         ],
-        "realWorld": "Diagnostic logs distinguish a chosen action from its observed outcome. This lesson does not publish its input pixels as a ROS image topic.",
+        "realWorld": "This browser simulation represents each role as a ROS 2 node. The policy receives a 7×5 image and an instruction. Grid coordinates are used for rendering and evaluation. Compare the command before each move on /vla/command with the outcome logged on /vla/action.",
         "state": {
-          "nodes": ["/vla_policy"],
+          "nodes": [
+            "/instruction_input",
+            "/vla_camera",
+            "/vla_policy",
+            "/robot_simulator",
+            "/vla_evaluator"
+          ],
           "topics": [
             {
-              "name": "/vla/action",
+              "name": "/vla/instruction",
+              "type": "std_msgs/msg/String",
+              "pub": ["/instruction_input"],
+              "sub": ["/vla_policy", "/vla_evaluator"]
+            },
+            {
+              "name": "/vla/image",
+              "type": "sensor_msgs/msg/Image",
+              "pub": ["/vla_camera"],
+              "sub": ["/vla_policy"]
+            },
+            {
+              "name": "/vla/command",
               "type": "std_msgs/msg/String",
               "pub": ["/vla_policy"],
-              "sub": []
-            }
+              "sub": ["/robot_simulator", "/vla_evaluator"]
+            },
+            {
+              "name": "/vla/scene",
+              "type": "std_msgs/msg/String",
+              "pub": ["/robot_simulator"],
+              "sub": ["/vla_camera", "/vla_evaluator"]
+            },
+            { "name": "/vla/action", "type": "std_msgs/msg/String", "pub": ["/vla_evaluator"] }
           ],
           "services": []
         }
@@ -3082,14 +3396,18 @@
       "id": "world_model",
       "name": "World Model Mini Lab",
       "lesson": "Use learned predictions to plan an action",
-      "lessonCmd": "",
+      "lessonCmd": "ros2 topic echo /world_model/trial",
       "ros2": {
         "title": "世界モデルミニラボ",
-        "summary": "ブラウザ内の疑似ノードが実行前の予測と、2秒後に確認した結果を別トピックへ記録します。topic echoは直近の記録を表示します。位置・誤差はm、初速はm/sです。実際のROS 2プロセスや実機には接続しません。",
-        "msgTypes": ["std_msgs/msg/String"],
+        "summary": "世界モデルが箱の位置と初速から3通りの動きを予測します。計画器は予測と目標位置を比べ、押し方を選びます。選んだ操作だけを試し、評価用ノードが2秒後の位置と予測のずれを調べます。",
+        "msgTypes": ["std_msgs/msg/String", "std_msgs/msg/Float32"],
         "cli": [
-          "ros2 topic echo /world_model/result",
           "ros2 topic echo /world_model/trial",
+          "ros2 topic echo /world_model/result",
+          "ros2 topic echo /world_model/observation",
+          "ros2 topic echo /world_model/goal",
+          "ros2 topic echo /world_model/forecasts",
+          "ros2 topic echo /world_model/measurement",
           "ros2 topic list -t",
           "ros2 topic info /world_model/trial",
           "ros2 topic info /world_model/result",
@@ -3097,23 +3415,54 @@
           "ros2 topic type /world_model/result",
           "ros2 node list",
           "ros2 node info /world_model_planner",
-          "ros2 interface show std_msgs/msg/String"
+          "ros2 interface show std_msgs/msg/String",
+          "ros2 interface show std_msgs/msg/Float32"
         ],
-        "realWorld": "予測と実測を区別して記録するための診断ログです。この教材の実測もシミュレーションで、途中中止した実行は結果トピックへ記録しません。",
+        "realWorld": "ブラウザ内の模擬通信です。目標位置が届くのは計画器なので、目標だけを変えても予測は同じです。手動で選ぶとその操作を試します。位置と誤差はm、初速はm/sです。途中で中止した試行に実測や結果の記録は残りません。",
         "state": {
-          "nodes": ["/world_model_planner"],
+          "nodes": [
+            "/experiment_panel",
+            "/world_simulator",
+            "/world_model",
+            "/world_model_planner",
+            "/world_evaluator"
+          ],
           "topics": [
+            {
+              "name": "/world_model/observation",
+              "type": "std_msgs/msg/String",
+              "pub": ["/world_simulator"],
+              "sub": ["/world_model"]
+            },
+            {
+              "name": "/world_model/forecasts",
+              "type": "std_msgs/msg/String",
+              "pub": ["/world_model"],
+              "sub": ["/world_model_planner"]
+            },
+            {
+              "name": "/world_model/goal",
+              "type": "std_msgs/msg/Float32",
+              "pub": ["/experiment_panel"],
+              "sub": ["/world_model_planner"]
+            },
             {
               "name": "/world_model/trial",
               "type": "std_msgs/msg/String",
               "pub": ["/world_model_planner"],
-              "sub": []
+              "sub": ["/world_simulator", "/world_evaluator"]
+            },
+            {
+              "name": "/world_model/measurement",
+              "type": "std_msgs/msg/Float32",
+              "pub": ["/world_simulator"],
+              "sub": ["/world_evaluator"]
             },
             {
               "name": "/world_model/result",
               "type": "std_msgs/msg/String",
-              "pub": ["/world_model_planner"],
-              "sub": []
+              "pub": ["/world_evaluator"],
+              "sub": ["/experiment_panel"]
             }
           ],
           "services": []
@@ -3124,14 +3473,18 @@
       "id": "world_model",
       "name": "World Model Mini Lab",
       "lesson": "Use learned predictions to plan an action",
-      "lessonCmd": "",
+      "lessonCmd": "ros2 topic echo /world_model/trial",
       "ros2": {
         "title": "World Model Mini Lab",
-        "summary": "A simulated browser node logs the forecast before execution and the checked result after 2 s on separate topics. Topic echo displays recent log snapshots. Positions and errors are in m; initial velocity is in m/s. No ROS 2 processes or physical hardware are connected.",
-        "msgTypes": ["std_msgs/msg/String"],
+        "summary": "The world model predicts three outcomes from the starting position and velocity. The planner compares them with the target to choose a push. Only the selected action runs. The evaluator checks the position against its forecast after two seconds.",
+        "msgTypes": ["std_msgs/msg/String", "std_msgs/msg/Float32"],
         "cli": [
-          "ros2 topic echo /world_model/result",
           "ros2 topic echo /world_model/trial",
+          "ros2 topic echo /world_model/result",
+          "ros2 topic echo /world_model/observation",
+          "ros2 topic echo /world_model/goal",
+          "ros2 topic echo /world_model/forecasts",
+          "ros2 topic echo /world_model/measurement",
           "ros2 topic list -t",
           "ros2 topic info /world_model/trial",
           "ros2 topic info /world_model/result",
@@ -3139,23 +3492,54 @@
           "ros2 topic type /world_model/result",
           "ros2 node list",
           "ros2 node info /world_model_planner",
-          "ros2 interface show std_msgs/msg/String"
+          "ros2 interface show std_msgs/msg/String",
+          "ros2 interface show std_msgs/msg/Float32"
         ],
-        "realWorld": "Diagnostic logs keep predictions separate from measurements. Measurements here are simulated too; an interrupted run does not publish a completed result.",
+        "realWorld": "This browser simulation sends the target to the planner, so changing only the target leaves the forecasts unchanged. A manual choice overrides the suggestion. Positions and errors are in m and velocity in m/s. Interrupted trials publish no measurement or result.",
         "state": {
-          "nodes": ["/world_model_planner"],
+          "nodes": [
+            "/experiment_panel",
+            "/world_simulator",
+            "/world_model",
+            "/world_model_planner",
+            "/world_evaluator"
+          ],
           "topics": [
+            {
+              "name": "/world_model/observation",
+              "type": "std_msgs/msg/String",
+              "pub": ["/world_simulator"],
+              "sub": ["/world_model"]
+            },
+            {
+              "name": "/world_model/forecasts",
+              "type": "std_msgs/msg/String",
+              "pub": ["/world_model"],
+              "sub": ["/world_model_planner"]
+            },
+            {
+              "name": "/world_model/goal",
+              "type": "std_msgs/msg/Float32",
+              "pub": ["/experiment_panel"],
+              "sub": ["/world_model_planner"]
+            },
             {
               "name": "/world_model/trial",
               "type": "std_msgs/msg/String",
               "pub": ["/world_model_planner"],
-              "sub": []
+              "sub": ["/world_simulator", "/world_evaluator"]
+            },
+            {
+              "name": "/world_model/measurement",
+              "type": "std_msgs/msg/Float32",
+              "pub": ["/world_simulator"],
+              "sub": ["/world_evaluator"]
             },
             {
               "name": "/world_model/result",
               "type": "std_msgs/msg/String",
-              "pub": ["/world_model_planner"],
-              "sub": []
+              "pub": ["/world_evaluator"],
+              "sub": ["/experiment_panel"]
             }
           ],
           "services": []

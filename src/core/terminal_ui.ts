@@ -178,8 +178,10 @@ export function closePadPalette(): void {
 /** Hand input focus back to the stage; its simulation keeps running throughout. */
 export function resumeStageControls(): void {
   closePadPalette();
-  if (!ui.canvas.hasAttribute("tabindex")) ui.canvas.tabIndex = -1;
-  ui.canvas.focus({ preventScroll: true });
+  // A lesson that replaces the shared canvas can nominate its own focus target.
+  const target = document.querySelector<HTMLElement>("[data-stage-focus]") ?? ui.canvas;
+  if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
+  target.focus({ preventScroll: true });
 }
 
 export function togglePadPalette(): void {

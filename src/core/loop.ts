@@ -20,6 +20,7 @@ import { beginCanvasReadoutFrame, endCanvasReadoutFrame } from "../lib/canvas_re
 import { ui } from "./dom";
 import { isNavpadActive, pollNavpad } from "../lib/navpad";
 import { refreshLearningHint } from "../learning/support";
+import { refreshLessonGraph } from "../learning/lesson_graph";
 
 const MAX_DT = 0.05;
 
@@ -66,6 +67,7 @@ export function startLoop(): void {
       }
       beginCanvasReadoutFrame();
       refreshLearningHint();
+      refreshLessonGraph();
       try {
         if (stageManager.isStageReady()) stage.draw();
       } finally {

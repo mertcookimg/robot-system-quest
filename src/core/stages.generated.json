@@ -120,8 +120,8 @@
     "id": "service_builder",
     "mode": "lesson",
     "order": 16,
-    "ja": { "name": "Service Builder", "lesson": "Service Call" },
-    "en": { "name": "Service Builder", "lesson": "Service Call" }
+    "ja": { "name": "Service Builder", "lesson": "Service" },
+    "en": { "name": "Service Builder", "lesson": "Service" }
   },
   {
     "id": "action_builder",

@@ -11,6 +11,7 @@ let browser: Window;
 let server: ViteDevServer;
 let lesson: typeof import("../src/core/lesson_modal");
 let support: typeof import("../src/learning/support");
+let lessons: Stage[];
 let help: typeof import("../src/core/help");
 let guard: typeof import("../src/lib/input_guard");
 let input: typeof import("../src/core/input");
@@ -26,6 +27,12 @@ const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElem
 const stage = {
   get id() {
     return activeId;
+  },
+  get lessonCmd() {
+    return lessons.find((lesson) => lesson.id === activeId)?.lessonCmd ?? "";
+  },
+  get ros2() {
+    return lessons.find((lesson) => lesson.id === activeId)?.ros2;
   },
   learningHint() {
     hintReads++;
@@ -89,12 +96,10 @@ before(async () => {
     server: { middlewareMode: true, watch: null, ws: false },
     optimizeDeps: { noDiscovery: true, include: [] },
   });
-  await server.ssrLoadModule("/src/stages/lesson/feedforward_controller.ts");
-  await server.ssrLoadModule("/src/stages/lesson/service_builder.ts");
-  await server.ssrLoadModule("/src/stages/lesson/lidar_avoidance.ts");
-  await server.ssrLoadModule("/src/stages/lesson/behavior_tree.ts");
-  await server.ssrLoadModule("/src/stages/lesson/image_processing.ts");
-  await server.ssrLoadModule("/src/stages/game/delivery.ts");
+  await server.ssrLoadModule("/src/core/stage_collect.ts");
+  const registry = await server.ssrLoadModule("/src/core/stage_def.ts");
+  const numbers = registry.getLessonNumbers();
+  lessons = registry.getStages().filter((stage: Stage) => numbers.has(stage.id));
   lesson = (await server.ssrLoadModule("/src/core/lesson_modal.ts")) as typeof lesson;
   support = (await server.ssrLoadModule("/src/learning/support.ts")) as typeof support;
   help = (await server.ssrLoadModule("/src/core/help.ts")) as typeof help;
@@ -170,6 +175,275 @@ test("lesson context is compact; state hints run only when requested and stay cu
   assert.equal(resets, 0);
 });
 
+test("every lesson opens its own ROS graph with each declared node and interface exactly once", () => {
+  const toggle = el("lesson-graph-toggle");
+  const panel = el("lesson-graph");
+  assert.equal(toggle.getAttribute("aria-controls"), panel.id);
+  assert.equal(lessons.length, 24);
+  for (const { id } of lessons) {
+    activeId = id;
+    lesson.renderBrief(id);
+    assert.ok(!toggle.closest("[hidden]"), id);
+    assert.equal(toggle.getAttribute("aria-expanded"), "false", id);
+    assert.equal(panel.hidden, true, id);
+    toggle.click();
+    assert.equal(toggle.getAttribute("aria-expanded"), "true", id);
+    assert.equal(panel.hidden, false, id);
+
+    const state = stage.ros2!.state!;
+    const expected = [
+      ...state.nodes.map((name) => `node:${name}`),
+      ...state.topics.map(({ name }) => `topic:${name}`),
+      ...(state.services ?? []).map(({ name }) => `service:${name}`),
+      ...(state.actions ?? []).map(({ name }) => `action:${name}`),
+    ];
+    const buttons = panel.querySelectorAll<HTMLButtonElement>("button[data-kind]");
+    const actual = [...buttons].map(({ dataset }) => `${dataset.kind}:${dataset.name}`);
+    assert.deepEqual(actual.sort(), expected.sort(), id);
+    const initial = panel.querySelector<HTMLButtonElement>('[aria-pressed="true"]')!;
+    if (stage.lessonCmd.startsWith("ros2 topic echo ")) {
+      assert.equal(initial.dataset.name, stage.lessonCmd.split(" ").at(-1), id);
+    } else if (stage.lessonCmd.startsWith("ros2 param ")) {
+      assert.equal(initial.dataset.name, "/parameter_events");
+    } else if (stage.lessonCmd.endsWith(" list")) {
+      assert.equal(initial.dataset.kind, stage.lessonCmd.split(" ")[1], id);
+    }
+    for (const button of buttons) {
+      button.click();
+      if (button.dataset.kind === "topic") {
+        const endpoint = state.topics.find(({ name }) => name === button.dataset.name)!;
+        const connected = [...panel.querySelectorAll<HTMLButtonElement>("button.connected")];
+        const peers = [...(endpoint.pub ?? []), ...(endpoint.sub ?? [])];
+        assert.deepEqual(
+          connected.map((el) => el.dataset.name).sort(),
+          [...new Set(peers)].sort(),
+          `${id}: highlight all endpoints for ${endpoint.name}`,
+        );
+        assert.equal(panel.querySelectorAll("svg g.selected").length, peers.length);
+      }
+      const note = el("lesson-graph-info").querySelector(".ros-note")!.textContent!;
+      assert.ok(note.trim(), `${id} missing caption for ${button.dataset.name}`);
+      const caption = button.querySelector("span")!.textContent!;
+      assert.ok(caption.trim(), `${id} missing button caption for ${button.dataset.name}`);
+      assert.ok(button.getAttribute("aria-label")!.includes(caption));
+      assert.doesNotMatch(caption + note, /車体/);
+      if (button.dataset.kind === "node") {
+        assert.equal(button.querySelector("span")!.textContent, note);
+      }
+    }
+    const endpoints = state.topics.flatMap(({ pub, sub }) => [...(pub ?? []), ...(sub ?? [])]);
+    assert.equal(panel.querySelectorAll("svg path:not(.ros-request)").length, endpoints.length, id);
+    for (const group of panel.querySelectorAll("svg g")) {
+      assert.equal(
+        group.querySelectorAll("polyline").length,
+        group.querySelector(".ros-request") ? 2 : 1,
+        id,
+      );
+    }
+    for (const entry of [...(state.services ?? []), ...(state.actions ?? [])]) {
+      panel.querySelector<HTMLButtonElement>(`button[data-name="${entry.name}"]`)!.click();
+      assert.ok(el("lesson-graph-info").textContent!.includes(entry.type), entry.name);
+    }
+  }
+  activeId = "delivery";
+  lesson.renderBrief(activeId);
+  assert.ok(toggle.closest("[hidden]"));
+  assert.equal(panel.hidden, true);
+  assert.equal(resets, 0);
+});
+
+test("L2 adds a distance service to L1's velocity link and keeps both node roles distinct", () => {
+  activeId = "service_builder";
+  lesson.renderBrief(activeId);
+  el("lesson-graph-toggle").click();
+  const panel = el("lesson-graph");
+  const info = el("lesson-graph-info");
+  const overview = el("lesson-graph-overview");
+  const channel = (name: string) =>
+    panel.querySelector<HTMLButtonElement>(`button[data-name="${name}"]`)!;
+  const peers = () =>
+    [...panel.querySelectorAll<HTMLButtonElement>("button.connected")]
+      .map((node) => node.dataset.name)
+      .sort();
+  assert.equal(channel("/get_distance").getAttribute("aria-pressed"), "true");
+  assert.equal(channel("/cmd_vel").getAttribute("aria-pressed"), "false");
+  assert.deepEqual(peers(), ["/command_node", "/robot_node"]);
+  assert.match(channel("/command_node").textContent!, /速度を指示.*距離を聞く/);
+  assert.match(channel("/robot_node").textContent!, /速度指令を受け.*距離を答える/);
+  assert.match(info.textContent!, /rsq_interfaces\/srv\/GetDistance/);
+  assert.match(info.textContent!, /要求.*target.*goal.*応答.*distance_m.*距離/);
+  assert.match(info.textContent!, /初回だけ.*計算後.*答えを返す.*2回目は自動/);
+  assert.match(overview.textContent!, /四角.*L1.*Node.*楕円/);
+  assert.match(overview.textContent!, /青いTopic.*実線.*移動中.*0\.5秒に1回.*2 Hz.*点1つ/);
+  assert.match(overview.textContent!, /黄色いService.*点線.*距離.*答え/);
+
+  setLang("en");
+  assert.match(channel("/command_node").textContent!, /Sends speed commands.*asks for distance/);
+  assert.match(channel("/robot_node").textContent!, /Receives speed commands.*returns distance/);
+  assert.match(info.textContent!, /Client\s+\/command_node/);
+  assert.match(info.textContent!, /Server\s+\/robot_node/);
+  assert.match(info.textContent!, /request.*target.*response.*distance_m/);
+  assert.match(info.textContent!, /first calculation.*Send reply.*second reply is automatic/);
+  assert.match(overview.textContent!, /boxes.*nodes from L1.*ovals/);
+  assert.match(
+    overview.textContent!,
+    /blue topic.*solid arrows.*0\.5 seconds.*2 Hz.*dot.*one command/,
+  );
+  assert.match(overview.textContent!, /yellow service.*dashed arrows.*request and reply/);
+  channel("/cmd_vel").click();
+  assert.deepEqual(peers(), ["/command_node", "/robot_node"]);
+  assert.match(info.textContent!, /Publisher\s+\/command_node/);
+  assert.match(info.textContent!, /Subscriber\s+\/robot_node/);
+  assert.doesNotMatch(info.textContent!, /Client|Server/);
+  channel("/command_node").click();
+  assert.deepEqual(peers(), ["/cmd_vel", "/get_distance"]);
+  assert.match(info.textContent!, /Client\s+\/get_distance/);
+  assert.match(info.textContent!, /Publishes\s+\/cmd_vel/);
+  channel("/robot_node").click();
+  assert.match(info.textContent!, /Server\s+\/get_distance/);
+  assert.match(info.textContent!, /Subscribes\s+\/cmd_vel/);
+
+  activeId = "pubsub_builder";
+  lesson.renderBrief(activeId);
+  el("lesson-graph-toggle").click();
+  assert.match(
+    overview.textContent!,
+    /\/cmd_vel.*0\.5 seconds.*2 Hz.*moving dot.*one command.*0 m\/s/,
+  );
+  assert.match(channel("/command_node").textContent!, /Sends speed commands/);
+  assert.match(channel("/robot_node").textContent!, /Moves the robot/);
+  assert.equal(channel("/get_distance"), null);
+  setLang("ja");
+  assert.match(overview.textContent!, /0\.5秒に1回.*2 Hz.*\/cmd_vel.*点1つ.*指令1回分.*0 m\/s/);
+});
+
+test("L3 distinguishes the navigation action from the teaching log in both languages", () => {
+  activeId = "action_builder";
+  lesson.renderBrief(activeId);
+  el("lesson-graph-toggle").click();
+  const info = el("lesson-graph-info");
+  const overview = el("lesson-graph-overview");
+  const select = (name: string) =>
+    el("lesson-graph").querySelector<HTMLButtonElement>(`button[data-name="${name}"]`)!.click();
+  assert.match(overview.textContent!, /移動を頼む.*Goal.*受け付け.*Feedback.*Result/);
+  select("/navigate_to_pose");
+  assert.match(info.textContent!, /nav2_msgs\/action\/NavigateToPose/);
+  assert.match(info.textContent!, /\/nav_client.*\/nav_server/);
+  select("/action_builder/events");
+  assert.match(info.textContent!, /std_msgs\/msg\/String.*教材用/);
+  setLang("en");
+  assert.match(overview.textContent!, /Send Goal.*accepts.*feedback.*result/);
+  assert.match(info.textContent!, /goal_sent.*goal_accepted.*feedback.*result/);
+});
+
+test("L2 explains how the client and server use one request and one reply in both languages", () => {
+  activeId = "service_builder";
+  lesson.renderBrief(activeId);
+  el("lesson-brief-guide").click();
+  const terms = el("lesson-support-terms");
+  assert.match(terms.textContent!, /1回の要求.*1回の応答.*Serviceの名前.*\/get_distance/);
+  assert.match(terms.textContent!, /\/command_node のClient.*ゴールまであと何m.*移動を頼/);
+  assert.match(terms.textContent!, /\/robot_node のServer.*質問ごとに.*距離.*途中経過/);
+  setLang("en");
+  assert.match(terms.textContent!, /one request.*one response.*named \/get_distance/);
+  assert.match(terms.textContent!, /client in \/command_node.*asks how far.*goal/);
+  assert.match(
+    terms.textContent!,
+    /server in \/robot_node.*replies once.*current distance.*reports progress/,
+  );
+});
+
+test("the learning graph translates a recorded measurement and keeps the original message available", async () => {
+  const monitor = await server.ssrLoadModule("/src/core/topic_monitor.ts");
+  const graph = await server.ssrLoadModule("/src/learning/lesson_graph.ts");
+  activeId = "vla_lab";
+  lesson.renderBrief(activeId);
+  monitor.clearLog();
+  el("lesson-graph-toggle").click();
+  const info = el("lesson-graph-info");
+  const details = info.querySelector("details")!;
+  assert.match(el("lesson-graph-overview").textContent!, /学習済み/);
+  assert.equal(details.hidden, true);
+  const payload = 'data: "instruction=red action=left"';
+  monitor.publish("/vla/action", payload, { ja: "赤い箱へ左に移動", en: "Moved left to red" });
+  graph.refreshLessonGraph();
+  assert.equal(details.hidden, false);
+  assert.match(info.querySelector(".ros-value")!.textContent!, /赤い箱へ左に移動/);
+  details.open = true;
+  setLang("en");
+  assert.ok(details.open);
+  assert.match(info.querySelector(".ros-value")!.textContent!, /Moved left to red/);
+  assert.equal(details.querySelector("code")!.textContent, payload);
+  monitor.clearLog();
+  graph.refreshLessonGraph();
+  assert.equal(details.hidden, true);
+  assert.doesNotMatch(info.textContent!, /Moved left|instruction=red/);
+  const grid = info.querySelector<HTMLElement>(".ros-grid")!;
+  monitor.publish("/vla/image", "frame", {
+    ja: "カメラ",
+    en: "Camera",
+    preview: { kind: "rgb8", width: 2, data: [255, 0, 0, 0, 255, 0] },
+  });
+  el("lesson-graph").querySelector<HTMLButtonElement>('button[data-name="/vla/image"]')!.click();
+  assert.equal(grid.hidden, false);
+  assert.equal(grid.children.length, 2);
+  assert.match(grid.getAttribute("aria-label")!, /\(1, 0\) RGB\(0, 255, 0\)/);
+  el("lesson-graph").querySelector<HTMLButtonElement>('button[data-name="/vla_policy"]')!.click();
+  assert.equal(grid.hidden, true);
+  monitor.clearLog();
+});
+
+test("graph selection follows topic history, language changes and keyboard dismissal", async () => {
+  const monitor = await server.ssrLoadModule("/src/core/topic_monitor.ts");
+  const graph = await server.ssrLoadModule("/src/learning/lesson_graph.ts");
+  const toggle = el("lesson-graph-toggle");
+  const panel = el("lesson-graph");
+  const info = el("lesson-graph-info");
+  assert.ok(support.learningSupportControls().includes(toggle));
+  toggle.click();
+  panel.querySelector<HTMLButtonElement>('button[data-name="/robot/odom"]')!.click();
+  assert.match(info.textContent!, /nav_msgs\/msg\/Odometry/);
+  assert.doesNotMatch(info.textContent!, /\/feedforward_controller/);
+  assert.match(info.textContent!, /この教材では0件/);
+  const topic = panel.querySelector<HTMLButtonElement>('button[data-name="/cmd_vel"]')!;
+  assert.ok(support.learningSupportControls().includes(topic));
+  topic.focus();
+  topic.click();
+  assert.equal(topic.getAttribute("aria-pressed"), "true");
+  assert.match(info.textContent!, /geometry_msgs\/msg\/Twist/);
+  assert.match(info.textContent!, /\/feedforward_controller/);
+  assert.match(info.textContent!, /\/robot_node/);
+  assert.equal(guard.isStageInteractionBlocked(), true);
+  assert.equal(guard.isStageSimulationPaused(), false);
+  monitor.publish("/cmd_vel", "first command");
+  monitor.publish("/cmd_vel", "second <b>command</b>");
+  monitor.publish("/robot/odom", "unrelated message");
+  graph.refreshLessonGraph();
+  assert.ok(topic.classList.contains("recorded"));
+  assert.match(info.textContent!, /second <b>command<\/b>/);
+  assert.doesNotMatch(info.textContent!, /first command|unrelated message/);
+  const japanese = info.textContent;
+  setLang("en");
+  assert.equal(panel.hidden, false);
+  assert.notEqual(info.textContent, japanese);
+  assert.match(info.textContent!, /second <b>command<\/b>/);
+  monitor.clearLog();
+  graph.refreshLessonGraph();
+  assert.ok(!topic.classList.contains("recorded"));
+  assert.doesNotMatch(info.textContent!, /second <b>command<\/b>/);
+  const robot = panel.querySelector<HTMLButtonElement>('button[data-name="/robot_node"]')!;
+  assert.match(robot.getAttribute("aria-label")!, /Moves the robot/);
+  robot.focus();
+  robot.click();
+  assert.equal(topic.getAttribute("aria-pressed"), "false");
+  assert.match(info.textContent!, /Subscribes\s+\/cmd_vel/);
+  assert.match(info.textContent!, /Publishes\s+\/robot\/odom/);
+  robot.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  assert.equal(panel.hidden, true);
+  assert.equal(toggle.getAttribute("aria-expanded"), "false");
+  assert.equal(resets, 0);
+});
+
 test("deeper explanations are optional, localize in place and reset when changing lessons", () => {
   activeId = "service_builder";
   lesson.renderBrief(activeId);
@@ -226,6 +500,18 @@ test("lesson introductions localize their flow and dispose the matching gameplay
   lesson.close();
   assert.equal(canvas.dataset.stageDemo, undefined, "Closing removes the active preview");
   assert.equal(resets, 0, "A manually opened guide must preserve the experiment");
+});
+
+test("opening the graph immediately on arrival keeps the first-visit prompt out of the way", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  lesson.maybeAutoOpen(activeId, false, { introOpen: false, allclearOpen: false, helpOpen: false });
+  el("lesson-graph-toggle").click();
+  t.mock.timers.tick(500);
+  assert.equal(lesson.isOpen(), false);
+  assert.equal(el("lesson-graph").hidden, false);
+  el("lesson-graph-toggle").click();
+  assert.equal(el("lesson-graph").hidden, true);
+  assert.equal(resets, 0);
 });
 
 test("a manual explanation cancels its delayed first-visit prompt without resetting the experiment", (t) => {
@@ -394,18 +680,23 @@ test("video links use the lesson chapter and edition without embedding a player"
   assert.equal(document.getElementById("lesson-review-toggle"), null);
 });
 
-test("Behavior Tree video links identify the earlier rule editor and clear that label on other lessons", () => {
+test("video links identify earlier exercises and clear the label on other lessons", () => {
   for (const lang of ["ja", "en"] as const) {
     setLang(lang);
-    activeId = "behavior_tree";
-    lesson.renderBrief(activeId);
-    lesson.open(activeId);
-    for (const id of ["lesson-intro-video", "lesson-video-link"]) {
-      const link = el<HTMLAnchorElement>(id);
-      const expected = lang === "ja" ? "旧版の動画（ルール編集）" : "Earlier video (rule editor)";
-      assert.ok(link.textContent!.includes(expected), `${lang}: ${id}: ${link.textContent}`);
-      assert.ok(link.getAttribute("aria-label")!.includes(expected));
-      assert.equal(new URL(link.href).searchParams.get("t"), "1064s");
+    for (const [stage, time, ja, en] of [
+      ["service_builder", "67s", "旧版の動画（ランプ操作）", "Earlier video (lamp control)"],
+      ["behavior_tree", "1064s", "旧版の動画（ルール編集）", "Earlier video (rule editor)"],
+    ] as const) {
+      activeId = stage;
+      lesson.renderBrief(activeId);
+      lesson.open(activeId);
+      for (const id of ["lesson-intro-video", "lesson-video-link"]) {
+        const link = el<HTMLAnchorElement>(id);
+        const expected = lang === "ja" ? ja : en;
+        assert.ok(link.textContent!.includes(expected), `${lang}: ${id}: ${link.textContent}`);
+        assert.ok(link.getAttribute("aria-label")!.includes(expected));
+        assert.equal(new URL(link.href).searchParams.get("t"), time);
+      }
     }
     activeId = "feedforward_controller";
     lesson.renderBrief(activeId);
@@ -443,6 +734,29 @@ test("changing lessons moves focus out of support that becomes hidden", () => {
   activeId = "delivery";
   lesson.renderBrief(activeId);
   assert.equal(document.activeElement, el("game"));
+});
+
+test("gamepad users can open the graph from lesson help and return with B", () => {
+  support.focusLearningSupport();
+  function press(index: number) {
+    const button = pad.buttons[index] as { pressed: boolean };
+    button.pressed = true;
+    gamepad.poll();
+    button.pressed = false;
+    gamepad.poll();
+  }
+  press(12); // Up
+  assert.equal(document.activeElement, el("lesson-graph-toggle"));
+  press(0); // A
+  assert.equal(el("lesson-graph").hidden, false);
+  press(13); // Down through Help to a node
+  press(13);
+  press(0);
+  assert.equal(document.activeElement?.getAttribute("aria-pressed"), "true");
+  press(1); // B
+  assert.equal(el("lesson-graph").hidden, true);
+  assert.equal(document.activeElement, el("game"));
+  assert.equal(resets, 0);
 });
 
 test("gamepad users can enter help, reach inline support, and dismiss without restarting", () => {

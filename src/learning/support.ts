@@ -4,9 +4,11 @@
 import { getLang, t, tx } from "../i18n";
 import { ui, $ } from "../core/dom";
 import { releaseStageInputs } from "../core/input_reset";
+import { resumeStageControls } from "../core/terminal_ui";
 import { getLessonLearning } from "./lessons";
 import { getGlossaryTerm } from "./glossary";
 import { getLessonVideo, getLessonVideoNote } from "./lesson_videos";
+import { closeLessonGraph, setupLessonGraph } from "./lesson_graph";
 import type { Stage } from "../types";
 
 let stageId = "";
@@ -87,8 +89,7 @@ function renderAnswerButton(): void {
 export function renderLearningSupport(id: string): void {
   const returnFocus = stageId !== id && ui.lessonBrief.contains(document.activeElement);
   if (stageId !== id) {
-    support().hidden = true;
-    ui.lessonBriefGuide.setAttribute("aria-expanded", "false");
+    closeLearningSupport();
     ui.lessonBrief
       .querySelectorAll<HTMLDetailsElement>("details")
       .forEach((el) => (el.open = false));
@@ -121,6 +122,7 @@ export function renderLearningSupport(id: string): void {
 }
 
 export function closeLearningSupport(): void {
+  closeLessonGraph();
   support().hidden = true;
   ui.lessonBriefGuide.setAttribute("aria-expanded", "false");
 }
@@ -162,6 +164,10 @@ export function setupLearningSupport(
   getCurrentStage?: () => Stage | undefined,
 ): void {
   currentStage = getCurrentStage;
+  setupLessonGraph(() => {
+    const stage = currentStage?.();
+    return stage?.id === stageId ? stage : undefined;
+  });
   ui.lessonBriefGuide.addEventListener("click", () => {
     const expanded = support().hidden;
     support().hidden = !expanded;
@@ -181,7 +187,6 @@ export function setupLearningSupport(
     event.stopPropagation();
     closeLearningSupport();
     releaseStageInputs();
-    ui.canvas.tabIndex = -1;
-    ui.canvas.focus({ preventScroll: true });
+    resumeStageControls();
   });
 }

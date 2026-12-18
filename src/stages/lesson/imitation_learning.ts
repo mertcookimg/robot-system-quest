@@ -30,6 +30,7 @@ import {
   replayAction,
   imitationSuccess,
   type Demonstration,
+  type Observation,
   type ClonedPolicy,
   type LearnerRobot,
 } from "../../lib/imitation_model";
@@ -417,7 +418,9 @@ export function makeImitationLearning(): Stage {
               )
             : mode === "training"
               ? tx("実演の操作に予測を近づけています。", "Fitting the demonstrated actions.")
-              : tx("ここで一時停止・再開できます。", "Pause or resume here."),
+              : mode === "countdown"
+                ? statusText()
+                : tx("ここで一時停止・再開できます。", "Pause or resume here."),
       };
     if (
       selectedData().length < 20 &&
@@ -1159,7 +1162,7 @@ export function makeImitationLearning(): Stage {
           : a === "cancel"
             ? mode !== "prepare"
             : a === "stop"
-              ? !running
+              ? !running || next.action === "stop"
               : a === "finish"
                 ? !currentResult || active() || next.action === "finish"
                 : !currentResult || active();
@@ -1652,10 +1655,38 @@ export function makeImitationLearning(): Stage {
     // Manual samples arrive during driving; summarize those once the run ends.
     if (source !== "manual") publishData("examples_added", source);
   }
+  function publishDriveSample(
+    source: "manual" | "current",
+    tick: number,
+    observation: Observation,
+    action: number,
+  ): void {
+    const manual = source === "manual";
+    // Sample at 2 Hz of simulated time, plus changes to recorded manual input.
+    if (tick % 15 !== 0 && !(manual && action !== lastRecordedAction)) return;
+    const [offset, velocity] = observation.map((value) => value.toFixed(4));
+    g.publish(
+      "/imitation/observation",
+      `data: ${JSON.stringify(`source=${source} course=${course} tick=${tick} offset=${offset} relative_velocity=${velocity}`)}`,
+      {
+        ja: `${manual ? "手動走行" : "今回のAI"}の観測。中心までのずれ ${offset}、コースに対する上下の速度 ${velocity}（正規化済み）`,
+        en: `${manual ? "Manual" : "Current model"} observation. Normalized offset to lane center ${offset}, relative vertical velocity ${velocity}.`,
+      },
+    );
+    const command = Number(action.toPrecision(6));
+    g.publish(manual ? "/imitation/manual_cmd" : "/imitation/policy_cmd", `data: ${command}`, {
+      ja: `${manual ? "手動操作" : "今回のAIの操作"} ${command}（負は上、正は下、0は入力なし）`,
+      en: `${manual ? "Manual" : "Current model"} steering ${command} (negative up, positive down, zero for no input).`,
+    });
+  }
   function publishData(event: string, source: Source): void {
     g.publish(
       "/imitation/data",
       `data: ${JSON.stringify(`event=${event} source=${source} retained=${counts[source]} total=${samples.length}`)}`,
+      {
+        ja: `${source === "manual" ? "自分の操作" : "復帰のお手本"}を${counts[source]}件保存。全種類の合計は${samples.length}件です。`,
+        en: `${counts[source]} ${source === "manual" ? "manual" : "recovery"} samples saved. Total across all sources is ${samples.length}.`,
+      },
     );
   }
   function newTrial(): void {
@@ -1804,10 +1835,20 @@ export function makeImitationLearning(): Stage {
         helpOpen = false;
         manageOpen = false;
         const data = selectedData();
+        const dataKey = trainingKey();
+        const selected = countImitationData(data);
+        g.publish(
+          "/imitation/dataset",
+          `data: ${JSON.stringify(`key=${dataKey} manual=${selected.manual} recovery=${selected.recovery} samples=${data.length}`)}`,
+          {
+            ja: `学習に使う${data.length}件の内訳は、自分の操作${selected.manual}件と復帰のお手本${selected.recovery}件です。`,
+            en: `Training on ${data.length} selected pairs, with ${selected.manual} manual and ${selected.recovery} recovery examples.`,
+          },
+        );
         trainer = createCloningTrainer(data);
         fittingSet = {
-          dataKey: trainingKey(),
-          counts: countImitationData(data),
+          dataKey,
+          counts: selected,
           versions: { ...versions },
           samples: data.length,
           initialPolicy: trainer.snapshot(),
@@ -1931,15 +1972,31 @@ export function makeImitationLearning(): Stage {
       else syncView(true);
       return;
     }
+    const base = entrants[0].role;
+    const [baseTime, currentTime] = robots.map((robot) => robot.outsideSeconds.toFixed(3));
+    g.publish(
+      "/imitation/run",
+      `data: ${JSON.stringify(`course=${course} revision=${current!.revision} baseline=${base} baseline_finished=${robots[0].x >= 740} baseline_outside_s=${baseTime} current_finished=${robots[1].x >= 740} current_outside_s=${currentTime}`)}`,
+      {
+        ja: `コース${course}で帯の外を走った合計時間は比較対象が${baseTime}秒、今回のAIが${currentTime}秒。完走して0.8秒未満なら成功です。`,
+        en: `Course ${course} time outside the lane band was ${baseTime} s for the baseline and ${currentTime} s for the current model. Passing requires finishing with less than 0.8 s outside.`,
+      },
+    );
     robots.forEach((r, i) => evaluations[i].push({ ...r }));
     if (testIndex < 2) {
       betweenCases = 1;
       return;
     }
     results.push({ entrants: [...entrants], runs: evaluations.map((r) => [...r]) });
+    const before = `${successes(evaluations[0])}/${IMITATION_TESTS.length}`;
+    const after = `${successes(evaluations[1])}/${IMITATION_TESTS.length}`;
     g.publish(
       "/imitation/evaluation",
-      `data: ${JSON.stringify(`event=evaluation_complete baseline=${entrants[0].role} baseline_success=${evaluations[0].filter(imitationSuccess).length}/${IMITATION_TESTS.length} current_success=${evaluations[1].filter(imitationSuccess).length}/${IMITATION_TESTS.length} revision=${current!.revision}`)}`,
+      `data: ${JSON.stringify(`event=evaluation_complete baseline=${base} baseline_success=${before} current_success=${after} revision=${current!.revision}`)}`,
+      {
+        ja: `走行成功　${base === "initial" ? "学習前" : base === "previous" ? "前回のAI" : "操作の再生"} ${before}　今回のAI ${after}`,
+        en: `Successful runs · ${base === "initial" ? "Untrained" : base === "previous" ? "Previous model" : "Action replay"} ${before} · Current model ${after}`,
+      },
     );
     reflection = undefined;
     showResultDetails = false;
@@ -2022,9 +2079,15 @@ export function makeImitationLearning(): Stage {
           revision: ++revision,
           ...fittingSet!,
         };
+        const { epochs, initialLoss, finalLoss } = current.policy.report;
+        const change = `${initialLoss.toFixed(5)} → ${finalLoss.toFixed(5)}`;
         g.publish(
           "/imitation/training",
-          `data: ${JSON.stringify(`event=training_complete revision=${current.revision} samples=${current.samples} epochs=${current.policy.report.epochs} initial_mse=${current.policy.report.initialLoss.toFixed(6)} final_mse=${current.policy.report.finalLoss.toFixed(6)}`)}`,
+          `data: ${JSON.stringify(`event=training_complete revision=${current.revision} samples=${current.samples} epochs=${epochs} initial_mse=${initialLoss.toFixed(6)} final_mse=${finalLoss.toFixed(6)}`)}`,
+          {
+            ja: `選んだ${current.samples}件で学習。操作の平均二乗誤差（MSE）は ${change}`,
+            en: `Trained on ${current.samples} selected samples. Action mean squared error (MSE) ${change}`,
+          },
         );
         trainer = undefined;
         fittingSet = undefined;
@@ -2061,6 +2124,7 @@ export function makeImitationLearning(): Stage {
               Number(g.keys.has("s") || g.keys.has("arrowdown") || touchDirections.includes(1)) -
               Number(g.keys.has("w") || g.keys.has("arrowup") || touchDirections.includes(-1));
             if (robots[0].ticks % 3 === 0) {
+              publishDriveSample("manual", robots[0].ticks, observation, action);
               appendData([{ observation, action }], "manual");
               pending.push(action);
               lastRecordedAction = action;
@@ -2069,11 +2133,16 @@ export function makeImitationLearning(): Stage {
           } else
             robots.forEach((robot, i) => {
               const entrant = entrants[i];
-              const action = entrant.model
-                ? (entrant.role === "initial" ? entrant.model.initialPolicy : entrant.model.policy)(
-                    observeLearner(robot, course),
-                  )
-                : replayAction(entrant.actions!, robot.ticks);
+              if (!entrant.model) {
+                stepLearner(robot, replayAction(entrant.actions!, robot.ticks), course);
+                return;
+              }
+              const observation = observeLearner(robot, course);
+              const policy =
+                entrant.role === "initial" ? entrant.model.initialPolicy : entrant.model.policy;
+              const action = policy(observation);
+              if (entrant.role === "current")
+                publishDriveSample("current", robot.ticks, observation, action);
               stepLearner(robot, action, course);
             });
           if (robots[0].ticks % 3 === 0) robots.forEach((r, i) => trails[i].push([r.x, r.y]));
@@ -2302,33 +2371,87 @@ export function makeImitationLearning(): Stage {
       return {
         title: tx("模倣学習ミニラボ", "Imitation Learning Mini Lab"),
         summary: tx(
-          "記録の追加・学習完了・比較完了を、ブラウザ内の疑似ノードが文字列メッセージとして通知します。ターミナルでは直近の通知を確認できます。実際のROS 2プロセスへの接続ではありません。",
-          "A simulated browser node reports added demonstrations, completed training and completed comparisons as string messages. The terminal inspects recent messages; it is not connected to ROS 2 processes.",
+          "手動走行ではコースの観測と上下の操作を組にして記録します。選んだお手本で学習すると、今度はAIが観測から操作を決めます。比較走行では、同じ3条件でのコース外の時間と成功回数を確認できます。",
+          "During manual driving, the recorder pairs lane observations with steering inputs. A policy trained on the selected examples then steers from observations. Compare time outside the lane and successful runs under the same three conditions.",
         ),
-        msgTypes: ["std_msgs/msg/String"],
+        msgTypes: ["std_msgs/msg/String", "std_msgs/msg/Float32"],
         cli: [
+          "ros2 topic echo /imitation/observation",
+          "ros2 topic echo /imitation/manual_cmd",
           "ros2 topic echo /imitation/data",
+          "ros2 topic echo /imitation/dataset",
           "ros2 topic echo /imitation/training",
+          "ros2 topic echo /imitation/policy_cmd",
+          "ros2 topic echo /imitation/run",
           "ros2 topic echo /imitation/evaluation",
           "ros2 topic list -t",
-          "ros2 topic type /imitation/data",
-          "ros2 topic info /imitation/data",
-          "ros2 node info /imitation_lab",
+          "ros2 topic info /imitation/observation",
+          "ros2 node info /demo_recorder",
+          "ros2 node info /driving_policy",
+          "ros2 interface show std_msgs/msg/Float32",
           "ros2 interface show std_msgs/msg/String",
         ],
         realWorld: tx(
-          "ROS 2と連携する学習システムでは、記録・学習・評価の状態をトピックで共有できます。このLessonでは、その通知をブラウザ内のログとして再現します。",
-          "A learning system integrated with ROS 2 can share recording, training and evaluation status through topics. This lesson represents those notifications as browser logs.",
+          "実機では観測と操作の時刻を合わせてお手本を作ります。このLessonではブラウザ内で通信を模擬し、手動走行と今回のAIの観測・操作を抜粋して表示します。お手本とモデルの重みはブラウザ内に保持し、学習データの識別子やモデルの版番号をトピックで知らせます。",
+          "A robot can pair timestamped observations with commands for training. This browser simulation shows a sample of the observations and steering commands from manual driving and the current model. Examples and model weights stay in memory. The simulated topics identify the selected dataset and the trained model revision.",
         ),
         state: {
-          nodes: ["/imitation_lab"],
-          topics: ["/imitation/data", "/imitation/training", "/imitation/evaluation"].map(
-            (name) => ({
-              name,
+          nodes: [
+            "/teleop",
+            "/lane_sim",
+            "/demo_recorder",
+            "/bc_trainer",
+            "/driving_policy",
+            "/drive_evaluator",
+          ],
+          topics: [
+            {
+              name: "/imitation/manual_cmd",
+              type: "std_msgs/msg/Float32",
+              pub: ["/teleop"],
+              sub: ["/lane_sim", "/demo_recorder"],
+            },
+            {
+              name: "/imitation/data",
               type: "std_msgs/msg/String",
-              pub: ["/imitation_lab"],
-            }),
-          ),
+              pub: ["/demo_recorder"],
+            },
+            {
+              name: "/imitation/dataset",
+              type: "std_msgs/msg/String",
+              pub: ["/demo_recorder"],
+              sub: ["/bc_trainer"],
+            },
+            {
+              name: "/imitation/observation",
+              type: "std_msgs/msg/String",
+              pub: ["/lane_sim"],
+              sub: ["/demo_recorder", "/driving_policy"],
+            },
+            {
+              name: "/imitation/training",
+              type: "std_msgs/msg/String",
+              pub: ["/bc_trainer"],
+              sub: ["/driving_policy"],
+            },
+            {
+              name: "/imitation/policy_cmd",
+              type: "std_msgs/msg/Float32",
+              pub: ["/driving_policy"],
+              sub: ["/lane_sim"],
+            },
+            {
+              name: "/imitation/run",
+              type: "std_msgs/msg/String",
+              pub: ["/lane_sim"],
+              sub: ["/drive_evaluator"],
+            },
+            {
+              name: "/imitation/evaluation",
+              type: "std_msgs/msg/String",
+              pub: ["/drive_evaluator"],
+            },
+          ],
           services: [],
         },
       };

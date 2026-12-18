@@ -92,7 +92,7 @@ interface TFParams {
 export function makeTfPuzzle(): Stage {
   let g!: GameContext;
   let elapsed = 0;
-  let pubAcc = 0;
+  let scanAcc = 0;
   let cleared = false;
   const particles = new Particles();
 
@@ -104,12 +104,14 @@ export function makeTfPuzzle(): Stage {
 
   function reset() {
     elapsed = 0;
-    pubAcc = 0;
+    scanAcc = 0;
     cleared = false;
     particles.reset();
     playerTF.tx = 0;
     playerTF.ty = 0;
     playerTF.yaw = 0;
+    // The mount is static. Each slider edit replaces the calibration for this attempt.
+    g.publish("/tf_static", formatTfStatic(playerTF));
     if (overlayPanel) {
       const inputs = overlayPanel.querySelectorAll("input[type=range]");
       const vals = overlayPanel.querySelectorAll(".slider-val");
@@ -182,8 +184,15 @@ export function makeTfPuzzle(): Stage {
       val.textContent = `${playerTF[key]} ${unit}`;
       val.style.cssText = "min-width:48px; color:light-dark(#172b4d, #edf3ff); font-weight:700;";
       inp.addEventListener("input", () => {
-        playerTF[key] = parseFloat(inp.value);
+        if (cleared) {
+          inp.value = String(playerTF[key]);
+          return;
+        }
+        const value = parseFloat(inp.value);
+        if (playerTF[key] === value) return;
+        playerTF[key] = value;
         val.textContent = `${playerTF[key]} ${unit}`;
+        g.publish("/tf_static", formatTfStatic(playerTF));
       });
       wrap.appendChild(txt);
       wrap.appendChild(inp);
@@ -312,11 +321,10 @@ export function makeTfPuzzle(): Stage {
     const matchedCount = lastScan.filter((r) => r.matched).length;
     const score = lastScan.length > 0 ? matchedCount / lastScan.length : 0;
 
-    // Keep the winning transform visible too; completion stops later updates.
-    pubAcc += dt;
-    if (pubAcc >= 0.2 || score >= TARGET_MATCH) {
-      pubAcc = 0;
-      g.publish("/tf_static", formatTfStatic(playerTF));
+    // Keep the final scan visible too; completion stops later updates.
+    scanAcc += dt;
+    if (scanAcc >= 0.2 || score >= TARGET_MATCH) {
+      scanAcc = 0;
       g.publish(
         "/scan",
         `sensor_msgs/msg/LaserScan summary hits:${lastScan.length}/${N_RAYS} ranges_px:[${lastScan.map((ray) => Math.hypot(ray.lx, ray.ly).toFixed(1)).join(",")}]`,
@@ -647,10 +655,20 @@ class StaticTfPub(Node):
         "On a physical robot, sensor mounts are registered in the TF tree through URDF or static_transform_publisher. Incorrect transforms can distort perception and navigation. This stage focuses on planar tx, ty, and yaw, while URDF's <origin xyz=... rpy=.../> describes full 3D position and orientation.",
       ),
       state: {
-        nodes: ["/lidar_node", "/static_tf_pub", "/robot"],
+        nodes: ["/lidar_node", "/static_tf_pub", "/scan_viewer"],
         topics: [
-          { name: "/tf_static", type: "tf2_msgs/msg/TFMessage", pub: ["/static_tf_pub"] },
-          { name: "/scan", type: "sensor_msgs/msg/LaserScan", pub: ["/lidar_node"] },
+          {
+            name: "/tf_static",
+            type: "tf2_msgs/msg/TFMessage",
+            pub: ["/static_tf_pub"],
+            sub: ["/scan_viewer"],
+          },
+          {
+            name: "/scan",
+            type: "sensor_msgs/msg/LaserScan",
+            pub: ["/lidar_node"],
+            sub: ["/scan_viewer"],
+          },
         ],
       },
     },

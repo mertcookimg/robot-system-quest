@@ -160,7 +160,7 @@ export function makeJointTeleop(): Stage {
       pubAcc = 0;
       g.publish(
         "/joint_states",
-        `sensor_msgs/msg/JointState position:[${q1.toFixed(2)}, ${q2.toFixed(2)}] velocity:[${v1.toFixed(2)}, ${v2.toFixed(2)}]`,
+        `sensor_msgs/msg/JointState name:[shoulder,elbow] position:[${q1.toFixed(2)}, ${q2.toFixed(2)}] velocity:[${v1.toFixed(2)}, ${v2.toFixed(2)}]`,
       );
     }
 

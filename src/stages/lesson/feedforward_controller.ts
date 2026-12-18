@@ -35,6 +35,7 @@ import { MotionComparison, timedMotionCommand } from "../../lib/motion_compariso
 const PX_PER_M = 100;
 const ROBOT_R = 14;
 const TOPIC_CMD = "/cmd_vel";
+const TOPIC_ODOM = "/robot/odom";
 
 // The initial position can be dragged.
 const START = { ...TRIANGLE_START };
@@ -349,7 +350,7 @@ export function makeFeedforwardController(): Stage {
       pubAcc = 0;
       g.publish(TOPIC_CMD, fmtTwist(lv / PX_PER_M, av));
       g.publish(
-        "/robot/odom",
+        TOPIC_ODOM,
         `nav_msgs/msg/Odometry x:${(robot.x / PX_PER_M).toFixed(3)} y:${((H - robot.y) / PX_PER_M).toFixed(3)} yaw:${(-robot.theta).toFixed(3)}`,
       );
     }
@@ -425,7 +426,7 @@ export function makeFeedforwardController(): Stage {
           }
         : comparison.hint(),
     lesson: "Feedforward",
-    lessonCmd: "ros2 topic echo /cmd_vel",
+    lessonCmd: `ros2 topic echo ${TOPIC_CMD}`,
     ros2: {
       title: tx(
         "Feedforward — 時間を基準に正三角形を描く",
@@ -436,15 +437,19 @@ export function makeFeedforwardController(): Stage {
         "直進距離はlinear×duration、回転角はangular×durationから計算し、" +
         "あらかじめ組み立てたgeometry_msgs/msg/Twistを順番に/cmd_velへpublishします。",
       msgTypes: ["geometry_msgs/msg/Twist", "nav_msgs/msg/Odometry"],
-      cli: ["ros2 topic echo /cmd_vel", "ros2 topic echo /robot/odom", "ros2 topic hz /cmd_vel"],
+      cli: [
+        `ros2 topic echo ${TOPIC_CMD}`,
+        `ros2 topic echo ${TOPIC_ODOM}`,
+        `ros2 topic hz ${TOPIC_CMD}`,
+      ],
       python: `import math, rclpy, time
 from rclpy.node import Node
 from geometry_msgs.msg import Twist
 
 class Feedforward(Node):
     def __init__(self):
-        super().__init__('sandbox')
-        self.pub = self.create_publisher(Twist, '/cmd_vel', 10)
+        super().__init__('feedforward_controller')
+        self.pub = self.create_publisher(Twist, '${TOPIC_CMD}', 10)
 
     def cmd_vel(self, linear, angular, duration):
         """linear[m/s], angular[rad/s] を duration 秒間 publish"""
@@ -468,15 +473,15 @@ class Feedforward(Node):
         "On a real robot, wheel size and floor friction can keep the triangle from closing even with the same speed and time. This exposes both the simplicity and limits of motion without measurement.",
       ),
       state: {
-        nodes: ["/sandbox", "/robot_node"],
+        nodes: ["/feedforward_controller", "/robot_node"],
         topics: [
           {
-            name: "/cmd_vel",
+            name: TOPIC_CMD,
             type: "geometry_msgs/msg/Twist",
-            pub: ["/sandbox"],
+            pub: ["/feedforward_controller"],
             sub: ["/robot_node"],
           },
-          { name: "/robot/odom", type: "nav_msgs/msg/Odometry", pub: ["/robot_node"], sub: [] },
+          { name: TOPIC_ODOM, type: "nav_msgs/msg/Odometry", pub: ["/robot_node"], sub: [] },
         ],
       },
     },

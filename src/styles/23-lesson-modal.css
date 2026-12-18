@@ -17,6 +17,11 @@
   pointer-events: none;
   transition: opacity 0.25s;
 }
+/* The L1–L3 intro animations show the exchange. Keep the full diagrams,
+   terms and videos available when the learner reopens the guide. */
+.lesson-modal.builder-intro :is(#lesson-diagram, #lesson-terms-section, #lesson-intro-video) {
+  display: none;
+}
 .lesson-modal.show {
   opacity: 1;
   visibility: visible;

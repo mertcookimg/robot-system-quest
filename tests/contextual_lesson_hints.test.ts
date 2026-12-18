@@ -3,7 +3,7 @@
 import test, { after, afterEach, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { Window } from "happy-dom";
-import { setLang } from "../src/i18n/index.ts";
+import { getLang, setLang } from "../src/i18n/index.ts";
 import type { GameContext, Stage } from "../src/types";
 
 let browser: Window;
@@ -117,32 +117,460 @@ test("Pub/Sub guidance follows selected endpoint, connection and actual completi
   s.reset();
   assert.match(s.learningHint!().ja, /まだ接続/);
 });
-test("Service guidance separates connecting from requesting and reports actual CALL count", () => {
-  const s = load("service");
-  startConnect();
-  endConnect();
-  advance(0.1);
-  assert.match(s.learningHint!().en, /Connecting alone does not send/);
-  assert.match(s.learningHint!().en, /Calls so far: 0/);
-  const call = [...context.overlay.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
-    b.textContent?.includes("CALL"),
+
+function builderAction(label: string) {
+  const buttons = context.overlay.querySelectorAll<HTMLButtonElement>("button.builder-action");
+  assert.equal(buttons.length, 1, `Expected only the "${label}" action`);
+  const button = buttons[0];
+  assert.equal(button.textContent, label);
+  assert.equal(button.disabled, false);
+  assert.equal(button.closest('[hidden], [aria-disabled="true"]'), null);
+  return button;
+}
+
+function noBuilderAction() {
+  assert.ok(
+    !context.overlay.querySelector("button.builder-action"),
+    "No standalone action expected",
   );
-  assert.ok(call);
-  call.click();
-  assert.match(s.learningHint!().en, /Calls so far: 1/);
-  assert.ok(events.some((e) => e.includes("/service/events")));
+}
+
+const choiceLabels = {
+  ready: {
+    en: ["Wait and see", "Ask again"],
+    ja: ["待ってみる", "もう一度聞く"],
+  },
+  review: {
+    en: ["One service call", "Stream on a topic"],
+    ja: ["Serviceで1回聞く", "Topicで定期配信"],
+  },
+};
+
+function builderChoices(phase: keyof typeof choiceLabels) {
+  noBuilderAction();
+  const choices = [...context.overlay.querySelectorAll<HTMLButtonElement>("button.builder-choice")];
+  assert.deepEqual(
+    choices.map((button) => button.textContent),
+    choiceLabels[phase][getLang()],
+  );
+  return choices;
+}
+
+function serviceHud() {
+  const hud = new Map<string, string>();
+  context.setHud = (lines) => {
+    hud.clear();
+    for (const line of lines) {
+      const [field, value] = line.split(":");
+      if (value !== undefined) hud.set(field.trim(), value.trim());
+    }
+  };
+  return (phase: string, ...reply: [] | [replies: number, distance: string]) => {
+    assert.equal(hud.get("phase"), phase);
+    if (!reply.length) return;
+    const [replies, distance] = reply;
+    assert.equal(hud.get("replies"), replies + " / 2");
+    assert.equal(hud.get("distance_m"), distance);
+  };
+}
+
+test("L2 connects the same ports as L1 and L3 by either tap order or a half drag", () => {
+  const check = serviceHud();
+  const s = load("service");
+  const initial = s.learningHint!();
+  const mouse = (type: string, clientX: number) =>
+    context.canvas.dispatchEvent(new MouseEvent(type, { clientX, clientY: 170, bubbles: true }));
+  for (const [first, last] of [
+    [330, 470],
+    [470, 330],
+    [330, 400],
+  ]) {
+    s.reset();
+    assert.deepEqual(s.learningHint!(), initial);
+    mouse("mousedown", first);
+    const selected = s.learningHint!();
+    assert.notDeepEqual(selected, initial);
+    if (last !== 400) {
+      mouse("mouseup", first);
+      mouse("mouseleave", first);
+      assert.deepEqual(s.learningHint!(), selected, "A completed tap survives touch mouseleave");
+      mouse("mousedown", last);
+    } else {
+      mouse("mousemove", last);
+    }
+    mouse("mouseup", last);
+    advance(0.1);
+    check("connected", 0, "—");
+    builderAction("Ask distance");
+    assert.notDeepEqual(s.learningHint!(), selected);
+    assert.equal(events.length, 0);
+  }
 });
-test("Action guidance identifies automatic Goal and Feedback as this lesson's behavior", () => {
-  const s = load("action");
-  assert.match(s.learningHint!().en, /In this lesson/);
+
+test("Tapping the edge of a large touch target is not a drag on narrow screens", (t) => {
+  t.mock.method(window, "matchMedia", () => ({ matches: true }));
+  context.canvas.getBoundingClientRect = () => new browser.DOMRect(0, 0, 320, 200);
+  const check = serviceHud();
+  const s = load("service");
+  const initial = s.learningHint!();
+  function tap(x: number) {
+    for (const type of ["mousedown", "mouseup", "mouseleave"])
+      context.canvas.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: 68 }));
+    advance(0.1);
+  }
+  // Ports are at CSS x = 132, 188. A stationary tap 24 px from the centre
+  // lies inside one touch target but more than 42% of the way to the other.
+  for (const [edge, other] of [
+    [156, 188],
+    [164, 132],
+  ]) {
+    s.reset();
+    tap(edge);
+    check("idle", 0, "—");
+    assert.notDeepEqual(s.learningHint!(), initial);
+    noBuilderAction();
+    tap(other);
+    check("connected", 0, "—");
+    builderAction("Ask distance");
+  }
+  // L1 allows disconnecting. The centre of the wire must stay tappable
+  // even when both enlarged hit areas cover it.
+  s.dispose();
+  load("pubsub");
+  tap(132);
+  tap(188);
+  tap(160);
+  assert.match(
+    events.findLast((e) => e.startsWith("/cmd_vel "))!,
+    /linear\.x:\s*0\.00 /,
+  );
+});
+
+test("L2 enlarged touch targets cannot connect the service by tapping the topic", (t) => {
+  t.mock.method(window, "matchMedia", () => ({ matches: true }));
+  context.canvas.getBoundingClientRect = () => new browser.DOMRect(0, 0, 240, 150);
+  const check = serviceHud();
+  const s = load("service");
+  const initial = s.learningHint!();
+  // The rows are only 25.5 CSS px apart, within the 28 px service target.
+  for (const x of [99, 141]) {
+    for (const type of ["mousedown", "mouseup"])
+      context.canvas.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: 26 }));
+    advance(0.1);
+    check("idle", 0, "—");
+    assert.deepEqual(s.learningHint!(), initial, "The topic row must not select a service port");
+  }
+});
+
+test("L2 keeps the first distance reply while driving and updates it only after a second round trip", () => {
+  const check = serviceHud();
+  let completions = 0;
+  context.setTimeout = (callback) => callback();
+  context.showClear = () => {
+    completions++;
+  };
+  const s = load("service");
+  advance(0.1);
+  check("idle", 0, "—");
+  noBuilderAction();
   startConnect();
-  assert.match(s.learningHint!().en, /One endpoint/);
   endConnect();
-  advance(0.5);
-  assert.match(s.learningHint!().en, /Feedback/);
-  assert.ok(events.some((e) => e.includes("goal_accepted")));
+  advance(5);
+  check("connected", 0, "—");
+  assert.equal(events.length, 0);
+  builderAction("Ask distance");
+  setLang("ja");
+  const ask = builderAction("距離を聞く");
+  ask.click();
+  ask.click();
+  context.canvas.dispatchEvent(new MouseEvent("mousedown", { clientX: 400, clientY: 170 }));
+  context.canvas.dispatchEvent(new MouseEvent("mouseup", { clientX: 400, clientY: 170 }));
+
+  // Check the last 50 ms frame before each boundary. During the second
+  // exchange the first reply must remain the most recent measurement.
+  function exchange(replies: number, distance: string) {
+    const count = events.length;
+    for (const [phase, frames] of [
+      ["request", 24],
+      ["processing", 12],
+      ["response", 24],
+    ] as const) {
+      const manualReply = phase === "response" && replies === 0;
+      if (manualReply) {
+        check("answer", 0, "—");
+        advance(5);
+        check("answer", 0, "—");
+        builderAction("答えを返す").click();
+      }
+      // A click changes the phase immediately, but the HUD updates next frame.
+      const clicked = phase === "request" || manualReply;
+      if (clicked) advance(0.05);
+      check(phase, replies, distance);
+      noBuilderAction();
+      for (let i = clicked ? 1 : 0; i < frames - 1; i++) advance(0.05);
+      check(phase, replies, distance);
+      assert.equal(events.length, count, "Asking for a distance cannot publish a velocity");
+      assert.equal(completions, 0);
+      advance(0.05);
+    }
+  }
+
+  exchange(0, "—");
+  check("measured", 1, "6.0");
+  advance(5);
+  check("measured", 1, "6.0");
+  assert.equal(events.length, 0, "The first response must not cause motion");
+  builderAction("半分まで進む");
+  setLang("en");
+  builderAction("Move halfway").click();
+  advance(1.5);
+  const moving = s.learningHint!();
+  assert.ok(events.length > 0);
+  check("moving", 1, "6.0");
+  noBuilderAction();
+  advance(1.45);
+  check("moving", 1, "6.0");
+  advance(0.05);
+  check("ready", 1, "6.0");
+  assert.notDeepEqual(s.learningHint!(), moving);
+  const stopped = events.length;
   advance(10);
-  assert.match(s.learningHint!().en, /returned a Result/);
+  check("ready", 1, "6.0");
+  assert.equal(events.length, stopped);
+  assert.equal(completions, 0);
+
+  builderChoices("ready");
+  setLang("ja");
+  builderChoices("ready")[0].click();
+  for (let frame = 1; frame < 60; frame++) {
+    advance(0.05);
+    check("waiting", 1, "6.0");
+    noBuilderAction();
+    assert.ok(!context.overlay.querySelector(".builder-choice"));
+  }
+  advance(0.05);
+  check("waited", 1, "6.0");
+  advance(5);
+  check("waited", 1, "6.0");
+  assert.equal(events.length, stopped, "Waiting cannot restart the velocity stream");
+  const button = builderAction("もう一度聞く");
+  button.click();
+  button.click();
+  exchange(1, "6.0");
+  check("review", 2, "3.0");
+  noBuilderAction();
+  advance(5);
+  check("review", 2, "3.0");
+  const question = s.learningHint!();
+  builderChoices("review")[0].click();
+  advance(0.1);
+  check("review", 2, "3.0");
+  assert.notDeepEqual(s.learningHint!(), question, "Explain why a single reply is not a stream");
+  assert.match(s.learningHint!().ja, /1回.*1つ/);
+  assert.equal(completions, 0);
+  setLang("en");
+  assert.ok(builderChoices("review")[0].classList.contains("is-incorrect"));
+  setLang("ja");
+  builderChoices("review")[1].click();
+  advance(5);
+  check("summary", 2, "3.0");
+  assert.match(s.learningHint!().ja, /Service.*Topic/);
+  assert.ok(!context.overlay.querySelector(".builder-choice"));
+  assert.equal(completions, 0, "The learner controls when to leave the summary");
+  const finish = builderAction("L2を完了");
+  finish.click();
+  finish.click();
+  advance(5);
+  check("done", 2, "3.0");
+  noBuilderAction();
+  assert.equal(completions, 1);
+  assert.equal(events.length, stopped);
+});
+
+for (const control of ["Enter", "gamepad A"]) {
+  test(control + " requires a new press for a reply, drive, review, completion and Goal", (t) => {
+    const keys = context.keys as Set<string>;
+    const buttons = Array.from({ length: 16 }, () => ({
+      pressed: false,
+      touched: false,
+      value: 0,
+    }));
+    if (control === "gamepad A") {
+      const descriptor = Object.getOwnPropertyDescriptor(navigator, "getGamepads");
+      Object.defineProperty(navigator, "getGamepads", {
+        configurable: true,
+        value: () => [{ id: "pad", index: 0, connected: true, axes: [], buttons }],
+      });
+      t.after(() => {
+        if (descriptor) Object.defineProperty(navigator, "getGamepads", descriptor);
+        else Reflect.deleteProperty(navigator, "getGamepads");
+      });
+    }
+    const check = serviceHud();
+    load("service");
+    const press = (seconds: number, key = "enter", button = 0) => {
+      if (control === "Enter") keys.add(key);
+      else Object.assign(buttons[button], { pressed: true, touched: true, value: 1 });
+      advance(seconds);
+      keys.delete(key);
+      Object.assign(buttons[button], { pressed: false, touched: false, value: 0 });
+      advance(0.1);
+    };
+    const connect = () => {
+      press(0.1);
+      press(0.1, "arrowright", 15);
+      press(5);
+    };
+    connect();
+    check("connected", 0, "—");
+    press(5);
+    check("answer", 0, "—");
+    builderAction("Send reply");
+    press(5);
+    check("measured", 1, "6.0");
+    assert.equal(events.length, 0);
+    press(0.1, "backspace", 1);
+    check("measured", 1, "6.0");
+    press(5);
+    check("ready", 1, "6.0");
+    const ready = builderChoices("ready");
+    if (control === "Enter") {
+      press(0.1, "arrowright", 15);
+      assert.ok(document.activeElement === ready[1]);
+    } else {
+      press(5);
+      check("waited", 1, "6.0");
+      builderAction("Ask again");
+    }
+    press(3.5);
+    check("review", 2, "3.0");
+    builderChoices("review");
+    const prompt = context.overlay.textContent;
+    press(0.1);
+    check("review", 2, "3.0");
+    assert.notEqual(context.overlay.textContent, prompt, "Review starts at the first option");
+    assert.ok(builderChoices("review")[0].classList.contains("is-incorrect"));
+    press(0.1, "arrowright", 15);
+    assert.ok(document.activeElement === builderChoices("review")[1]);
+    press(3);
+    check("summary", 2, "3.0");
+    builderAction("Finish L2");
+    press(0.1);
+    check("done", 2, "3.0");
+
+    stage!.dispose();
+    events = [];
+    load("action");
+    connect();
+    builderAction("Send Goal");
+    assert.equal(events.length, 0);
+    press(0.1);
+    press(0.1, "backspace", 1);
+    press(11);
+    assert.equal(events.filter((e) => e.includes("goal_sent")).length, 1);
+    assert.equal(events.filter((e) => e.includes("goal_accepted")).length, 1);
+    assert.match(events.at(-1)!, /SUCCEEDED/);
+  });
+}
+
+test("Retry discards pending distance replies, motion and review choices", () => {
+  const check = serviceHud();
+  const s = load("service");
+  const initial = s.learningHint!();
+  // Retry during a wait as well as at each step controlled by the learner.
+  const steps = [
+    ["connected", 0.1],
+    ["request", 0.5, "Ask distance"],
+    ["processing", 1],
+    ["answer", 0.3],
+    ["response", 0.5, "Send reply"],
+    ["measured", 0.7],
+    ["moving", 1, "Move halfway"],
+    ["ready", 2],
+    ["waiting", 1, "Wait and see"],
+    ["waited", 2],
+    ["request", 0.5, "Ask again"],
+    ["response", 2],
+    ["review", 0.5],
+    ["summary", 0.1, "Stream on a topic"],
+  ] as const;
+  for (let stop = 0; stop < steps.length; stop++) {
+    startConnect();
+    endConnect();
+    for (const [, seconds, action] of steps.slice(0, stop + 1)) {
+      if (action === "Wait and see") builderChoices("ready")[0].click();
+      else if (action === "Stream on a topic") builderChoices("review")[1].click();
+      else if (action) builderAction(action).click();
+      advance(seconds);
+    }
+    check(steps[stop][0]);
+    s.reset();
+    const count = events.length;
+    advance(7);
+    check("idle", 0, "—");
+    assert.deepEqual(s.learningHint!(), initial);
+    assert.equal(events.length, count);
+    noBuilderAction();
+    assert.ok(!context.overlay.querySelector(".builder-choice"));
+  }
+});
+
+test("L3 sends a single explicit Goal, waits for acceptance, then streams Feedback before the Result", () => {
+  let completions = 0;
+  context.setTimeout = (callback) => callback();
+  context.showClear = () => {
+    completions++;
+  };
+  const s = load("action");
+  noBuilderAction();
+  const initial = s.learningHint!();
+  startConnect();
+  assert.notDeepEqual(s.learningHint!(), initial);
+  endConnect();
+  advance(3);
+  assert.equal(events.length, 0);
+  builderAction("Send Goal");
+  setLang("ja");
+  const goal = builderAction("移動を頼む");
+  goal.click();
+  goal.click();
+  advance(0.8);
+  noBuilderAction();
+  assert.equal(events.length, 1);
+  assert.match(events[0], /goal_sent/);
+  advance(0.05);
+  assert.match(events[1], /goal_accepted/);
+  advance(0.25);
+  assert.equal(events.length, 2, "No feedback until 0.3 s of execution");
+  advance(0.05);
+  assert.match(events[2], /feedback.*distance_remaining/);
+  assert.match(s.learningHint!().en, /Feedback/);
+  advance(0.3);
+  assert.match(events[3], /feedback.*distance_remaining/);
+  assert.equal(completions, 0);
+  advance(10);
+  assert.match(events.at(-1)!, /result.*SUCCEEDED/);
+  assert.equal(completions, 1);
+  assert.match(s.learningHint!().en, /Result/);
+});
+
+test("L3 Retry drops the pending Goal, ongoing trip or returning Result", () => {
+  const s = load("action");
+  const initial = s.learningHint!();
+  for (const elapsed of [0.4, 2, 9.6]) {
+    startConnect();
+    endConnect();
+    advance(0.1);
+    builderAction("Send Goal").click();
+    advance(elapsed);
+    assert.ok(!events.some((event) => event.includes("SUCCEEDED")));
+    s.reset();
+    const count = events.length;
+    advance(11);
+    assert.deepEqual(s.learningHint!(), initial);
+    assert.equal(events.length, count);
+    noBuilderAction();
+  }
 });
 test("Parameter guidance distinguishes missing block, ready, running and stopped states", () => {
   const s = load("params");

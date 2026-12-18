@@ -33,6 +33,7 @@ import { canvasAngularFromRos, rosYawFromCanvas } from "../../lib/control_math";
 const PX_PER_M = 100; // 1m = 100px
 const ROBOT_R = 14;
 const TOPIC_CMD = "/cmd_vel";
+const TOPIC_ODOM = "/robot/odom";
 
 const START = { x: 80, y: 80, theta: 0 };
 const GOAL = { x: 720, y: 420, r: 32 };
@@ -331,7 +332,7 @@ export function makeFeedforwardMission(): Stage {
       pubAcc = 0;
       g.publish(TOPIC_CMD, fmtTwist(lv / PX_PER_M, av));
       g.publish(
-        "/robot/odom",
+        TOPIC_ODOM,
         `nav_msgs/msg/Odometry x:${(robot.x / PX_PER_M).toFixed(3)} y:${((H - robot.y) / PX_PER_M).toFixed(3)} yaw:${(-robot.theta).toFixed(3)}`,
       );
     }
@@ -427,7 +428,7 @@ export function makeFeedforwardMission(): Stage {
           }
         : comparison.hint(),
     lesson: "Feedforward Mission",
-    lessonCmd: "ros2 topic echo /cmd_vel",
+    lessonCmd: `ros2 topic echo ${TOPIC_CMD}`,
     ros2: {
       title: tx(
         "Feedforward — 計画したcmd_velを順にpublishする",
@@ -440,15 +441,19 @@ export function makeFeedforwardMission(): Stage {
         "これは、時間と速度をあらかじめ決めて動かす開ループ制御です。" +
         "外乱に応じた補正ができないため、後のレッスンではセンサー情報を使うFeedback制御へ発展させます。",
       msgTypes: ["geometry_msgs/msg/Twist", "nav_msgs/msg/Odometry"],
-      cli: ["ros2 topic echo /cmd_vel", "ros2 topic echo /robot/odom", "ros2 topic hz /cmd_vel"],
+      cli: [
+        `ros2 topic echo ${TOPIC_CMD}`,
+        `ros2 topic echo ${TOPIC_ODOM}`,
+        `ros2 topic hz ${TOPIC_CMD}`,
+      ],
       python: `import rclpy, time
 from rclpy.node import Node
 from geometry_msgs.msg import Twist
 
 class FeedforwardMission(Node):
     def __init__(self):
-        super().__init__('programmer')
-        self.pub = self.create_publisher(Twist, '/cmd_vel', 10)
+        super().__init__('feedforward_controller')
+        self.pub = self.create_publisher(Twist, '${TOPIC_CMD}', 10)
 
     def cmd_vel(self, linear, angular, duration):
         """linear[m/s], angular[rad/s] を duration 秒間 publish"""
@@ -471,19 +476,19 @@ class FeedforwardMission(Node):
 # n.cmd_vel(0.0,  1.05, 1.5)   # 左に 90°（反時計回り）
 # n.cmd_vel(0.7,  0.0,  3.5)   # 直進`,
       realWorld: tx(
-        "講義の初期課題と同様に、時間と速度をあらかじめ決めて/cmd_velを送る開ループ制御を扱います。実機ではBase Controller、安全設定、床や車体の特性によって結果が変わるため、安全な環境で低速から確認します。",
+        "講義の初期課題と同様に、時間と速度をあらかじめ決めて/cmd_velを送る開ループ制御を扱います。実機ではBase Controller、安全設定、床の状態やロボットの特性によって結果が変わるため、安全な環境で低速から確認します。",
         "Like the introductory lecture exercise, this lesson sends a preplanned sequence of timed /cmd_vel commands as open-loop control. Results on a physical robot depend on its base controller, safety configuration, floor, and mechanics, so testing should begin slowly in a safe area.",
       ),
       state: {
-        nodes: ["/programmer", "/robot_node"],
+        nodes: ["/feedforward_controller", "/robot_node"],
         topics: [
           {
-            name: "/cmd_vel",
+            name: TOPIC_CMD,
             type: "geometry_msgs/msg/Twist",
-            pub: ["/programmer"],
+            pub: ["/feedforward_controller"],
             sub: ["/robot_node"],
           },
-          { name: "/robot/odom", type: "nav_msgs/msg/Odometry", pub: ["/robot_node"], sub: [] },
+          { name: TOPIC_ODOM, type: "nav_msgs/msg/Odometry", pub: ["/robot_node"], sub: [] },
         ],
       },
     },

@@ -494,7 +494,7 @@ export function makeFeedbackMission(): Stage {
           }
         : comparison.hint(),
     lesson: "Feedback Mission",
-    lessonCmd: "ros2 topic echo /robot/odometry/odometry",
+    lessonCmd: `ros2 topic echo ${TOPIC_ODOM}`,
     ros2: {
       title: tx(
         "Feedback Mission — Odometryのフィードバックで壁を避けてGOALへ",
@@ -507,9 +507,9 @@ export function makeFeedbackMission(): Stage {
         "それぞれの目標値へ到達した時点で指令を止めます。",
       msgTypes: ["geometry_msgs/msg/Twist", "nav_msgs/msg/Odometry"],
       cli: [
-        "ros2 topic echo /robot/odometry/odometry",
-        "ros2 topic echo /robot/manual_control/cmd_vel",
-        "ros2 topic info /robot/odometry/odometry",
+        `ros2 topic echo ${TOPIC_ODOM}`,
+        `ros2 topic echo ${TOPIC_CMD}`,
+        `ros2 topic info ${TOPIC_ODOM}`,
       ],
       python: `# feedback_controller と同じ robot_feedback_control.py を使う
 # 例：壁を避ける経路
@@ -528,13 +528,13 @@ n.go_straight(4.5, velocity=0.5)
         nodes: ["/robot_feedback_control", "/robot_node"],
         topics: [
           {
-            name: "/robot/manual_control/cmd_vel",
+            name: TOPIC_CMD,
             type: "geometry_msgs/msg/Twist",
             pub: ["/robot_feedback_control"],
             sub: ["/robot_node"],
           },
           {
-            name: "/robot/odometry/odometry",
+            name: TOPIC_ODOM,
             type: "nav_msgs/msg/Odometry",
             pub: ["/robot_node"],
             sub: ["/robot_feedback_control"],

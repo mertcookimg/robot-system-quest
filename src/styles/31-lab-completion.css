@@ -26,14 +26,29 @@ html:has(.lab-workbench) {
   /* The scene never overlays the controls in this layout. */
   scroll-padding-top: var(--scene-sticky-top);
 }
+/* Keep the board and playback controls together while a single-column experiment runs. */
+@media (max-width: 1099px) {
+  .lab-workbench:has([data-action="pause"]:not([hidden]))
+    :is(h3, .rl-intro, .vla-intro, .vla-card p) {
+    display: none;
+  }
+  .vla-lab:has([data-action="pause"]:not([hidden])) .vla-flow {
+    margin-top: 0;
+  }
+  :is(.vla-actions, .rl-actions):has([data-action="pause"]:not([hidden])) > button {
+    flex-basis: 100px;
+  }
+}
+@media (max-width: 1099px) and (max-height: 620px) {
+  .vla-lab:has([data-action="pause"]:not([hidden])) .vla-change {
+    display: none;
+  }
+}
 @media (min-width: 1100px) {
   .lab-workbench {
-    width: min(1280px, 100%);
-    grid-template-columns: minmax(0, 1.2fr) minmax(420px, 1fr);
+    width: var(--lab-width);
+    grid-template-columns: var(--lab-columns);
     gap: 14px;
-  }
-  body:has(.lab-workbench) .lesson-brief {
-    width: min(1280px, 100%);
   }
 }
 @media (min-width: 1100px) and (min-height: 600px) {

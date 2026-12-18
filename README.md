@@ -4,7 +4,7 @@ Robot System Quest: Games and Lessons is a browser-based learning experience for
 
 It visualizes concepts such as publishers, subscribers, services, actions, feedforward and feedback control, LiDAR, image processing, TF, SLAM, localization, Nav2, behavior trees, and manipulation through games and interactive lessons. Four mini labs introduce imitation learning, reinforcement learning, vision-language-action policies, and learned world models. It does not connect to a real ROS 2 environment or physical robot.
 
-![Robot System Quest gameplay](docs/RSQ.gif)
+![Eight simultaneous demos surround the Robot System Quest title, showing robot soccer, navigation, ROS 2 actions, feedforward control, robot tennis, LiDAR exploration, pick and place, and racing.](docs/RSQ.gif)
 
 - [YouTube](https://youtu.be/iXOOvXn6CYc)
 - [Game and Lessons Site (English and Japanese)](https://mertcookimg.github.io/robot-system-quest/)
@@ -178,6 +178,52 @@ blocked passages, choosing direct movement or a detour. Step execution explains 
 results determine the next action; tree success and the task goal are shown separately.
 TF uses larger text and controls.
 
+### Lesson graph (`rqt_graph`)
+
+Open **rqt_graph** next to **Help with this lesson** in any of the 24 Lessons.
+The diagram shows the simulated ROS 2 connections for the lesson, even before you wire
+the first port or run a program. It highlights the topic used in the lesson's
+`ros2 topic echo` command when one is provided.
+
+- Read the short caption under each node name. The graph and terminal use fully
+  qualified names, so a node named `command_node` in the root namespace appears as
+  `/command_node`.
+- Follow solid arrows from a publisher through a topic to its subscribers. Select a node
+  to see its connections, or a topic to see its purpose, type and latest message summary.
+  Some outputs are for observation and have no subscriber in the lesson.
+- A green dot marks a topic with recorded messages. Dashed double arrows
+  show service and action exchanges.
+
+In L1–L3 you connect ports by hand to learn which endpoints match. ROS 2 normally
+discovers peers automatically.
+
+In L1 and L2, each dot moving along the blue `/cmd_vel` line represents one speed
+command. The publisher program sets the rate. These lessons use **2 Hz** (one
+command every 0.5 seconds) so you can follow individual messages.
+
+- **L1 · Topic** — Connect the blue circles. Over 7.5 seconds, the robot receives
+  15 commands at **0.8 m/s**, then one at **0 m/s** to stop. Watch `/cmd_vel` and
+  `/odom` update as the robot moves.
+- **L2 · Service** — The same two nodes keep L1’s blue line. Connect the yellow
+  circles below it. Select **Ask distance** to have `/command_node` call the
+  `/get_distance` service. When `/robot_node` calculates **6.0 m**, select
+  **Send reply**. This first call pauses so you can watch the reply travel back.
+  **Move halfway** sends six commands at **1.0 m/s** and one at **0 m/s** on the
+  blue line. Choose **Wait and see** for three seconds or **Ask again** right
+  away. The server answers the second request automatically. Compare the replies,
+  decide how you would add regular distance updates during a drive, then select
+  **Finish L2**.
+- **L3 · Action** — Connect the ports, then select **Send Goal** to request the
+  whole trip. Once the `/navigate_to_pose` server accepts the goal, it sends
+  feedback about the remaining distance and returns a result on arrival.
+- In L21–L24, follow observations, decisions and results between simulated nodes.
+  Selecting a topic highlights its publisher and all its subscribers. Read the latest
+  measurement or expand the terminal message. L21 and L22 train locally. L23 and L24
+  use pretrained models.
+
+Click the scene to resume manual control while keeping the graph open.
+With focus in the graph, press `Esc` or gamepad `B` to close it and return to the scene.
+
 ### Simulated ROS 2 terminal
 
 All 24 lessons and 14 games expose their simulated nodes, topics and available services or
@@ -189,21 +235,28 @@ The simulation keeps running while you inspect the terminal; keyboard and gamepa
 controls stay neutral. Use `Esc` or gamepad `B` to release terminal input focus when needed.
 `L3` toggles the gamepad command palette.
 
-L21–L24 expose their actual lesson events through `std_msgs/msg/String` diagnostic topics:
+The learning labs expose their data flow in both the graph and the terminal. Try
+`ros2 node info /rl_agent` in L22 to see which observations and rewards it receives.
 
-| Lesson | Simulated node | Topics |
+| Lesson | Nodes / topics | What to compare |
 |---|---|---|
-| L21 Imitation Learning Mini Lab | `/imitation_lab` | `/imitation/data`, `/imitation/training`, `/imitation/evaluation` |
-| L22 Reinforcement Learning Mini Lab | `/rl_lab` | `/learning`, `/rl/evaluation` |
-| L23 VLA Mini Lab | `/vla_policy` | `/vla/action` |
-| L24 World Model Mini Lab | `/world_model_planner` | `/world_model/trial`, `/world_model/result` |
+| L21 Imitation Learning | 6 / 8 | Compare `/imitation/manual_cmd` with `/imitation/policy_cmd` for the lane offsets on `/imitation/observation`. |
+| L22 Reinforcement Learning | 5 / 8 | Match `episode` and `step` across `/rl/action`, `/rl/observation` and `/rl/reward`. Compare training scores on `/learning` with `/rl/evaluation`. |
+| L23 VLA | 5 / 5 | Follow `/vla/image` and `/vla/instruction` into `/vla_policy`. Compare the command on `/vla/command` with the outcome on `/vla/action`. |
+| L24 World Model | 5 / 6 | Compare `/world_model/forecasts` with the selected `/world_model/trial` and the position on `/world_model/measurement`. |
+
+The graph represents roles in the browser simulation. L21 keeps full datasets and model
+weights in memory. L21 steering and L22 training transitions are sampled for readability.
+The terminal exposes numeric controls and positions as `std_msgs/msg/Float32`, the L23
+camera frame as `sensor_msgs/msg/Image`, and text records as `std_msgs/msg/String`.
 
 Operate the stage to generate events. `echo` shows a snapshot of the latest saved messages;
 run it again to refresh. The monitor displays the latest 14 messages across topics; terminal
 queries retain up to 30 messages per topic. Changing stages or restarting clears both histories.
 These are compact browser logs, not complete serialized ROS messages or a
-connection to ROS 2 processes or hardware. Service and action events use separate diagnostic
-topics; service endpoints and action results are not presented as ordinary topics.
+connection to ROS 2 processes or hardware. In L2, run `ros2 interface show rsq_interfaces/srv/GetDistance`
+to compare the request field `target` above `---` with the response field
+`distance_m` below it. L3 logs action events separately.
 Parameter and lifecycle queries report only state explicitly modeled by the current stage.
 The terminal does not train models or change stage settings: unsupported publishing, service
 calls, action goals and parameter writes are reported as unavailable. The
@@ -334,8 +387,8 @@ gamepads. Check both Japanese and English.
 | # | ID | Concept |
 |----|----|----|
 | L1 | `pubsub_builder` | Pub/Sub — link nodes via topics |
-| L2 | `service_builder` | Service — request → response between Client and Server |
-| L3 | `action_builder` | Action — long-running tasks + progress + cancellation |
+| L2 | `service_builder` | Service — how far to the goal? |
+| L3 | `action_builder` | Action — request a trip and track its progress |
 | L4 | `param_tuner` | Parameters — live tuning with ros2 param set |
 | L5 | `feedforward_controller` | Feedforward — draw an equilateral triangle by time |
 | L6 | `feedforward_mission` | Feed-forward — publish a planned sequence of cmd_vel |

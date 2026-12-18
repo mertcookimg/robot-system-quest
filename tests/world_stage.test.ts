@@ -426,6 +426,61 @@ test("the learned mechanism is named after the first comparison rather than requ
   assert.equal(published.length, 1);
 });
 
+test("world model separates inputs, candidate forecasts, chosen action and simulated feedback", () => {
+  const messages: Array<{ topic: string; message: string }> = [];
+  context.publish = (topic, message, reading) => {
+    assert.ok(reading?.ja && reading.en, `Missing explanation for ${topic}`);
+    messages.push({ topic, message });
+  };
+  const planning = ["/world_model/observation", "/world_model/goal", "/world_model/forecasts"];
+  const topics = () => messages.map((event) => event.topic);
+  const inputs = stage.ros2!.state!.topics.filter((topic) => topic.sub?.includes("/world_model"));
+  assert.deepEqual(
+    inputs.map((topic) => topic.name),
+    ["/world_model/observation"],
+  );
+  plan("weak");
+  assert.deepEqual(topics(), planning);
+  assert.equal(messages[1].message, `data: ${targetX.near}`);
+  const baseline = messages[2].message;
+  for (const push of actions) {
+    assert.ok(baseline.includes(`${push}_x=${predictWorldTrajectory(push).finalX}`));
+  }
+  selectExperiment("far");
+  messages.length = 0;
+  plan("strong");
+  assert.deepEqual(topics(), planning);
+  assert.equal(messages[1].message, `data: ${targetX.far}`);
+  assert.equal(messages[2].message, baseline, "Only the goal changed");
+  advance("run");
+  frames(19);
+  assert.deepEqual(topics(), [...planning, "/world_model/trial"]);
+  assert.match(messages[3].message, /action=strong source=plan/);
+  completeRun();
+  assert.deepEqual(topics(), [
+    ...planning,
+    "/world_model/trial",
+    "/world_model/measurement",
+    "/world_model/result",
+  ]);
+  const measuredX = simulateWorldTrajectory("strong").finalX;
+  assert.equal(messages[4].message, `data: ${measuredX}`);
+  assert.ok(messages[5].message.includes(`actual_x=${measuredX}`));
+
+  selectExperiment("moving");
+  messages.length = 0;
+  manual("none");
+  assert.deepEqual(topics(), planning);
+  assert.ok(messages[0].message.includes(`initial_velocity=${initialFor("moving").velocity}`));
+  assert.notEqual(messages[2].message, baseline);
+  advance("run");
+  frames(5);
+  optional("stop");
+  frames(20);
+  assert.deepEqual(topics(), [...planning, "/world_model/trial"]);
+  assert.match(messages[3].message, /action=none source=manual/);
+});
+
 test("changing only the goal preserves every forecast but changes the suggested push", () => {
   plan("weak");
   const initial = forecasts();

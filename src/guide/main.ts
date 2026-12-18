@@ -13,6 +13,7 @@ import { setupHeroShowcase } from "./hero_showcase";
 import { guideText as gt, localizeStaticGuide } from "./localization";
 import { stageDisplayLesson, stageDisplayName } from "../core/stage_labels";
 import { recommendedInspectionCommand } from "../lib/terminal_commands";
+import { channelNote, nodeRole } from "../learning/graph_labels";
 import { getLessonLearning } from "../learning/lessons";
 import { getGlossaryTerm } from "../learning/glossary";
 import { lessonVideoFor, setupLessonVideos } from "./lesson_videos";
@@ -163,6 +164,11 @@ function openStage(stage: StageMeta, syncUrl = true): void {
   const services = ros?.state?.services ?? [];
   const actions = ros?.state?.actions ?? [];
   const nodes = ros?.state?.nodes ?? [];
+  function graphNote(name: string, describe: typeof channelNote): string {
+    if (mode !== "lesson") return "";
+    const note = describe(name, getLang());
+    return note ? `<small class="graph-note">${escapeHtml(note)}</small>` : "";
+  }
   const diagram = getDiagram(stage.id);
   const displayName = stageDisplayName(stage);
   const displayLesson = stageDisplayLesson(stage);
@@ -296,7 +302,7 @@ function openStage(stage: StageMeta, syncUrl = true): void {
                 nodes.length
                   ? `
                 <div class="node-strip">
-                  ${nodes.map((node) => `<span><i></i>${escapeHtml(node)}</span>`).join("")}
+                  ${nodes.map((node) => `<span><i></i>${escapeHtml(node)}${graphNote(node, nodeRole)}</span>`).join("")}
                 </div>
               `
                   : ""
@@ -309,6 +315,7 @@ function openStage(stage: StageMeta, syncUrl = true): void {
                     <b>TOPIC</b>
                     <code>${escapeHtml(topic.name)}</code>
                     <span>${escapeHtml(topic.type)}</span>
+                    ${graphNote(topic.name, channelNote)}
                   </div>
                 `,
                   )
@@ -320,6 +327,7 @@ function openStage(stage: StageMeta, syncUrl = true): void {
                     <b>SERVICE</b>
                     <code>${escapeHtml(service.name)}</code>
                     <span>${escapeHtml(service.type)}</span>
+                    ${graphNote(service.name, channelNote)}
                   </div>
                 `,
                   )
@@ -331,6 +339,7 @@ function openStage(stage: StageMeta, syncUrl = true): void {
                     <b>ACTION</b>
                     <code>${escapeHtml(action.name)}</code>
                     <span>${escapeHtml(action.type)}</span>
+                    ${graphNote(action.name, channelNote)}
                     <p><strong>Client</strong> ${escapeHtml((action.clients ?? []).join(", ") || "—")}<br><strong>Server</strong> ${escapeHtml((action.servers ?? []).join(", ") || "—")}</p>
                   </div>
                 `,

@@ -320,9 +320,6 @@ body:has(.world-workbench) .lesson-brief-guide {
     /* Give the scene spare width while keeping the controls readable. */
     grid-template-columns: minmax(0, 1fr) clamp(340px, 28vw, 380px);
     gap: 12px;
-    width: min(1280px, 100%);
-  }
-  body:has(.world-workbench) .lesson-brief {
-    width: min(1280px, 100%);
+    width: var(--lab-width);
   }
 }

@@ -1,747 +1,460 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
-import { stageColor } from "../../lib/stage_colors";
-import { drawWrappedText } from "../../lib/canvas_text";
-
-// service: Service Builder — basics of the request/reply pattern.
-// A client sends an on-demand request and handles the server's response.
-// Unlike Pub/Sub: on-demand request/response.
-import { W, type Stage, type GameContext } from "../../types";
-import { theme, themeColor, withA } from "../../core/theme";
-
+import type { GameContext, Stage } from "../../types";
 import { defineStage } from "../../core/stage_def";
+import { onLangChange, tx } from "../../i18n";
 import { lessonFlow } from "../../learning/lesson_flow";
-import { drawHint, drawRobotBody, drawRobotLabel, COLORS, clearBackground } from "../../lib/draw";
-import { Particles } from "../../lib/particles";
-import { canvasInteractionRadius } from "../../lib/canvas_touch";
-import { readStageGamepads } from "../../lib/stage_gamepads";
-import { makeOverlayPanel, type OverlayPanelHandle } from "../../lib/overlay_panel";
-import { onLangChange, t, tx } from "../../i18n";
+import { CommunicationBuilder, GOAL_X, START_X, PX_PER_M } from "../../lib/communication_builder";
+import { COMMAND_PERIOD } from "../../learning/velocity_stream";
+import { fmtTwist } from "../../lib/draw";
 
-interface Port {
-  id: string;
-  nodeId: string;
-  kind: "in" | "out";
-  topic: string;
-  msgType: string;
-  offX: number;
-  offY: number;
-}
-interface NodeCard {
-  id: string;
-  name: string;
-  desc: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-interface WireData {
-  fromPortId: string;
-  toPortId: string;
-  valid: boolean;
-  errorReason?: string;
+const channel = "/get_distance";
+const type = "rsq_interfaces/srv/GetDistance";
+const targets = { goal: GOAL_X };
+type Request = { target: keyof typeof targets };
+type Response = { distance_m: number };
+function getDistance(request: Request, robotX: number): Response {
+  return { distance_m: Math.abs(targets[request.target] - robotX) / PX_PER_M };
 }
 
-const NODES: NodeCard[] = [
-  { id: "client", name: "lamp_client", desc: "", x: 50, y: 80, w: 280, h: 140 },
-  { id: "server", name: "lamp_server", desc: "", x: 470, y: 80, w: 280, h: 140 },
-];
-
-const PORTS: Port[] = [
-  {
-    id: "c_call",
-    nodeId: "client",
-    kind: "out",
-    topic: "/toggle_lamp",
-    msgType: "std_srvs/srv/Trigger",
-    offX: 280,
-    offY: 90,
-  },
-  {
-    id: "s_srv",
-    nodeId: "server",
-    kind: "in",
-    topic: "/toggle_lamp",
-    msgType: "std_srvs/srv/Trigger",
-    offX: 0,
-    offY: 90,
-  },
-];
-
-const REQUIRED: { from: string; to: string }[] = [{ from: "c_call", to: "s_srv" }];
-
-const TYPE_COLORS: Record<string, string> = {
-  "std_srvs/srv/Trigger": "#925b00",
-};
-
-const ROBOT_START_X = 100;
-const ROBOT_GOAL_X = 700;
-const ROBOT_Y = 410;
+// Each leg is slowed down to show the direction of the exchange.
+const TRANSIT = 1.2;
+const LOOKUP = 0.6;
+const OBSERVE_SECONDS = 3;
+const EPSILON = 1e-9;
+const SPEED = 1;
+type Phase =
+  | "idle"
+  | "connected"
+  | "request"
+  | "processing"
+  | "answer"
+  | "response"
+  | "measured"
+  | "moving"
+  | "ready"
+  | "waiting"
+  | "waited"
+  | "review"
+  | "summary"
+  | "done";
 
 export function makeService(): Stage {
+  const link = new CommunicationBuilder("Service", [
+    { node: "command_node", channel, type },
+    { node: "robot_node", channel, type },
+  ]);
   let g!: GameContext;
-  const wires: WireData[] = [];
-  const particles = new Particles();
-  let dragFrom: Port | null = null;
-  let mouseX = 0,
-    mouseY = 0;
-  let robotX = ROBOT_START_X;
+  let offLang: (() => void) | undefined;
+  let phase: Phase = "idle";
   let elapsed = 0;
-  let cleared = false;
-  let allValid = false;
-  let lampOn = false; // visual indicator that toggles per service call
-  let serviceCalls = 0;
-  let serviceAnimUntil = 0;
-  let controls: OverlayPanelHandle | null = null;
-  let disposeLangSync: (() => void) | null = null;
+  let time = 0;
+  let robotX = START_X;
+  let nextCommand = 0;
+  let commandAge = Infinity;
+  let triedSingleCall = false;
+  let pending: Response | undefined;
+  const replies: Response[] = [];
+  const metres = (reply: Response) => reply.distance_m.toFixed(1) + " m";
 
-  // Pad / keyboard navigation.
-  let focusedPortIdx = 0;
-  const inpPrev = { left: false, right: false, up: false, down: false, a: false, b: false };
-  let lastMouseAt = 0;
-  let lastPadAt = 0;
-
-  let onMouseDown: ((e: MouseEvent) => void) | null = null;
-  let onMouseMove: ((e: MouseEvent) => void) | null = null;
-  let onMouseUp: ((e: MouseEvent) => void) | null = null;
-  let onMouseLeave: (() => void) | null = null;
-
-  function portAbsPos(p: Port) {
-    const node = NODES.find((n) => n.id === p.nodeId)!;
-    return { x: node.x + p.offX, y: node.y + p.offY };
-  }
-  function portAt(x: number, y: number): Port | null {
-    const hitRadius = canvasInteractionRadius(g.canvas, 28, 28);
-    for (const p of PORTS) {
-      const pos = portAbsPos(p);
-      const dx = x - pos.x,
-        dy = y - pos.y;
-      if (dx * dx + dy * dy < hitRadius * hitRadius) return p;
+  function step() {
+    switch (phase) {
+      case "idle":
+      case "connected":
+        return tx("1/5　聞く", "1/5   Ask");
+      case "measured":
+      case "moving":
+        return tx("3/5　動かす", "3/5   Drive");
+      case "ready":
+      case "waiting":
+      case "waited":
+        return tx("4/5　試す", "4/5   Try it");
+      case "review":
+      case "summary":
+      case "done":
+        return tx("5/5　振り返る", "5/5   Review");
+      default:
+        if (replies.length) return tx("4/5　試す", "4/5   Try it");
+        return phase === "request"
+          ? tx("1/5　聞く", "1/5   Ask")
+          : tx("2/5　答える", "2/5   Reply");
     }
-    return null;
   }
-  function wireAt(x: number, y: number): number {
-    const hitRadius = canvasInteractionRadius(g.canvas, 16, 24);
-    for (let i = 0; i < wires.length; i++) {
-      const w = wires[i];
-      const p1 = portAbsPos(PORTS.find((p) => p.id === w.fromPortId)!);
-      const p2 = portAbsPos(PORTS.find((p) => p.id === w.toPortId)!);
-      for (let t = 0.1; t <= 0.9; t += 0.1) {
-        const cpx = (p1.x + p2.x) / 2;
-        const xi = bezierAt(p1.x, cpx, cpx, p2.x, t);
-        const yi = bezierAt(p1.y, p1.y, p2.y, p2.y, t);
-        const dx = x - xi,
-          dy = y - yi;
-        if (dx * dx + dy * dy < hitRadius * hitRadius) return i;
+
+  function learningHint() {
+    switch (phase) {
+      case "idle":
+        return link.selecting
+          ? { ja: "もう片方を押すと接続できます。", en: "Tap the other circle to connect." }
+          : {
+              ja: "同じ2つのNodeに、距離を聞くための黄色い線を加えよう。",
+              en: "Add a yellow link between the same two nodes to ask for distance.",
+            };
+      case "connected":
+        return {
+          ja: "半分まで進みたい。左のClientから、ゴールまでの距離を聞いてみよう。",
+          en: "How far is halfway? Use the client on the left to ask for the distance to the goal.",
+        };
+      case "request":
+        return {
+          ja: "左から右へ、質問が届きます。これが「要求」です。",
+          en: "The question travels to the right. This is the request.",
+        };
+      case "processing":
+        return {
+          ja: "右のNodeが、今の位置からゴールまでの距離を計算します。",
+          en: "The server calculates the distance from the robot to the goal.",
+        };
+      case "answer":
+        return {
+          ja: "普段は右のServerが自動で答えます。最初だけ、代わりに返してみよう。",
+          en: "The server normally replies automatically. Take its role for this first reply.",
+        };
+      case "response":
+        return {
+          ja: "右から左へ、答えが戻ります。これが「応答」です。",
+          en: "The response travels back from the server to the client.",
+        };
+      case "measured":
+        return {
+          ja: `これで1往復。L1のTopicで、答えの半分の${(replies[0].distance_m / 2).toFixed(1)} mだけ進もう。`,
+          en: `Service complete. Use the L1 topic to drive half that distance (${(replies[0].distance_m / 2).toFixed(1)} m).`,
+        };
+      case "moving":
+        return {
+          ja: "上の青い線だけに速度が流れています。さっきの答えは変わるかな？",
+          en: "Only the blue topic carries speed commands. Does the first reply change?",
+        };
+      case "ready":
+        return {
+          ja: "ゴールまでの残りの距離を知るには、どうする？",
+          en: "How can you find out how far it is to the goal now?",
+        };
+      case "waiting":
+        return {
+          ja: "線を見てみよう。新しい答えが届くかな？",
+          en: "Watch the line. Does another reply arrive?",
+        };
+      case "waited":
+        return {
+          ja: "最初の質問にはもう答えが返りました。今の距離を聞いてみよう。",
+          en: "The first request already got its reply. Ask for a new reading.",
+        };
+      case "review":
+        if (triedSingleCall)
+          return {
+            ja: "1回の質問で届く答えは1つ。距離を繰り返し届けるには？",
+            en: "One call gives one reading. How could you keep sending updates?",
+          };
+        return {
+          ja: "今度は走りながら、残りの距離を毎秒知りたい。どうやって届ける？",
+          en: "How would you send the remaining distance every second as the robot moves?",
+        };
+      case "summary":
+      case "done":
+        return {
+          ja: "正解！ 必要なときに聞くならService。送り続けるなら、距離用のTopicを作ります。",
+          en: "Correct! Use a service to ask once. For continuous updates, publish the distance on its own topic.",
+        };
+    }
+  }
+
+  function refresh() {
+    const hint = learningHint();
+    const prompt = tx(hint.ja, hint.en);
+    const question = tx("ゴールまであと何m？", "How far to the goal?");
+    const request = tx("要求 → ", "Request → ") + question;
+    const askAgain = tx("もう一度聞く", "Ask again");
+    const response = tx("応答 ← ", "Response ← ");
+    switch (phase) {
+      case "idle":
+        return link.showPorts(prompt);
+      case "connected":
+        return link.show(
+          question,
+          tx("下の黄色い線で質問します", "Ask via the yellow service below"),
+          prompt,
+          tx("距離を聞く", "Ask distance"),
+        );
+      case "request":
+        return link.show(
+          request,
+          replies.length
+            ? tx("2回目は自動で答えが返ります", "This time the server replies automatically")
+            : tx("答えを待っています", "Waiting for the response"),
+          prompt,
+        );
+      case "processing":
+        return link.show(request, tx("ロボットが計算中…", "Calculating…"), prompt);
+      case "answer":
+        return link.show(
+          tx("右のNodeで計算できました", "The server has the answer"),
+          tx("返す距離　", "Distance to return   ") + metres(pending!),
+          prompt,
+          tx("答えを返す", "Send reply"),
+        );
+      case "response":
+        return link.show(request, response + metres(pending!), prompt);
+      case "measured":
+        return link.show(
+          request,
+          response + metres(replies[0]),
+          prompt,
+          tx("半分まで進む", "Move halfway"),
+        );
+      case "moving":
+        return link.show(
+          tx("1回目の応答　", "First reply   ") + metres(replies[0]),
+          tx("L1のTopicで走行中　1.0 m/s", "Driving via the L1 topic · 1.0 m/s"),
+          prompt,
+        );
+      case "ready":
+      case "waiting":
+      case "waited": {
+        const seconds = Math.ceil(OBSERVE_SECONDS - time);
+        const detail =
+          phase === "ready"
+            ? tx(
+                `${((robotX - START_X) / PX_PER_M).toFixed(1)} m 進みました`,
+                `Moved ${((robotX - START_X) / PX_PER_M).toFixed(1)} m`,
+              )
+            : phase === "waiting"
+              ? tx(`待っています　あと${seconds}秒`, `Waiting · ${seconds} s left`)
+              : tx("3秒後も、届いた答えは1つ", "After 3 s, still only one reply");
+        return link.show(
+          tx("1回目の応答　", "First reply   ") + metres(replies[0]),
+          detail,
+          prompt,
+          phase === "ready"
+            ? { options: [tx("待ってみる", "Wait and see"), askAgain], select: tryDistance }
+            : phase === "waited"
+              ? askAgain
+              : undefined,
+        );
       }
+      case "review":
+      case "summary":
+      case "done":
+        return link.show(
+          tx(
+            `1回目 ${metres(replies[0])}　→　2回目 ${metres(replies[1])}`,
+            `First ${metres(replies[0])} → Second ${metres(replies[1])}`,
+          ),
+          tx("Service　質問2回、応答は1回ずつ", "Service · One reply per request"),
+          prompt,
+          phase === "review"
+            ? {
+                options: [
+                  tx("Serviceで1回聞く", "One service call"),
+                  tx("Topicで定期配信", "Stream on a topic"),
+                ],
+                incorrect: triedSingleCall ? 0 : undefined,
+                select: checkCommunication,
+              }
+            : phase === "summary"
+              ? tx("L2を完了", "Finish L2")
+              : undefined,
+        );
     }
-    return -1;
   }
-  function snapTarget(from: Port, x: number, y: number): Port | null {
-    const maxSideways = canvasInteractionRadius(g.canvas, 48, 32);
-    for (const target of PORTS) {
-      if (target.kind === from.kind) continue;
-      const a = portAbsPos(from);
-      const b = portAbsPos(target);
-      const vx = b.x - a.x;
-      const vy = b.y - a.y;
-      const lengthSq = vx * vx + vy * vy;
-      const progress = ((x - a.x) * vx + (y - a.y) * vy) / lengthSq;
-      const sideways = Math.abs((x - a.x) * vy - (y - a.y) * vx) / Math.sqrt(lengthSq);
-      if (progress >= 0.42 && sideways <= maxSideways) return target;
+  function enter(next: Phase, duration = time) {
+    time = Math.max(0, time - duration);
+    phase = next;
+    refresh();
+  }
+  function tryDistance(index: number) {
+    if (phase !== "ready") return;
+    g.sfx.click();
+    enter(index === 0 ? "waiting" : "request");
+  }
+  function checkCommunication(index: number) {
+    if (phase !== "review") return;
+    if (index === 1) {
+      g.sfx.pickup();
+      enter("summary");
+    } else {
+      triedSingleCall = true;
+      g.sfx.bump();
+      refresh();
     }
-    return null;
   }
-  function checkAllValid(): boolean {
-    return REQUIRED.every((req) =>
-      wires.some((w) => w.fromPortId === req.from && w.toPortId === req.to && w.valid),
-    );
-  }
-  function canvasCoords(e: MouseEvent) {
-    const rect = g.canvas.getBoundingClientRect();
-    const sx = g.canvas.width / rect.width;
-    const sy = g.canvas.height / rect.height;
-    return { x: (e.clientX - rect.left) * sx, y: (e.clientY - rect.top) * sy };
+  function confirm() {
+    if (phase === "connected" || phase === "waited") enter("request");
+    else if (phase === "answer") enter("response");
+    else if (phase === "measured") enter("moving");
+    else if (phase === "summary") return finish();
+    else return;
+    g.sfx.click();
   }
 
   function init(ctx: GameContext) {
     g = ctx;
-    reset();
-    controls = makeOverlayPanel(
-      g.overlay,
-      [
-        {
-          kind: "choice",
-          label: () => t("service_builder.call_prompt"),
-          choices: [{ key: "call", label: () => t("service_builder.call_button") }],
-          active: () => "",
-          onSelect: () => callService(),
-        },
-      ],
-      { placement: "dock" },
+    link.init(
+      g,
+      () => {
+        if (!link.connected) return refresh();
+        link.locked = true;
+        enter("connected");
+      },
+      confirm,
     );
-    disposeLangSync = onLangChange(() => controls?.refresh());
-    onMouseDown = (e) => {
-      if (cleared) return;
-      const { x, y } = canvasCoords(e);
-      const p = portAt(x, y);
-      if (p) {
-        if (dragFrom && dragFrom.id !== p.id) tryConnect(p);
-        else if (!dragFrom) selectPort(p);
-        return;
-      }
-      if (dragFrom) {
-        cancelSelection();
-        return;
-      }
-      const wIdx = wireAt(x, y);
-      if (wIdx >= 0) {
-        wires.splice(wIdx, 1);
-        g.sfx.click();
-      }
-    };
-    onMouseMove = (e) => {
-      const { x, y } = canvasCoords(e);
-      mouseX = x;
-      mouseY = y;
-      lastMouseAt = performance.now();
-    };
-    onMouseUp = (e) => {
-      if (!dragFrom) return;
-      const { x, y } = canvasCoords(e);
-      const p = portAt(x, y);
-      if (p && p.id !== dragFrom.id) tryConnect(p);
-      else {
-        const target = snapTarget(dragFrom, x, y);
-        if (target) tryConnect(target);
-      }
-    };
-    onMouseLeave = () => cancelSelection();
-    g.canvas.addEventListener("mousedown", onMouseDown);
-    g.canvas.addEventListener("mousemove", onMouseMove);
-    g.canvas.addEventListener("mouseup", onMouseUp);
-    g.canvas.addEventListener("mouseleave", onMouseLeave);
-  }
-
-  function dispose() {
-    if (onMouseDown) g.canvas.removeEventListener("mousedown", onMouseDown);
-    if (onMouseMove) g.canvas.removeEventListener("mousemove", onMouseMove);
-    if (onMouseUp) g.canvas.removeEventListener("mouseup", onMouseUp);
-    if (onMouseLeave) g.canvas.removeEventListener("mouseleave", onMouseLeave);
-    onMouseDown = onMouseMove = onMouseUp = onMouseLeave = null;
-    disposeLangSync?.();
-    disposeLangSync = null;
-    controls?.dispose();
-    controls = null;
+    offLang = onLangChange(refresh);
+    reset();
   }
 
   function reset() {
-    wires.length = 0;
-    particles.reset();
-    dragFrom = null;
-    robotX = ROBOT_START_X;
-    elapsed = 0;
-    cleared = false;
-    allValid = false;
-    lampOn = false;
-    serviceCalls = 0;
-    serviceAnimUntil = 0;
-    focusedPortIdx = 0;
-    inpPrev.left = inpPrev.right = inpPrev.up = inpPrev.down = inpPrev.a = inpPrev.b = false;
-    lastMouseAt = 0;
-    lastPadAt = 0;
+    link.reset();
+    elapsed = nextCommand = 0;
+    commandAge = Infinity;
+    robotX = START_X;
+    replies.length = 0;
+    triedSingleCall = false;
+    pending = undefined;
+    enter("idle");
     g.ghost.startRecording();
-    g.setStatus(t("puzzle.status.connect"), "");
   }
 
-  function callService() {
-    if (cleared) return;
-    if (!allValid) {
-      g.sfx.bump();
-      g.setStatus(t("service_builder.status.connect_first"), "var(--warn)");
-      return;
-    }
+  function dispose() {
+    offLang?.();
+    link.dispose();
+  }
 
-    lampOn = !lampOn;
-    serviceCalls += 1;
-    g.publish(
-      "/service/events",
-      `std_msgs/msg/String data: ${JSON.stringify(JSON.stringify({ service: "/toggle_lamp", success: true, lamp_on: lampOn, calls: serviceCalls }))}`,
+  function sendSpeed(speed: number, sentAt: number) {
+    commandAge = Math.max(0, time - sentAt);
+    g.publish("/cmd_vel", fmtTwist(speed, 0), {
+      ja: speed
+        ? "L1と同じ /cmd_vel に、今回は1.0 m/sの速度を送ります。"
+        : "コースの中間で停止します。",
+      en: speed
+        ? "Send 1.0 m/s on /cmd_vel, the velocity topic from L1."
+        : "Stop halfway to the goal.",
+    });
+  }
+
+  function finish() {
+    enter("done");
+    g.sfx.clear();
+    g.showClear(
+      3,
+      tx(
+        `1回目　${metres(replies[0])}　→　2回目　${metres(replies[1])}<br>Serviceは、聞いたときの距離を1回ずつ返しました。`,
+        `First reply　${metres(replies[0])}　→　Second reply　${metres(replies[1])}<br>Each request returned the distance at that moment.`,
+      ),
+      { timeSeconds: elapsed },
     );
-    serviceAnimUntil = elapsed + 1.2;
-    robotX = Math.min(ROBOT_GOAL_X, robotX + 80);
-    particles.burst(robotX, ROBOT_Y, lampOn ? COLORS.WARN : COLORS.ACCENT, 12, 100);
-    g.sfx.click();
-    g.setStatus(t("service_builder.status.response"), "var(--ok)");
-
-    if (robotX >= ROBOT_GOAL_X) {
-      cleared = true;
-      particles.burst(ROBOT_GOAL_X, ROBOT_Y, COLORS.OK, 30);
-      g.shake(0.4);
-      const stars = elapsed < 25 ? 3 : elapsed < 50 ? 2 : 1;
-      const stats =
-        `Time   <b>${elapsed.toFixed(2)} s</b><br>` + `service calls <b>${serviceCalls}</b>`;
-      const timeSeconds = elapsed;
-      g.setTimeout(() => {
-        g.sfx.clear();
-        g.showClear(stars, stats, { timeSeconds });
-      }, 350);
-    }
-  }
-
-  function selectPort(port: Port) {
-    dragFrom = port;
-    g.sfx.click();
-    g.setStatus(t("service_builder.status.select_other"), "var(--accent)");
-  }
-
-  function cancelSelection() {
-    if (!dragFrom) return;
-    dragFrom = null;
-    g.setStatus(t("puzzle.status.connect"), "");
-  }
-
-  function tryConnect(otherPort: Port) {
-    if (!dragFrom || otherPort.id === dragFrom.id) return;
-    if (otherPort.kind === dragFrom.kind) {
-      selectPort(otherPort);
-      return;
-    }
-    const fromPort = dragFrom.kind === "out" ? dragFrom : otherPort;
-    const toPort = dragFrom.kind === "in" ? dragFrom : otherPort;
-    if (wires.some((w) => w.fromPortId === fromPort.id && w.toPortId === toPort.id)) {
-      dragFrom = null;
-      return;
-    }
-    const valid = fromPort.msgType === toPort.msgType && fromPort.topic === toPort.topic;
-    let errorReason: string | undefined;
-    if (!valid) {
-      if (fromPort.msgType !== toPort.msgType) errorReason = "TYPE MISMATCH";
-      else errorReason = "SERVICE NAME MISMATCH";
-    }
-    wires.push({ fromPortId: fromPort.id, toPortId: toPort.id, valid, errorReason });
-    g.sfx.click();
-    if (valid) g.shake(0.1);
-    else g.sfx.bump();
-    dragFrom = null;
-  }
-
-  function pollPuzzleNav() {
-    const pads = readStageGamepads();
-    let pad: Gamepad | null = null;
-    for (const p of pads) {
-      if (p) {
-        pad = p;
-        break;
-      }
-    }
-    const STICK_DEAD = 0.4;
-    const ax = pad?.axes[0] ?? 0;
-    const ay = pad?.axes[1] ?? 0;
-    const inp = {
-      left: (pad?.buttons[14]?.pressed ?? false) || ax < -STICK_DEAD || g.keys.has("arrowleft"),
-      right: (pad?.buttons[15]?.pressed ?? false) || ax > STICK_DEAD || g.keys.has("arrowright"),
-      up: (pad?.buttons[12]?.pressed ?? false) || ay < -STICK_DEAD || g.keys.has("arrowup"),
-      down: (pad?.buttons[13]?.pressed ?? false) || ay > STICK_DEAD || g.keys.has("arrowdown"),
-      a: (pad?.buttons[0]?.pressed ?? false) || g.keys.has("enter"),
-      b: (pad?.buttons[1]?.pressed ?? false) || g.keys.has("backspace"),
-    };
-    const edge = {
-      left: inp.left && !inpPrev.left,
-      right: inp.right && !inpPrev.right,
-      up: inp.up && !inpPrev.up,
-      down: inp.down && !inpPrev.down,
-      a: inp.a && !inpPrev.a,
-      b: inp.b && !inpPrev.b,
-    };
-    inpPrev.left = inp.left;
-    inpPrev.right = inp.right;
-    inpPrev.up = inp.up;
-    inpPrev.down = inp.down;
-    inpPrev.a = inp.a;
-    inpPrev.b = inp.b;
-    if (edge.left || edge.right || edge.up || edge.down || edge.a || edge.b) {
-      lastPadAt = performance.now();
-    }
-    if (edge.left || edge.up) {
-      focusedPortIdx = (focusedPortIdx - 1 + PORTS.length) % PORTS.length;
-      g.sfx.click();
-    }
-    if (edge.right || edge.down) {
-      focusedPortIdx = (focusedPortIdx + 1) % PORTS.length;
-      g.sfx.click();
-    }
-    if (edge.a) {
-      const fp = PORTS[focusedPortIdx];
-      if (!dragFrom) selectPort(fp);
-      else if (dragFrom.id !== fp.id) tryConnect(fp);
-    }
-    if (edge.b) {
-      if (dragFrom) {
-        cancelSelection();
-        g.sfx.click();
-      } else {
-        const fp = PORTS[focusedPortIdx];
-        const idx = wires.findIndex((w) => w.fromPortId === fp.id || w.toPortId === fp.id);
-        if (idx >= 0) {
-          wires.splice(idx, 1);
-          g.sfx.click();
-        }
-      }
-    }
-  }
-  function isPadMode(): boolean {
-    return lastPadAt > lastMouseAt;
   }
 
   function update(dt: number) {
-    particles.update(dt);
-    if (cleared) return;
+    link.poll();
     elapsed += dt;
-    pollPuzzleNav();
-
-    const valid = checkAllValid();
-    if (valid && !allValid) {
-      g.shake(0.3);
-      particles.burst(400, 280, COLORS.WARN, 24);
-      g.setStatus(t("service_builder.status.success"), "var(--ok)");
-    } else if (!valid && allValid) {
-      g.setStatus(t("service_builder.status.incomplete"), "var(--warn)");
+    commandAge += dt;
+    time += dt;
+    // No outstanding request here. Only the observation timer changes.
+    if (phase === "waiting") {
+      if (time + EPSILON >= OBSERVE_SECONDS) enter("waited", OBSERVE_SECONDS);
+      else if (Math.floor(time) !== Math.floor(time - dt)) refresh();
     }
-    allValid = valid;
-
+    if (phase === "request" && time + EPSILON >= TRANSIT) enter("processing", TRANSIT);
+    if (phase === "processing" && time + EPSILON >= LOOKUP) {
+      pending = getDistance({ target: "goal" }, robotX);
+      // Only the first call pauses to let the learner play the server.
+      enter(replies.length ? "response" : "answer", LOOKUP);
+    }
+    if (phase === "response" && pending && time + EPSILON >= TRANSIT) {
+      replies.push(pending);
+      pending = undefined;
+      g.sfx.pickup();
+      enter(replies.length === 2 ? "review" : "measured", TRANSIT);
+    }
+    // The client keeps a snapshot. Motion changes the robot's position only.
+    if (phase === "moving") {
+      const driveSeconds = replies[0].distance_m / 2 / SPEED;
+      while (nextCommand < driveSeconds - EPSILON && nextCommand <= time + EPSILON) {
+        sendSpeed(SPEED, nextCommand);
+        nextCommand += COMMAND_PERIOD;
+      }
+      robotX = START_X + Math.min(time, driveSeconds) * SPEED * PX_PER_M;
+      if (time + EPSILON >= driveSeconds) {
+        sendSpeed(0, driveSeconds);
+        enter("ready", driveSeconds);
+      }
+    }
     g.setHud([
-      `mode:    service request/response`,
-      `wires:   ${wires.length}  (valid ${wires.filter((w) => w.valid).length})`,
-      `calls:   ${serviceCalls}`,
-      `lamp:    ${lampOn ? "ON" : "OFF"}`,
-      `tip:     ${t("service_builder.tip_hud")}`,
+      "service: /get_distance",
+      `type: ${type}`,
+      `phase: ${phase}`,
+      "target: goal",
+      `replies: ${replies.length} / 2`,
+      `distance_m: ${replies.at(-1)?.distance_m.toFixed(1) ?? "—"}`,
     ]);
   }
 
   function draw() {
-    const c = g.ctx;
-    clearBackground(c);
-
-    c.fillStyle = stageColor("#925b00");
-    c.font = "700 18px ui-monospace, monospace";
-    c.textAlign = "left";
-    c.fillText(t("service_builder.title"), 40, 32);
-    c.fillStyle = stageColor("#425570");
-    c.font = "12px ui-monospace, monospace";
-    c.fillText(t("service_builder.subtitle"), 40, 52);
-
-    c.strokeStyle = stageColor("rgba(170, 188, 212,0.7)");
-    c.lineWidth = 1;
-    c.beginPath();
-    c.moveTo(40, 290);
-    c.lineTo(W - 40, 290);
-    c.stroke();
-
-    for (const w of wires) {
-      const p1 = portAbsPos(PORTS.find((p) => p.id === w.fromPortId)!);
-      const p2 = portAbsPos(PORTS.find((p) => p.id === w.toPortId)!);
-      drawWire(c, p1.x, p1.y, p2.x, p2.y, w);
-    }
-    if (dragFrom) {
-      const p1 = portAbsPos(dragFrom);
-      let endX = mouseX,
-        endY = mouseY;
-      if (isPadMode()) {
-        const focused = PORTS[focusedPortIdx];
-        if (focused && focused.id !== dragFrom.id) {
-          const fpos = portAbsPos(focused);
-          endX = fpos.x;
-          endY = fpos.y;
-        }
-      }
-      drawWire(c, p1.x, p1.y, endX, endY, null);
-    }
-    for (const node of NODES) drawNode(c, node);
-    for (const p of PORTS) drawPort(c, p);
-
-    // Robot simulation
-    c.fillStyle = theme.canvasPanel;
-    c.fillRect(40, 320, W - 80, 160);
-    c.strokeStyle = stageColor("rgba(170, 188, 212,0.7)");
-    c.strokeRect(40, 320, W - 80, 160);
-    c.fillStyle = stageColor("#425570");
-    c.font = "12px ui-monospace, monospace";
-    c.textAlign = "left";
-    c.fillText(t("service_builder.sim_label"), 50, 340);
-
-    // Lamp readout.
-    c.fillStyle = withA(theme.scrim, 0.85);
-    c.fillRect(60, 360, 100, 36);
-    c.strokeStyle = lampOn
-      ? COLORS.WARN
-      : themeColor(theme.fgDim, stageColor("rgba(88, 106, 130, 0.4)"));
-    c.lineWidth = 2;
-    c.strokeRect(60, 360, 100, 36);
-    c.fillStyle = stageColor(lampOn ? COLORS.WARN : theme.floor);
-    c.beginPath();
-    c.arc(80, 378, 10, 0, Math.PI * 2);
-    c.fill();
-    c.fillStyle = stageColor(lampOn ? theme.canvasPanel : "#586a82");
-    c.font = "700 13px ui-monospace, monospace";
-    c.textAlign = "left";
-    c.textBaseline = "middle";
-    c.fillText(lampOn ? "LAMP ON" : "LAMP OFF", 100, 378);
-
-    // GOAL
-    c.fillStyle = stageColor("rgba(8, 119, 100, 0.15)");
-    c.beginPath();
-    c.arc(ROBOT_GOAL_X, ROBOT_Y, 30, 0, Math.PI * 2);
-    c.fill();
-    c.strokeStyle = COLORS.OK;
-    c.lineWidth = 1.5;
-    c.beginPath();
-    c.arc(ROBOT_GOAL_X, ROBOT_Y, 30, 0, Math.PI * 2);
-    c.stroke();
-    c.fillStyle = COLORS.OK;
-    c.font = "700 13px ui-monospace, monospace";
-    c.textAlign = "center";
-    c.fillText("GOAL", ROBOT_GOAL_X, ROBOT_Y - 40);
-
-    // robot
-    c.save();
-    c.translate(robotX, ROBOT_Y);
-    drawRobotBody(c, 0, elapsed);
-    drawRobotLabel(c);
-    c.restore();
-
-    particles.draw(c);
-
-    // Status badge.
-    c.save();
-    const badgeColor = allValid ? COLORS.OK : "#925b00";
-    c.fillStyle = withA(theme.scrim, 0.85);
-    c.fillRect(W - 240, 296, 200, 32);
-    c.strokeStyle = stageColor(badgeColor);
-    c.strokeRect(W - 240, 296, 200, 32);
-    c.fillStyle = stageColor(badgeColor);
-    c.font = "700 13px ui-monospace, monospace";
-    c.textAlign = "left";
-    c.textBaseline = "middle";
-    c.fillText(allValid ? "✓ service connected" : "✗ no service link", W - 228, 312);
-    c.restore();
-
-    drawHint(c, t("service_builder.hint"));
-  }
-
-  function drawNode(c: CanvasRenderingContext2D, n: NodeCard) {
-    c.save();
-    c.fillStyle = stageColor("#e8eff7");
-    c.strokeStyle = themeColor(theme.warn, stageColor("rgba(146, 91, 0, 0.4)"));
-    c.lineWidth = 1.5;
-    c.beginPath();
-    c.roundRect(n.x, n.y, n.w, n.h, 8);
-    c.fill();
-    c.stroke();
-    c.fillStyle = themeColor(withA(theme.warn, 0.06), stageColor("rgba(146, 91, 0, 0.18)"));
-    c.fillRect(n.x + 1, n.y + 1, n.w - 2, 31);
-    c.fillStyle = stageColor("#925b00");
-    c.font = "700 16px ui-monospace, monospace";
-    c.textAlign = "left";
-    c.textBaseline = "middle";
-    c.fillText(n.name, n.x + 14, n.y + 16);
-    c.fillStyle = stageColor("#425570");
-    c.font = "13px ui-monospace, monospace";
-    drawWrappedText(c, t(`service_builder.node.${n.id}`), n.x + 14, n.y + 45, n.w - 28, 15);
-    c.restore();
-  }
-
-  function drawPort(c: CanvasRenderingContext2D, p: Port) {
-    const pos = portAbsPos(p);
-    const isHover = portAt(mouseX, mouseY) === p;
-    const isDrag = dragFrom === p;
-    const isFocused = isPadMode() && PORTS[focusedPortIdx]?.id === p.id;
-    const typeColor = TYPE_COLORS[p.msgType] || "#586a82";
-    c.save();
-    const baseRadius = canvasInteractionRadius(g.canvas, 9, 12);
-    const r = isHover || isDrag || isFocused ? baseRadius + 3 : baseRadius;
-    if (isHover || isDrag) {
-      c.fillStyle = stageColor(typeColor + "55");
-      c.beginPath();
-      c.arc(pos.x, pos.y, r + 4, 0, Math.PI * 2);
-      c.fill();
-    }
-    if (isFocused) {
-      const pulse = 0.5 + 0.5 * Math.sin(elapsed * 4);
-      c.strokeStyle = stageColor("#925b00");
-      c.lineWidth = 2.5;
-      c.globalAlpha = 0.8 + 0.2 * pulse;
-      c.beginPath();
-      c.arc(pos.x, pos.y, r + 6, 0, Math.PI * 2);
-      c.stroke();
-      c.globalAlpha = 1;
-    }
-    c.fillStyle = stageColor(typeColor);
-    c.beginPath();
-    c.arc(pos.x, pos.y, r, 0, Math.PI * 2);
-    c.fill();
-    if (p.kind === "in") {
-      c.fillStyle = stageColor("#e8eff7");
-      c.beginPath();
-      c.arc(pos.x, pos.y, r - 3, 0, Math.PI * 2);
-      c.fill();
-    }
-    c.fillStyle = p.kind === "in" ? stageColor(typeColor) : theme.onAccent;
-    c.font = "700 9px ui-monospace, monospace";
-    c.textAlign = "center";
-    c.textBaseline = "middle";
-    c.fillText(p.kind === "out" ? "▶" : "◀", pos.x, pos.y);
-
-    c.textBaseline = "middle";
-    if (p.kind === "out") {
-      c.textAlign = "right";
-      c.font = "700 15px ui-monospace, monospace";
-      c.fillStyle = stageColor(typeColor);
-      c.fillText(p.topic, pos.x - 18, pos.y - 9);
-      c.fillStyle = stageColor("#586a82");
-      c.font = "12px ui-monospace, monospace";
-      c.fillText(p.msgType, pos.x - 18, pos.y + 11);
-    } else {
-      c.textAlign = "left";
-      c.font = "700 15px ui-monospace, monospace";
-      c.fillStyle = stageColor(typeColor);
-      c.fillText(p.topic, pos.x + 18, pos.y - 9);
-      c.fillStyle = stageColor("#586a82");
-      c.font = "12px ui-monospace, monospace";
-      c.fillText(p.msgType, pos.x + 18, pos.y + 11);
-    }
-    c.restore();
-  }
-
-  function drawWire(
-    c: CanvasRenderingContext2D,
-    x1: number,
-    y1: number,
-    x2: number,
-    y2: number,
-    w: WireData | null,
-  ) {
-    const valid = w?.valid ?? true;
-    const color = w === null ? "#425570" : valid ? COLORS.OK : COLORS.DANGER;
-    c.save();
-    c.strokeStyle = stageColor(color);
-    c.lineWidth = 2.5;
-    c.beginPath();
-    const cpx = (x1 + x2) / 2;
-    c.moveTo(x1, y1);
-    c.bezierCurveTo(cpx, y1, cpx, y2, x2, y2);
-    c.stroke();
-
-    // Animate one request/response round trip only after an explicit call.
-    if (w && valid && elapsed < serviceAnimUntil) {
-      const phase = Math.max(0, Math.min(1, 1 - (serviceAnimUntil - elapsed) / 1.2));
-      let xi: number, yi: number, dotColor: string;
-      if (phase < 0.5) {
-        // request: A → B
-        const t = phase * 2;
-        xi = bezierAt(x1, cpx, cpx, x2, t);
-        yi = bezierAt(y1, y1, y2, y2, t);
-        dotColor = "#925b00"; // request = orange
-      } else {
-        // response: B → A
-        const t = 1 - (phase - 0.5) * 2;
-        xi = bezierAt(x1, cpx, cpx, x2, t);
-        yi = bezierAt(y1, y1, y2, y2, t);
-        dotColor = "#075f93"; // response = cyan
-      }
-      c.fillStyle = stageColor(dotColor + "66");
-      c.beginPath();
-      c.arc(xi, yi, 9, 0, Math.PI * 2);
-      c.fill();
-      c.fillStyle = stageColor(dotColor);
-      c.beginPath();
-      c.arc(xi, yi, 5, 0, Math.PI * 2);
-      c.fill();
-      // Label.
-      c.fillStyle = stageColor(dotColor);
-      c.font = "700 9px ui-monospace, monospace";
-      c.textAlign = "center";
-      c.fillText(phase < 0.5 ? "REQ" : "RES", xi, yi - 12);
-    }
-    if (w && !valid) {
-      c.fillStyle = COLORS.DANGER;
-      c.font = "700 10px ui-monospace, monospace";
-      c.textAlign = "center";
-      c.fillText(w.errorReason || "MISMATCH", (x1 + x2) / 2, (y1 + y2) / 2 - 6);
-    }
-    c.restore();
-  }
-
-  function bezierAt(p0: number, p1: number, p2: number, p3: number, t: number): number {
-    const u = 1 - t;
-    return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
+    link.draw({
+      commandAge,
+      driving: phase === "moving",
+      step: step(),
+      activeNode:
+        phase === "connected" || phase === "request" || phase === "waited"
+          ? 0
+          : phase === "processing" || phase === "answer" || phase === "response"
+            ? 1
+            : undefined,
+      roles: [tx("距離を聞く", "Ask for distance"), tx("距離を答える", "Reply with distance")],
+      flow:
+        phase === "request"
+          ? { progress: time / TRANSIT }
+          : phase === "response"
+            ? { reverse: true, progress: time / TRANSIT }
+            : undefined,
+      robotX,
+      elapsed,
+    });
   }
 
   return {
     id: "service_builder",
     name: "Service Builder",
-    learningHint() {
-      if (cleared)
-        return {
-          ja: "要求と応答を繰り返してゴールへ到達しました。1回のCALLと1往復の対応を確認しましょう。",
-          en: "Repeated requests and responses moved the robot to the goal. Review how one CALL corresponds to one request/response exchange.",
-        };
-      if (allValid)
-        return {
-          ja:
-            "接続済みです。接続だけでは要求を送りません。CALLを押すと1往復します。現在の呼び出し回数: " +
-            serviceCalls +
-            "回。",
-          en:
-            "Connected. Connecting alone does not send a request. Press CALL for one request/response exchange. Calls so far: " +
-            serviceCalls +
-            ".",
-        };
-      if (dragFrom)
-        return {
-          ja: "片側の端子を選択しています。もう一方の対応する端子を選び、要求を送る経路をつなぎましょう。",
-          en: "One endpoint is selected. Choose the matching endpoint on the other node to connect the request path.",
-        };
-      return {
-        ja: "まずClient（要求する側）とServer（応答する側）の端子を接続します。",
-        en: "First connect the Client endpoint, which sends requests, to the Server endpoint, which responds.",
-      };
-    },
-    lesson: "Service Call",
-    lessonCmd: "ros2 service list",
+    lesson: "Service",
+    learningHint,
+    lessonCmd: "ros2 service type /get_distance",
     ros2: {
-      title: tx(
-        "Service — ClientとServerによるRequest/Response",
-        "Service — request → response between Client and Server",
+      title: tx("Service — ゴールまであと何m？", "Service — how far to the goal?"),
+      summary: tx(
+        "L1の2つのNodeが、速度を送るTopicと、距離を聞くServiceの両方を使います。距離を1回聞くと、そのときの答えが1回返ってきます。",
+        "The same two nodes use a topic for speed commands and a service for distance. Each request gets one reading.",
       ),
-      summary:
-        "ROS 2のServiceは、必要なときに呼び出すRequest/Response形式の通信です。" +
-        "通常、1つのService名に1つのServerを用意し、複数のClientから呼び出せます。" +
-        "要求ごとに応答を受け取る用途に適しています（例：lamp on/off、take_picture、reset_odom）。一方、Pub/Subでは要求への応答とは独立して、周期的なデータや出来事を配信します。" +
-        "接続するにはService名とsrv型の両方が一致している必要があります。",
-      msgTypes: ["std_srvs/srv/Trigger", "std_msgs/msg/String"],
+      msgTypes: [type, "geometry_msgs/msg/Twist"],
       cli: [
+        "ros2 service type /get_distance",
         "ros2 service list",
-        "ros2 service type /toggle_lamp",
-        "ros2 topic echo /service/events",
+        `ros2 interface show ${type}`,
+        "ros2 node info /robot_node",
+        "ros2 topic echo /cmd_vel",
       ],
       state: {
-        nodes: ["/lamp_client", "/lamp_server"],
-        topics: [{ name: "/service/events", type: "std_msgs/msg/String", pub: ["/lamp_server"] }],
-        services: [{ name: "/toggle_lamp", type: "std_srvs/srv/Trigger", node: "/lamp_server" }],
+        nodes: ["/command_node", "/robot_node"],
+        services: [{ name: channel, type, node: "/robot_node", clients: ["/command_node"] }],
+        topics: [
+          {
+            name: "/cmd_vel",
+            type: "geometry_msgs/msg/Twist",
+            pub: ["/command_node"],
+            sub: ["/robot_node"],
+          },
+        ],
       },
       realWorld: tx(
-        "実機のROS 2では、ros2 service listで利用可能なServiceを確認し、ros2 service callで動作を試せます。LifecycleやParameterなどの機能でも、内部でServiceが利用されています。",
-        "In real ROS 2, list available services with ros2 service list and try requests with ros2 service call. Features such as lifecycle transitions and parameter access also use services internally.",
+        "必要なときに短い計算を頼み、その結果を受け取るのがServiceの使いどころです。/get_distance は教材用の例です。次のL3では移動そのものをActionで頼み、走行中の残りの距離をFeedbackで受け取ります。",
+        "Use a service to request a quick calculation on demand. This lesson defines its own /get_distance example. In L3, an action requests the whole trip and reports the remaining distance as feedback.",
       ),
     },
     init,
-    update,
-    draw,
     reset,
     dispose,
+    draw,
+    update,
   };
 }
 
@@ -751,99 +464,53 @@ export default defineStage({
   diagram: () =>
     lessonFlow({
       caption: {
-        ja: "CALLを1回押すと、RequestとResponseが1往復します。",
-        en: "One press of CALL produces one Request and one Response.",
+        ja: "要求と応答で1往復。次の距離がほしいときは、もう一度聞きます。",
+        en: "One request, one reply. Ask again to get a new measurement.",
       },
       steps: [
         {
           icon: "connect",
-          title: {
-            ja: "要求を送る",
-            en: "Send a request",
-          },
+          title: { ja: "要求を送る", en: "Send a request" },
           text: {
-            ja: "CALLでClientから処理を依頼。",
-            en: "CALL sends a request from the Client.",
+            ja: "「距離を聞く」でcommand_nodeが質問を送ります。",
+            en: "Press “Ask distance” to send a request from command_node.",
           },
         },
         {
-          icon: "settings",
-          title: {
-            ja: "処理して返す",
-            en: "Process and reply",
-          },
+          icon: "sense",
+          title: { ja: "距離を計算する", en: "Measure the distance" },
           text: {
-            ja: "Serverがランプを切り替え、応答を返す。",
-            en: "The Server switches the lamp and sends a response.",
+            ja: "robot_nodeが今いる場所からゴールまでの距離を計算します。",
+            en: "robot_node measures from its current position to the goal.",
           },
         },
         {
-          icon: "move",
-          title: {
-            ja: "結果を確かめる",
-            en: "Check the result",
-          },
+          icon: "compare",
+          title: { ja: "応答を受け取る", en: "Receive a response" },
           text: {
-            ja: "応答のたびにロボットが1段階進む。",
-            en: "Each response advances the robot one step.",
+            ja: "最初は「答えを返す」を押します。左に距離が届けば1往復です。",
+            en: "Press “Send reply” the first time. The call ends when the client receives the distance.",
           },
         },
       ],
     }),
   lessonModal: {
-    title: {
-      ja: "Service — 頼んで、返事を受け取る",
-      en: "Service — request and reply",
-    },
+    title: { ja: "Service — ゴールまであと何m？", en: "Service — How far to the goal?" },
     learn: {
-      ja: "接続は依頼の準備です。CALLを押すとClientが要求を送り、Serverがランプを切り替えて応答します。1回の操作と1往復の通信を対応させて見ましょう。",
-      en: "Connecting prepares the request path. CALL sends a request from the Client; the Server switches the lamp and replies. Watch one call produce one request–response exchange.",
-    },
-    goal: {
-      ja: "CALLを8回行い、ロボットをGOALまで進めるとクリアです。1回ごとのランプと応答の変化を確かめましょう。",
-      en: "Make eight CALLs to move the robot to GOAL and clear the lesson. Check the lamp and response after each call.",
+      ja: "L1と同じ2つのNodeに、今度は距離を聞く役割と答える役割を加えます。上の青い線は速度のTopic、下の黄色い線は距離を聞くServiceです。",
+      en: "The same two nodes from L1 now have two roles each. The blue topic carries speed commands. The yellow service lets one node ask for the distance and the other reply.",
     },
     first: {
-      ja: "lamp_clientとlamp_serverの丸いポートを順にタップ／クリックして接続し、画面下のCALLを1回押します。",
-      en: "Tap or click the round ports on lamp_client and lamp_server to connect them, then press CALL once below the canvas.",
+      ja: "下の丸をつないで「距離を聞く」を押します。初回だけ「答えを返す」を押して、返事が戻る向きを見ましょう。",
+      en: "Connect the lower circles and press “Ask distance”. For the first call, press “Send reply” and watch it travel back.",
+    },
+    goal: {
+      ja: "半分まで進んだら、今の距離を知る方法を試します。最後に、距離を何度も受け取る方法を考えましょう。",
+      en: "Drive halfway and try to get a new reading. Then decide how you would keep receiving updates while driving.",
     },
     details: {
-      ja: "実際のROS 2では通常、1つのService名に1つのServerを用意し、複数のClientが要求できます。応答が来ない場合に備え、待ち時間の上限（タイムアウト）も考えます。Node内から呼び出す場合は、出来事に応じて実行するCallbackと、その実行を管理するExecutorの構成を確認します。応答を待つ間も他の処理を進めるため、非同期呼び出し（call_async）と処理の配置を検討します。",
-      en: "In real ROS 2, one server normally owns a service name and multiple clients can make requests. Clients also need a time limit (timeout) if no response arrives. A callback is a function invoked for an event; an executor schedules such functions. For calls made inside a node, consider asynchronous calls such as call_async and the callback arrangement so other work can proceed while awaiting a reply.",
-    },
-  },
-  strings: {
-    ja: {
-      hint: "左右のポートを順不同でタップ / 反対側へ半分ほどドラッグしても自動接続",
-      "node.client": "ボタン → /toggle_lampをService Call",
-      "node.server": "/toggle_lampのService Server（応答側）",
-      sim_label: "ROBOT SIMULATION（Service Callごとに1段階進む）",
-      "status.incomplete": "配線が不完全 — Service名と型を一致させてください",
-      "status.success": "Service接続成立 — CALLを繰り返してGOALへ",
-      "status.connect_first": "先にClientとServerを接続してください",
-      "status.response": "Responseを受信 — success: true",
-      "status.select_other": "ポートを選択中 — 反対側のポートをタップ",
-      subtitle: "Pub/Subとは異なる、オンデマンドのRequest/Response",
-      tip_hud: "接続後、CALLを1回押すたびにRequest/Responseが1往復",
-      title: "Service Builder — ClientからServerへRequestを送る",
-      call_prompt: "Service Request",
-      call_button: "CALL",
-    },
-    en: {
-      hint: "Tap both ports in either order / drag about halfway to auto-connect",
-      "node.client": "Button press → service call to /toggle_lamp",
-      "node.server": "/toggle_lamp service server (replies)",
-      sim_label: "ROBOT SIMULATION  (advances one step per service call)",
-      "status.incomplete": "Graph incomplete — match service name and srv type",
-      "status.success": "Service connected — repeat CALL to reach GOAL",
-      "status.connect_first": "Connect the Client and Server first",
-      "status.response": "Response received — success: true",
-      "status.select_other": "Port selected — tap the port on the other side",
-      subtitle: "Unlike Pub/Sub: on-demand request / response",
-      tip_hud: "After connecting, each CALL performs one request/response exchange",
-      title: "Service Builder — send a request from Client → Server",
-      call_prompt: "Service request",
-      call_button: "CALL",
+      ja: "Nodeは、処理を担当するソフトウェアの単位です。左右のNodeは、速度を送受信する役割と、距離を問い合わせて答える役割を同時に持てます。「距離を聞く」を押すと /command_node のClientが /get_distance に要求を送ります。target は goal です。/robot_node のServerが距離を計算し、distance_m に入れて返します。最初の「答えを返す」は、応答の向きを見るための教材用の操作です。実際はServerのプログラムが応答を返します。「半分まで進む」では、答えの半分の距離を進む時間を計算し、L1のTopic（/cmd_vel）で速度を繰り返し送ります。/get_distance は教材独自のServiceです。Pythonのrclpyではcall_asyncで要求を送り、Executorが応答を処理します。",
+      en: "A node is a unit of software. “Ask distance” sends a request from the client in /command_node to /get_distance with target set to goal. The server in /robot_node returns the calculated distance in distance_m. “Send reply” pauses the first exchange for practice. Normally the server code sends the response. “Move halfway” uses that answer to calculate how long to send speeds on /cmd_vel, the topic from L1. This service is a teaching example. In Python’s rclpy, call_async sends a request and the Executor processes the response.",
     },
   },
   build: makeService,

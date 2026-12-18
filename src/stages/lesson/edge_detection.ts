@@ -335,7 +335,7 @@ export function makeCameraMission(): Stage {
       `time:     ${elapsed.toFixed(2)} s`,
       `pose:     ${formatPose(robot, { pxPerM: PX_PER_M })}`,
       `targets:  ${mission.capturedCount()} / ${TARGETS.length} captured`,
-      `cmd_vel:  v=${v.toFixed(2)} m/s  w=${w.toFixed(2)} rad/s`,
+      `cmd_vel:  v=${v.toFixed(2)} m/s  w=${rosAngularFromCanvas(w).toFixed(2)} rad/s`,
       `pipeline: ${lastPipelineMs.toFixed(1)} ms / frame   image: ${IMG_W}×${IMG_H}`,
     ]);
   }
@@ -452,7 +452,7 @@ export function makeCameraMission(): Stage {
     c.fillText(`cmd_vel:`, x0, yCmd);
     c.fillStyle = stageColor("#172b4d");
     c.fillText(`v=${lastV.toFixed(2)}`, x0 + 60, yCmd);
-    c.fillText(`w=${lastW.toFixed(2)}`, x0 + 130, yCmd);
+    c.fillText(`w=${rosAngularFromCanvas(lastW).toFixed(2)}`, x0 + 130, yCmd);
     c.fillStyle = stageColor("#586a82");
     c.font = "10px ui-monospace, monospace";
     c.fillText(`pipeline ${lastPipelineMs.toFixed(1)} ms`, x0, yCmd + 18);

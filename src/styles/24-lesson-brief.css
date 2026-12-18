@@ -66,9 +66,19 @@
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
-.lesson-brief-guide {
+.lesson-graph-toggle {
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.lesson-graph-toggle,
+.lesson-brief-guide {
   flex: none;
+}
+.lesson-graph-toggle[aria-expanded="true"] {
+  border-color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.1);
 }
 .lesson-brief-guide::after {
   content: " ▾";
@@ -205,7 +215,7 @@
   .lesson-brief-heading {
     flex: 1 1 calc(100% - 40px);
   }
-  .lesson-brief-guide {
+  .lesson-graph-toggle {
     margin-left: 0;
   }
   .lesson-brief-steps {

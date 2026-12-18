@@ -7,7 +7,7 @@ import { theme, themeColor, withA } from "../../core/theme";
 import { stageColor } from "../../lib/stage_colors";
 import type { GameContext, Stage } from "../../types";
 import { defineStage } from "../../core/stage_def";
-import { mountLabCompletion, mountLabWorkbench } from "../../lib/lab_completion";
+import { mountLabCompletion, mountLabWorkbench, revealLabScene } from "../../lib/lab_completion";
 import { onLangChange, tx } from "../../i18n";
 import { clearBackground, drawRobotBody } from "../../lib/draw";
 import { registerOverlayPad, unregisterOverlayPad } from "../../lib/overlaypad";
@@ -25,6 +25,8 @@ import {
   RL_GAMMA,
   createReinforcementTrainer,
   evaluateReinforcement,
+  isReinforcementCellOpen,
+  type ReinforcementUpdate,
   type RewardPreset,
   type GridPosition,
 } from "../../lib/reinforcement_model";
@@ -43,9 +45,14 @@ type Comparison = { models: [Policy, Policy]; runs: [Run[], Run[]]; previous: bo
 const TRAINING_EPISODES_PER_SECOND = 300;
 const PREVIEW_MOVES = 16;
 const PREVIEW_STEP_SECONDS = 0.18;
+const arrows = { up: "↑", right: "→", down: "↓", left: "←" };
+const cell = ({ x, y }: GridPosition) => `${x + 1},${y + 1}`;
 const same = (a: GridPosition, b: GridPosition) => a.x === b.x && a.y === b.y;
-const presetName = (p: RewardPreset) =>
-  p === "goal" ? tx("ゴール重視", "Goal reward") : tx("ボーナス追加", "Bonus reward");
+const rewards = {
+  goal: { ja: "ゴール重視", en: "Goal reward" },
+  bonus: { ja: "ボーナス追加", en: "Bonus reward" },
+};
+const presetName = (p: RewardPreset) => tx(rewards[p].ja, rewards[p].en);
 const signed = (n: number) => `${n > 0 ? "+" : ""}${n.toFixed(1)}`;
 const actionName = (a: string) =>
   ({
@@ -513,9 +520,71 @@ export function makeReinforcementLearning(): Stage {
     mode = "idle";
     paused = false;
   }
+  function publishTransition(update: ReinforcementUpdate): void {
+    const { episode, step, transition: t, explored } = update;
+    const id = `preset=${selected} episode=${episode} step=${step}`;
+    const from = cell(t.state);
+    const to = cell(t.nextState);
+    g.publish(
+      "/rl/action",
+      `data: ${JSON.stringify(`${id} cell=${from} action=${t.action} explored=${explored}`)}`,
+      {
+        ja: `${episode}回目の${step}手目。位置（${from}）から ${arrows[t.action]} を選択（${explored ? "探索" : "Q値を優先"}）。`,
+        en: `Episode ${episode}, step ${step}. At (${from}), chose ${t.action} ${explored ? "by exploration" : "from Q values"}.`,
+      },
+    );
+    const wall = t.rewards.wall < 0;
+    g.publish(
+      "/rl/observation",
+      `data: ${JSON.stringify(`${id} from=${from} to=${to} wall=${wall} goal=${t.terminated}`)}`,
+      {
+        ja: `${episode}回目の${step}手目。（列,行）は（${from}）→（${to}）。${wall ? "壁に当たりました。" : t.terminated ? "ゴールに到達しました。" : ""}`,
+        en: `Episode ${episode}, step ${step}. (Column,row): (${from}) → (${to}).${wall ? " Hit a wall." : t.terminated ? " Reached the goal." : ""}`,
+      },
+    );
+    const r = t.rewards;
+    g.publish(
+      "/rl/reward",
+      `data: ${JSON.stringify(`${id} move=${r.step} wall=${r.wall} star=${r.bonus} goal=${r.goal} reward=${t.reward}`)}`,
+      {
+        ja: `${episode}回目の${step}手目の報酬は${signed(t.reward)}点。1手 ${signed(r.step)}、衝突 ${signed(r.wall)}、星 ${signed(r.bonus)}、ゴール ${signed(r.goal)}。`,
+        en: `Episode ${episode}, step ${step}. Reward ${signed(t.reward)}. Move ${signed(r.step)}, collision ${signed(r.wall)}, star ${signed(r.bonus)}, goal ${signed(r.goal)}.`,
+      },
+    );
+  }
+  function publishPolicy(policy: Policy): void {
+    const rows: string[] = [];
+    for (let y = 0; y < RL_HEIGHT; y++) {
+      let row = "";
+      for (let x = 0; x < RL_WIDTH; x++) {
+        const pos = { x, y };
+        row += same(pos, RL_GOAL) ? "G" : isReinforcementCellOpen(pos) ? arrows[policy(pos)] : "#";
+      }
+      rows.push(row);
+    }
+    const grid = rows.join("/");
+    g.publish(
+      "/rl/policy",
+      `data: ${JSON.stringify(`preset=${policy.preset} episodes=${policy.episodes} grid=${grid}`)}`,
+      {
+        ja: `${policy.episodes}回の学習後、各マスで選ぶ方向です。# は壁、G はゴールです。`,
+        en: `Moves after ${policy.episodes} training episodes. # marks a wall and G the goal.`,
+        preview: { kind: "policy", rows },
+      },
+    );
+  }
   function startComparison(): void {
     if (!current || dirty()) return;
     const base = previous?.policy ?? createReinforcementTrainer(current.policy.preset).snapshot();
+    const starts = RL_STARTS.map(cell).join("/");
+    g.publish(
+      "/rl/evaluate",
+      `data: ${JSON.stringify(`baseline=${previous ? "previous" : "untrained"} baseline_preset=${base.preset} preset=${current.policy.preset} starts=${starts} max_steps=${RL_MAX_STEPS} exploration=false`)}`,
+      {
+        ja: `${previous ? "前回" : "学習前"}と今回の方策を同じ${RL_STARTS.length}地点から、探索なしで各${RL_MAX_STEPS}手まで比べます。`,
+        en: `Compare the ${previous ? "previous" : "untrained"} and current policies from the same ${RL_STARTS.length} starts, up to ${RL_MAX_STEPS} moves each without exploration.`,
+      },
+    );
     comparison = {
       models: [base, current.policy],
       runs: [
@@ -524,9 +593,18 @@ export function makeReinforcementLearning(): Stage {
       ],
       previous: !!previous,
     };
+    const [before, after] = comparison.runs.map(
+      (runs) => `${runs.filter((run) => run.success).length}/${RL_STARTS.length}`,
+    );
+    const baseline = rewards[base.preset];
+    const trained = rewards[current.policy.preset];
     g.publish(
       "/rl/evaluation",
-      `data: ${JSON.stringify(`event=evaluation_complete preset=${current.policy.preset} baseline=${previous ? "previous" : "untrained"} baseline_success=${comparison.runs[0].filter((run) => run.success).length}/${RL_STARTS.length} current_success=${comparison.runs[1].filter((run) => run.success).length}/${RL_STARTS.length} episodes=${current.policy.episodes}`)}`,
+      `data: ${JSON.stringify(`event=evaluation_complete preset=${current.policy.preset} baseline=${previous ? "previous" : "untrained"} baseline_preset=${base.preset} baseline_success=${before} current_success=${after} episodes=${current.policy.episodes} exploration=false`)}`,
+      {
+        ja: `ゴール到達　${previous ? "前回（" + baseline.ja + "）" : "学習前"} ${before}　今回（${trained.ja}）${after}`,
+        en: `Goals reached · ${previous ? "Previous (" + baseline.en + ")" : "Untrained"} ${before} · Current (${trained.en}) ${after}`,
+      },
     );
     playPreview(0);
     evaluated = true;
@@ -590,6 +668,14 @@ export function makeReinforcementLearning(): Stage {
       selected = action;
       settings = true;
     } else if (action === "train") {
+      g.publish(
+        "/rl/config",
+        `data: ${JSON.stringify(`preset=${selected} episodes=${RL_EPISODES} max_steps=${RL_MAX_STEPS} alpha=${RL_ALPHA} gamma=${RL_GAMMA}`)}`,
+        {
+          ja: `${rewards[selected].ja}で${RL_EPISODES}回の学習を開始。学習率 ${RL_ALPHA}、割引率 ${RL_GAMMA}。`,
+          en: `Starting ${RL_EPISODES} episodes with the ${rewards[selected].en.toLowerCase()} setting. Learning rate ${RL_ALPHA}, discount factor ${RL_GAMMA}.`,
+        },
+      );
       trainer = createReinforcementTrainer(selected);
       trainingExample = null;
       mode = "training";
@@ -632,12 +718,8 @@ export function makeReinforcementLearning(): Stage {
       );
     }
     refresh();
-    if (
-      action === "train" ||
-      action === "compare" ||
-      action === "replay" ||
-      action.startsWith("case-")
-    ) {
+    if (busy() && !isStageInteractionBlocked()) {
+      revealLabScene(g.canvas);
       focusAction(action === "train" ? "pause" : "show-results");
     }
     if (action === "change") focusAction("bonus" === selected ? "bonus" : "goal");
@@ -716,8 +798,16 @@ export function makeReinforcementLearning(): Stage {
       if (mode === "training" && trainer && clock >= 1 / TRAINING_EPISODES_PER_SECOND) {
         const count = Math.floor(clock * TRAINING_EPISODES_PER_SECOND);
         clock -= count / TRAINING_EPISODES_PER_SECOND;
+        const before = trainer.episode;
         trainer.step(count);
         const update = trainer.lastUpdate;
+        // Sample the last transition of the first batch and each quarter of training.
+        const quarter = RL_EPISODES / 4;
+        if (
+          update &&
+          (before === 0 || Math.floor(before / quarter) < Math.floor(update.episode / quarter))
+        )
+          publishTransition(update);
         if (!trainingExample && update && Math.abs(update.qAfter - update.qBefore) > 0.001)
           trainingExample = update;
         if (trainer.done) {
@@ -728,9 +818,17 @@ export function makeReinforcementLearning(): Stage {
             example: trainingExample ?? trainer.lastUpdate,
             lastRun: trainer.lastEpisode,
           };
+          const last = current.lastRun!;
+          const score = last.return.toFixed(1);
+          const reward = rewards[current.policy.preset];
+          publishPolicy(current.policy);
           g.publish(
             "/learning",
-            `data: ${JSON.stringify(`event=training_complete preset=${current.policy.preset} episodes=${current.policy.episodes} last_return=${current.lastRun!.return.toFixed(1)} last_success=${current.lastRun!.success}`)}`,
+            `data: ${JSON.stringify(`event=training_complete preset=${current.policy.preset} episodes=${current.policy.episodes} last_return=${score} last_success=${last.success}`)}`,
+            {
+              ja: `${reward.ja}で${current.policy.episodes}回学習。最後の1回は合計${score}点、ゴール${last.success ? "到達" : "未到達"}。`,
+              en: `${reward.en} · ${current.policy.episodes} training episodes. Last episode earned ${score} points and ${last.success ? "reached" : "missed"} the goal.`,
+            },
           );
           trainer = undefined;
           comparison = undefined;
@@ -757,11 +855,16 @@ export function makeReinforcementLearning(): Stage {
     if (uiClock > 0.2) {
       uiClock = 0;
       if (mode === "training") renderEvidence();
-      if (busy()) {
-        refresh();
+      if (busy()) refresh();
+      // The comparison is a replay of an evaluation. Keep the final training report intact.
+      if (mode === "training" && trainer) {
         g.publish(
           "/learning",
-          `data: ${JSON.stringify(`phase=${mode} episodes=${trainer?.episode ?? current?.policy.episodes ?? 0} exploration=${mode === "training"} paused=${paused}`)}`,
+          `data: ${JSON.stringify(`phase=training preset=${selected} episodes=${trainer.episode} exploration=true paused=${paused}`)}`,
+          {
+            ja: `${rewards[selected].ja}　${paused ? "一時停止中" : "探索しながら学習中"}　${trainer.episode} / ${RL_EPISODES}回`,
+            en: `${rewards[selected].en} · ${paused ? "Paused" : "Learning with exploration"} · ${trainer.episode} / ${RL_EPISODES} episodes`,
+          },
         );
       }
     }
@@ -940,30 +1043,42 @@ export function makeReinforcementLearning(): Stage {
       return {
         title: tx("強化学習ミニラボ", "Reinforcement Learning Mini Lab"),
         summary: tx(
-          "ブラウザ内の疑似ノードが学習の進行・完了と、3つの開始位置での比較結果を通知します。ターミナルで直近の文字列メッセージを確認できます。実際のROS 2プロセスへの接続ではありません。",
-          "A simulated browser node reports training progress and completion, and comparison results from three starting positions. The terminal inspects recent string messages; it is not connected to ROS 2 processes.",
+          "行動を選ぶエージェント、移動先を返す環境、報酬を計算するノードのやり取りをブラウザで再現します。学習中の抜粋は同じ試行番号（episode）と手数（step）で照合できます。位置は左上を（1,1）とした列・行です。",
+          "Simulated nodes exchange actions, grid observations and rewards in the browser. Match sampled training messages by episode and step. Positions are (column,row), starting at (1,1) in the top left.",
         ),
         msgTypes: ["std_msgs/msg/String"],
         cli: [
           "ros2 topic echo /learning",
+          "ros2 topic echo /rl/config",
+          "ros2 topic echo /rl/action",
+          "ros2 topic echo /rl/observation",
+          "ros2 topic echo /rl/reward",
+          "ros2 topic echo /rl/policy",
+          "ros2 topic echo /rl/evaluate",
           "ros2 topic echo /rl/evaluation",
           "ros2 topic list -t",
           "ros2 topic type /learning",
           "ros2 topic info /learning",
           "ros2 node info /rl_lab",
+          "ros2 node info /rl_agent",
           "ros2 interface show std_msgs/msg/String",
         ],
         realWorld: tx(
-          "ROS 2と連携する学習システムでは、学習状況と評価結果をトピックで共有できます。このLessonは、その通知をブラウザ内で再現します。ターミナルから報酬やQ値を書き換えることはしません。",
-          "A learning system integrated with ROS 2 can share training status and evaluation results through topics. This lesson represents those notifications inside the browser; the terminal does not modify rewards or Q values.",
+          "ROS 2では、学習と評価を別々のノードに分けて方策や成績を共有できます。このLessonでは学習後の各マスの行動を評価側に渡し、探索を止めて同じ3地点から比べます。端末では模擬通信の記録を確認できます。",
+          "ROS 2 nodes can share policies and evaluation results. Here the agent sends the learned action for each cell to the evaluator, which compares policies from three starts without exploration. The terminal inspects simulated messages.",
         ),
         state: {
-          nodes: ["/rl_lab"],
-          topics: ["/learning", "/rl/evaluation"].map((name) => ({
-            name,
-            type: "std_msgs/msg/String",
-            pub: ["/rl_lab"],
-          })),
+          nodes: ["/rl_lab", "/rl_agent", "/grid_world", "/reward_model", "/rl_evaluator"],
+          topics: [
+            { name: "/rl/action", pub: ["/rl_agent"], sub: ["/grid_world"] },
+            { name: "/rl/observation", pub: ["/grid_world"], sub: ["/rl_agent", "/reward_model"] },
+            { name: "/rl/reward", pub: ["/reward_model"], sub: ["/rl_agent"] },
+            { name: "/rl/config", pub: ["/rl_lab"], sub: ["/rl_agent", "/reward_model"] },
+            { name: "/learning", pub: ["/rl_agent"], sub: ["/rl_lab"] },
+            { name: "/rl/policy", pub: ["/rl_agent"], sub: ["/rl_evaluator"] },
+            { name: "/rl/evaluate", pub: ["/rl_lab"], sub: ["/rl_evaluator"] },
+            { name: "/rl/evaluation", pub: ["/rl_evaluator"], sub: ["/rl_lab"] },
+          ].map((topic) => ({ ...topic, type: "std_msgs/msg/String" })),
           services: [],
         },
       };
