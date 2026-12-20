@@ -232,6 +232,22 @@
 .lesson-video-poster:hover .lesson-video-play-icon {
   background: var(--cyan);
 }
+/* Both Lesson thumbnails leave a gap between the title and the robot. */
+.lesson-videos-section :is(.stage-video-summary-thumbnail, .lesson-video-poster) {
+  container-type: inline-size;
+}
+.lesson-videos-section :is(.stage-video-summary-icon, .lesson-video-play-icon) {
+  inset: 50% auto auto 60.5%;
+  transform: translate(-50%, -50%);
+  width: min(12cqw, 64px);
+  height: min(12cqw, 64px);
+  padding-left: min(0.6cqw, 3px);
+  font-size: min(4.5cqw, 23px);
+}
+/* Keep the play label legible over the artwork's small footer text. */
+.lesson-videos-section .lesson-video-poster::after {
+  background: linear-gradient(0deg, #090f18 14%, transparent 38%);
+}
 .lesson-video-poster-label {
   position: absolute;
   z-index: 1;

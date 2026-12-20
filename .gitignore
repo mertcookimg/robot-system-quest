@@ -6,6 +6,9 @@ dist/
 vite.config.ts.timestamp-*.mjs
 *.tsbuildinfo
 
+# Local video renders, YouTube upload materials and Playwright captures
+/output/
+
 # Local test output and Playwright browser state
 coverage/
 /test-results/
@@ -13,7 +16,6 @@ coverage/
 /blob-report/
 /playwright/.cache/
 /playwright/.auth/
-/output/playwright/
 
 # Generated source is versioned: src/core/stages.generated.json, src/guide/stages.generated.json,
 # src/lib/vla_weights.ts, and src/lib/world_model_weights.ts.

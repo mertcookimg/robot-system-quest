@@ -615,7 +615,7 @@ test("predict/check is optional; answer and disclosures reset on lesson change",
   assert.match(el("lesson-current-hint").textContent!, /recorded distance/);
   assert.equal(
     el<HTMLAnchorElement>("lesson-video-link").href,
-    "https://www.youtube.com/watch?v=k5dfFVgThU8&t=285s",
+    "https://www.youtube.com/watch?v=eAEYLMIAbHA&t=266s",
   );
   activeId = "lidar_avoidance";
   lesson.renderBrief(activeId);
@@ -670,7 +670,7 @@ test("video links use the lesson chapter and edition without embedding a player"
   lesson.open(activeId);
   assert.equal(
     el<HTMLAnchorElement>("lesson-intro-video").href,
-    "https://www.youtube.com/watch?v=YJ34tb8ADns&t=285s",
+    "https://www.youtube.com/watch?v=bnmi8m8xSAs&t=261s",
   );
   assert.equal(el<HTMLAnchorElement>("lesson-intro-video").target, "_blank");
   assert.equal(el<HTMLAnchorElement>("lesson-intro-video").rel, "noopener");
@@ -680,30 +680,27 @@ test("video links use the lesson chapter and edition without embedding a player"
   assert.equal(document.getElementById("lesson-review-toggle"), null);
 });
 
-test("video links identify earlier exercises and clear the label on other lessons", () => {
+test("Service and Behavior Tree links show the current chapter in both lesson views", () => {
   for (const lang of ["ja", "en"] as const) {
     setLang(lang);
-    for (const [stage, time, ja, en] of [
-      ["service_builder", "67s", "旧版の動画（ランプ操作）", "Earlier video (lamp control)"],
-      ["behavior_tree", "1064s", "旧版の動画（ルール編集）", "Earlier video (rule editor)"],
+    for (const [stage, times] of [
+      ["service_builder", { ja: "01:01", en: "01:04" }],
+      ["behavior_tree", { ja: "14:21", en: "14:26" }],
     ] as const) {
       activeId = stage;
       lesson.renderBrief(activeId);
       lesson.open(activeId);
+      const time = times[lang];
+      const [minutes, seconds] = time.split(":").map(Number);
       for (const id of ["lesson-intro-video", "lesson-video-link"]) {
         const link = el<HTMLAnchorElement>(id);
-        const expected = lang === "ja" ? ja : en;
-        assert.ok(link.textContent!.includes(expected), `${lang}: ${id}: ${link.textContent}`);
-        assert.ok(link.getAttribute("aria-label")!.includes(expected));
-        assert.equal(new URL(link.href).searchParams.get("t"), time);
+        assert.equal(
+          link.textContent,
+          `${lang === "ja" ? "動画で見る" : "Watch video"} · ${time} ↗`,
+        );
+        assert.ok(link.getAttribute("aria-label")!.includes(time));
+        assert.equal(new URL(link.href).searchParams.get("t"), `${minutes * 60 + seconds}s`);
       }
-    }
-    activeId = "feedforward_controller";
-    lesson.renderBrief(activeId);
-    lesson.open(activeId);
-    for (const id of ["lesson-intro-video", "lesson-video-link"]) {
-      assert.doesNotMatch(el(id).textContent!, /旧版|Earlier|rule editor/);
-      assert.equal(new URL(el<HTMLAnchorElement>(id).href).searchParams.get("t"), "285s");
     }
   }
 });

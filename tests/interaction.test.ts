@@ -337,7 +337,7 @@ test("lesson video links keep native keyboard activation and join the visible fo
     lesson.open(current.id);
     frame();
     assert.equal(link.hidden, false);
-    assert.match(link.href, /youtube\.com\/watch\?.*&t=795s$/);
+    assert.equal(link.href, "https://www.youtube.com/watch?v=eAEYLMIAbHA&t=800s");
     assert.equal(document.activeElement, ui.lessonClose);
     key("Tab", "keydown", ui.lessonClose);
     assert.equal(document.activeElement, link);
@@ -355,12 +355,10 @@ test("lesson video links keep native keyboard activation and join the visible fo
       }),
     );
     assert.equal(document.activeElement, link);
-    const englishHref = link.href;
     setLang("ja");
     frame();
     assert.equal(document.activeElement, link, "Changing language preserves the selected action");
-    assert.notEqual(link.href, englishHref);
-    assert.match(link.href, /&t=795s$/);
+    assert.equal(link.href, "https://www.youtube.com/watch?v=bnmi8m8xSAs&t=796s");
 
     link.style.display = "none";
     ui.lessonClose.focus();

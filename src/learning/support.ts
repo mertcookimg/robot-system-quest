@@ -7,7 +7,7 @@ import { releaseStageInputs } from "../core/input_reset";
 import { resumeStageControls } from "../core/terminal_ui";
 import { getLessonLearning } from "./lessons";
 import { getGlossaryTerm } from "./glossary";
-import { getLessonVideo, getLessonVideoNote } from "./lesson_videos";
+import { getLessonVideo } from "./lesson_videos";
 import { closeLessonGraph, setupLessonGraph } from "./lesson_graph";
 import type { Stage } from "../types";
 
@@ -61,19 +61,13 @@ export function renderLessonVideoLink(target: HTMLAnchorElement, id: string): vo
     return;
   }
   target.href = video.href;
-  const note = getLessonVideoNote(id, getLang());
-  target.textContent = `${note ?? tx("動画で見る", "Watch video")} · ${video.time} ↗`;
+  target.textContent = `${tx("動画で見る", "Watch video")} · ${video.time} ↗`;
   target.setAttribute(
     "aria-label",
-    note
-      ? tx(
-          `${note}をYouTubeで${video.time}から見る（別タブ）`,
-          `${note} on YouTube from ${video.time} (new tab)`,
-        )
-      : tx(
-          `このLessonのYouTube解説を${video.time}から見る（別タブ）`,
-          `Watch this lesson on YouTube from ${video.time} (new tab)`,
-        ),
+    tx(
+      `このLessonのYouTube解説を${video.time}から見る（別タブ）`,
+      `Watch this lesson on YouTube from ${video.time} (new tab)`,
+    ),
   );
 }
 

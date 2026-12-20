@@ -5,12 +5,7 @@ import { getLang } from "../i18n";
 import type { StageMeta } from "../types";
 import { guideText as gt } from "./localization";
 import { setupStageVideos } from "./stage_videos";
-import {
-  getLessonVideo,
-  getLessonVideoNote,
-  LESSON_VIDEO_IDS,
-  LESSON_CHAPTER_STARTS,
-} from "../learning/lesson_videos";
+import { getLessonChapterStart, getLessonVideo, LESSON_VIDEO_IDS } from "../learning/lesson_videos";
 
 export function lessonVideoFor(stageId: string): { href: string; time: string } | undefined {
   return getLessonVideo(stageId, getLang());
@@ -21,9 +16,8 @@ export function setupLessonVideos(lessons: StageMeta[], numbers: Map<string, num
     mode: "lesson",
     stages: lessons,
     numbers,
-    starts: LESSON_CHAPTER_STARTS,
+    chapterStart: getLessonChapterStart,
     videos: LESSON_VIDEO_IDS,
-    chapterNote: (id) => getLessonVideoNote(id, getLang()),
     copy: () => ({
       title: gt("全24レッスンを、動画でたどる", "All 24 lessons, one walkthrough"),
       introduction: gt(
@@ -40,17 +34,17 @@ export function setupLessonVideos(lessons: StageMeta[], numbers: Map<string, num
       ),
       playerLabel: gt("全Lessonの解説動画", "All lessons walkthrough"),
       kicker: "WATCH / TRY / COMPARE",
-      badges: ["24 LESSONS", gt("27分13.8秒", "27:13.8")],
+      badges: ["24 LESSONS", gt("29分36秒", "29:36")],
     }),
     format: (edition) =>
       edition === "ja"
         ? gt(
-            "英語の操作画面に、日本語の解説・字幕。BGMあり、音声ナレーションなし。",
-            "English interface with Japanese explanations and captions. Background music; no spoken narration.",
+            "日本語の画面内解説と図解。BGMあり、音声ナレーションなし。",
+            "Japanese on-screen explanations and diagrams. Background music with no spoken narration.",
           )
         : gt(
-            "英語の操作画面・解説・字幕。BGMあり、音声ナレーションなし。",
-            "English interface, explanations and captions. Background music; no spoken narration.",
+            "英語の画面内解説と図解。BGMあり、音声ナレーションなし。",
+            "English on-screen explanations and diagrams. Background music with no spoken narration.",
           ),
   });
 }

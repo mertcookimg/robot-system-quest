@@ -39,7 +39,9 @@ The development server uses these URLs by default:
 - Robotics Learning Guide: <http://localhost:5173/guide/>
 
 The Guide includes an [all 14 Games showcase](https://youtu.be/bTiUXUTwiko) with English on-screen
-text in dark mode, plus a Japanese/English video walkthrough of all 24 Lessons. Both start as
+text in dark mode, plus a walkthrough of all 24 Lessons in [Japanese](https://youtu.be/bnmi8m8xSAs)
+and [English](https://youtu.be/eAEYLMIAbHA). Switching editions keeps the selected Lesson
+and jumps to its start time in the new video. Both the showcase and walkthrough start as
 compact thumbnail cards, side by side on wide screens and stacked on smaller screens.
 Open a video and its chapter list to watch a stage's segment, then
 open that Game or Lesson directly to try it. Closing a video stops its playback.

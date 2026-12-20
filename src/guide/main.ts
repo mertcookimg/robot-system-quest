@@ -17,7 +17,6 @@ import { channelNote, nodeRole } from "../learning/graph_labels";
 import { getLessonLearning } from "../learning/lessons";
 import { getGlossaryTerm } from "../learning/glossary";
 import { lessonVideoFor, setupLessonVideos } from "./lesson_videos";
-import { getLessonVideoNote } from "../learning/lesson_videos";
 import { gameVideoFor, setupGameVideos } from "./game_videos";
 import {
   setupAnalytics,
@@ -64,7 +63,6 @@ function stageCard(stage: StageMeta, index: number, mode: "game" | "lesson"): st
   const preview = cardPreviewFor(stage);
   const messageTypes = stage.ros2?.msgTypes.slice(0, 2) ?? [];
   const video = mode === "lesson" ? lessonVideoFor(stage.id) : gameVideoFor(stage.id);
-  const videoNote = mode === "lesson" ? getLessonVideoNote(stage.id, getLang()) : undefined;
   const number =
     mode === "lesson"
       ? `L${String(lessonNumbers.get(stage.id) ?? index + 1).padStart(2, "0")}`
@@ -113,7 +111,7 @@ function stageCard(stage: StageMeta, index: number, mode: "game" | "lesson"): st
           ${mode === "game" ? gt("Gameを開く", "Open Game") : gt("Lessonを開く", "Open Lesson")} <span>↗</span>
         </a>
       </div>
-      ${video ? `<a class="stage-video-link" href="${escapeHtml(video.href)}" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">▶</span> <span class="video-link-label">${escapeHtml(videoNote ?? gt("動画で見る", mode === "game" ? "Watch game" : "Watch lesson"))}</span> <span class="video-link-meta"><time>${video.time}</time><span aria-hidden="true">↗</span></span></a>` : ""}
+      ${video ? `<a class="stage-video-link" href="${escapeHtml(video.href)}" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">▶</span> <span class="video-link-label">${escapeHtml(gt("動画で見る", mode === "game" ? "Watch game" : "Watch lesson"))}</span> <span class="video-link-meta"><time>${video.time}</time><span aria-hidden="true">↗</span></span></a>` : ""}
     </article>
   `;
 }
@@ -185,7 +183,6 @@ function openStage(stage: StageMeta, syncUrl = true): void {
       })
     : terms;
   const video = mode === "lesson" ? lessonVideoFor(stage.id) : gameVideoFor(stage.id);
-  const videoNote = mode === "lesson" ? getLessonVideoNote(stage.id, getLang()) : undefined;
   const number =
     mode === "lesson"
       ? `LESSON ${lessonNumbers.get(stage.id) ?? ""}`
@@ -206,7 +203,7 @@ function openStage(stage: StageMeta, syncUrl = true): void {
           <p class="dialog-lead">${escapeHtml(learning?.purpose ?? (getLang() === "ja" ? displayLesson : (ros?.title ?? stage.lesson ?? "Robot System")))}</p>
           <div class="dialog-actions">
             <a class="dialog-play" href="${playHref}" data-lang-link data-guide-play-stage="${escapeHtml(stage.id)}" data-stage-mode="${mode}">${playLabel} <span aria-hidden="true">↗</span></a>
-            ${video ? `<a class="dialog-video-link" href="${escapeHtml(video.href)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(gt(`${videoNote ?? "動画で見る"}：${displayName} — YouTube ${video.time}から（別タブ）`, `${videoNote ?? "Watch video"}: ${displayName} — YouTube from ${video.time} (new tab)`))}"><span aria-hidden="true">▶</span> <span class="video-link-label">${escapeHtml(videoNote ?? gt("動画で見る", "Watch video"))}</span> <span class="video-link-meta"><time>${video.time}</time><span aria-hidden="true">↗</span></span></a>` : ""}
+            ${video ? `<a class="dialog-video-link" href="${escapeHtml(video.href)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(gt(`動画で見る：${displayName} — YouTube ${video.time}から（別タブ）`, `Watch video: ${displayName} — YouTube from ${video.time} (new tab)`))}"><span aria-hidden="true">▶</span> <span class="video-link-label">${escapeHtml(gt("動画で見る", "Watch video"))}</span> <span class="video-link-meta"><time>${video.time}</time><span aria-hidden="true">↗</span></span></a>` : ""}
           </div>
           ${introTerms.length ? `<p class="lesson-term-names">${introTerms.map((term) => (term.short === term.full ? escapeHtml(term.full) : `${escapeHtml(term.short)} — ${escapeHtml(term.full)}`)).join("<br>")}</p>` : ""}
         </div>

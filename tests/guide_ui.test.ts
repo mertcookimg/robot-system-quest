@@ -468,42 +468,56 @@ test("menu links focus their section and resizing restores desktop navigation", 
   assert.equal(document.activeElement, element("menu-toggle"));
 });
 
-test("all Lesson guides link to the supplied video chapter in the selected language", () => {
-  // Expected chapter times from the supplied walkthrough, independent of catalog order.
+test("all Lesson guides and chapters use the selected walkthrough's timestamps", () => {
+  // Chapter order and times from the Japanese and English YouTube descriptions.
   const chapters = [
-    ["pubsub_builder", "00:00", 0],
-    ["service_builder", "01:07", 67],
-    ["action_builder", "02:19", 139],
-    ["param_tuner", "03:26", 206],
-    ["feedforward_controller", "04:45", 285],
-    ["feedforward_mission", "05:56", 356],
-    ["feedback_controller", "07:06", 426],
-    ["feedback_mission", "08:11", 491],
-    ["lidar_avoidance", "09:12", 552],
-    ["tf_puzzle", "10:12", 612],
-    ["mapping_mission", "11:13", 673],
-    ["localization_mission", "12:15", 735],
-    ["navigation", "13:15", 795],
-    ["image_processing", "14:18", 858],
-    ["edge_detection", "15:21", 921],
-    ["object_detection", "16:31", 991],
-    ["behavior_tree", "17:44", 1064],
-    ["joint_teleop", "18:54", 1134],
-    ["ik_reach", "19:59", 1199],
-    ["pick_place", "21:02", 1262],
-    ["imitation_learning", "22:13", 1333],
-    ["reinforcement_learning", "23:53", 1433],
-    ["vla_lab", "24:55", 1495],
-    ["world_model", "25:55", 1555],
+    ["pubsub_builder", "00:00", "00:00"],
+    ["service_builder", "01:01", "01:04"],
+    ["action_builder", "02:27", "02:32"],
+    ["param_tuner", "03:27", "03:33"],
+    ["feedforward_controller", "04:21", "04:26"],
+    ["feedforward_mission", "05:27", "05:32"],
+    ["feedback_controller", "06:27", "06:35"],
+    ["feedback_mission", "07:45", "07:54"],
+    ["lidar_avoidance", "08:48", "09:00"],
+    ["tf_puzzle", "09:54", "10:07"],
+    ["mapping_mission", "10:59", "11:08"],
+    ["localization_mission", "12:11", "12:22"],
+    ["navigation", "13:16", "13:20"],
+    ["behavior_tree", "14:21", "14:26"],
+    ["image_processing", "15:41", "15:46"],
+    ["edge_detection", "16:59", "17:02"],
+    ["object_detection", "18:30", "18:27"],
+    ["joint_teleop", "19:51", "19:49"],
+    ["ik_reach", "20:52", "20:49"],
+    ["pick_place", "21:57", "21:57"],
+    ["imitation_learning", "22:57", "22:58"],
+    ["reinforcement_learning", "25:32", "25:33"],
+    ["vla_lab", "26:48", "26:50"],
+    ["world_model", "27:58", "27:59"],
   ] as const;
   assert.equal(document.querySelectorAll("#lesson-grid .stage-video-link").length, 24);
   assert.equal(document.querySelectorAll("#game-grid .stage-video-link").length, 14);
   for (const [lang, videoId] of [
-    ["ja", "YJ34tb8ADns"],
-    ["en", "k5dfFVgThU8"],
+    ["ja", "bnmi8m8xSAs"],
+    ["en", "eAEYLMIAbHA"],
   ] as const) {
     setLang(lang);
-    for (const [stageId, time, seconds] of chapters) {
+    const buttons = element("lesson-video-content").querySelectorAll("[data-video-chapter]");
+    assert.equal(buttons.length, chapters.length);
+    for (const [index, [stageId, ja, en]] of chapters.entries()) {
+      const time = lang === "ja" ? ja : en;
+      const [minutes, remainder] = time.split(":").map(Number);
+      const seconds = minutes * 60 + remainder;
+      const button = buttons[index];
+      assert.equal(button.getAttribute("data-video-chapter"), stageId);
+      assert.equal(
+        button.querySelector(".video-chapter-number")!.textContent,
+        `L${String(index + 1).padStart(2, "0")}`,
+      );
+      assert.equal(button.querySelector("time")!.textContent, time);
+      assert.equal(button.querySelector("time")!.getAttribute("datetime"), `PT${seconds}S`);
+
       openStage(stageId);
       const link = content().querySelector<HTMLAnchorElement>(".dialog-video-link")!;
       const url = new URL(link.href);
@@ -513,52 +527,25 @@ test("all Lesson guides link to the supplied video chapter in the selected langu
       assert.equal(url.searchParams.has("lang"), false);
       assert.equal(link.hasAttribute("data-lang-link"), false);
       assert.equal(link.querySelector("time")!.textContent, time);
+      assert.equal(
+        link.querySelector(".video-link-label")!.textContent,
+        lang === "ja" ? "動画で見る" : "Watch video",
+      );
+      assert.match(link.getAttribute("aria-label")!, lang === "ja" ? /動画で見る/ : /Watch video/);
       assert.equal(link.target, "_blank");
       assert.ok(link.relList.contains("noopener"));
       assert.ok(link.relList.contains("noreferrer"));
+      // Cards are rendered once on page load. This fixture starts in Japanese.
+      if (lang === "ja") {
+        const card = document
+          .querySelector(`[data-stage-id="${stageId}"]`)!
+          .closest(".stage-card")!;
+        const cardLink = card.querySelector<HTMLAnchorElement>(".stage-video-link")!;
+        assert.equal(cardLink.href, link.href);
+        assert.equal(cardLink.querySelector("time")!.textContent, time);
+        assert.equal(cardLink.querySelector(".video-link-label")!.textContent, "動画で見る");
+      }
     }
-  }
-});
-
-test("Behavior Tree links and the walkthrough identify the earlier rule-editor recording", () => {
-  const videos = element("lesson-video-content");
-  for (const lang of ["ja", "en"] as const) {
-    setLang(lang);
-    openStage("behavior_tree");
-    const expected = lang === "ja" ? "旧版の動画（ルール編集）" : "Earlier video (rule editor)";
-    const card = document.querySelector('[data-stage-id="behavior_tree"]')!.closest(".stage-card")!;
-    const links = [content().querySelector<HTMLAnchorElement>(".dialog-video-link")!];
-    // Guide cards are rendered once in the initial language; the real language
-    // control reloads the page. Dialogs and the walkthrough update in this fixture.
-    if (lang === "ja") links.push(card.querySelector<HTMLAnchorElement>(".stage-video-link")!);
-    for (const link of links) {
-      assert.ok(
-        link.textContent!.includes(expected),
-        `${lang}: ${link.className}: ${link.textContent}`,
-      );
-      assert.equal(new URL(link.href).searchParams.get("t"), "1064s");
-    }
-    const chapter = videos.querySelector<HTMLButtonElement>(
-      '[data-video-chapter="behavior_tree"]',
-    )!;
-    assert.ok(chapter.textContent!.includes(expected));
-    chapter.click();
-    const note = videos.querySelector<HTMLElement>(".lesson-video-note")!;
-    assert.equal(note.hidden, false);
-    assert.equal(note.textContent, expected);
-    assert.ok(videos.querySelector(".lesson-video-youtube")!.textContent!.includes(expected));
-    assert.match(
-      videos.querySelector(".lesson-video-lesson")!.textContent!,
-      lang === "ja" ? /現在のLesson/ : /current lesson/,
-    );
-    videos.querySelector<HTMLButtonElement>('[data-video-chapter="pubsub_builder"]')!.click();
-    assert.equal(note.hidden, true);
-    assert.equal(note.textContent, "");
-    assert.doesNotMatch(
-      videos.querySelector(".lesson-video-youtube")!.textContent!,
-      /旧版|Earlier/,
-    );
-    setVideoOpen("lesson", false);
   }
 });
 
@@ -570,29 +557,30 @@ test("walkthrough loads on request, seeks chapters and preserves the chapter whe
   const edition = (lang: string) =>
     videos.querySelector<HTMLButtonElement>(`[data-video-lang="${lang}"]`)!;
   const details = () => videos.querySelector<HTMLDetailsElement>(".lesson-video-chapters")!;
+  const finalChapterTime = () => videos.querySelector('[data-video-chapter="world_model"] time')!;
   assert.equal(videoDisclosure("lesson").open, false);
   assert.equal(videoDisclosure("game").open, false);
-  assert.match(thumbnail().src, /\/YJ34tb8ADns\/hqdefault\.jpg$/);
+  assert.match(thumbnail().src, /\/bnmi8m8xSAs\/hqdefault\.jpg$/);
   setVideoOpen("lesson", true);
   assert.equal(details().open, false);
   assert.equal(videos.querySelectorAll("[data-video-chapter]").length, 24);
   assert.equal(player(), null);
   assert.equal(edition("ja").getAttribute("aria-pressed"), "true");
-  assert.match(
-    videos.querySelector(".lesson-video-format")!.textContent!,
-    /英語の操作画面.*日本語の解説・字幕/,
-  );
+  assert.match(videos.querySelector(".lesson-video-format")!.textContent!, /日本語の画面内解説/);
 
   edition("en").click();
   assert.equal(player(), null);
   assert.equal(edition("en").getAttribute("aria-pressed"), "true");
   assert.equal(edition("ja").getAttribute("aria-pressed"), "false");
-  assert.match(thumbnail().src, /\/k5dfFVgThU8\/hqdefault\.jpg$/);
+  assert.match(thumbnail().src, /\/eAEYLMIAbHA\/hqdefault\.jpg$/);
+  assert.match(videos.querySelector(".lesson-video-format")!.textContent!, /英語の画面内解説/);
+  assert.equal(finalChapterTime().textContent, "27:59");
+  assert.equal(finalChapterTime().getAttribute("datetime"), "PT1679S");
   assert.equal(document.documentElement.lang, "ja");
   videos.querySelector<HTMLButtonElement>("[data-video-play]")!.click();
   let url = new URL(player()!.src);
   assert.equal(url.origin, "https://www.youtube-nocookie.com");
-  assert.equal(url.pathname, "/embed/k5dfFVgThU8");
+  assert.equal(url.pathname, "/embed/eAEYLMIAbHA");
   assert.equal(url.searchParams.get("start"), "0");
   assert.equal(url.searchParams.get("autoplay"), "1");
   assert.equal(document.activeElement, element("lesson-video-player"));
@@ -600,7 +588,7 @@ test("walkthrough loads on request, seeks chapters and preserves the chapter whe
   details().open = true;
   videos.querySelector<HTMLButtonElement>('[data-video-chapter="world_model"]')!.click();
   url = new URL(player()!.src);
-  assert.equal(url.searchParams.get("start"), "1555");
+  assert.equal(url.searchParams.get("start"), "1679");
   const tryLesson = videos.querySelector<HTMLAnchorElement>(".lesson-video-lesson")!;
   const lessonUrl = new URL(tryLesson.href);
   assert.equal(lessonUrl.hash, "#world_model");
@@ -616,24 +604,26 @@ test("walkthrough loads on request, seeks chapters and preserves the chapter whe
   );
 
   edition("ja").click();
-  assert.match(thumbnail().src, /\/YJ34tb8ADns\/hqdefault\.jpg$/);
+  assert.match(thumbnail().src, /\/bnmi8m8xSAs\/hqdefault\.jpg$/);
+  assert.equal(finalChapterTime().textContent, "27:58");
+  assert.equal(finalChapterTime().getAttribute("datetime"), "PT1678S");
   url = new URL(player()!.src);
-  assert.equal(url.pathname, "/embed/YJ34tb8ADns");
-  assert.equal(url.searchParams.get("start"), "1555");
+  assert.equal(url.pathname, "/embed/bnmi8m8xSAs");
+  assert.equal(url.searchParams.get("start"), "1678");
   assert.equal(url.searchParams.get("autoplay"), "0");
   assert.equal(details().open, true);
   const fallback = videos.querySelector<HTMLAnchorElement>(".lesson-video-youtube")!;
-  assert.equal(new URL(fallback.href).searchParams.get("v"), "YJ34tb8ADns");
-  assert.equal(new URL(fallback.href).searchParams.get("t"), "1555s");
+  assert.equal(new URL(fallback.href).searchParams.get("v"), "bnmi8m8xSAs");
+  assert.equal(new URL(fallback.href).searchParams.get("t"), "1678s");
   assert.equal(fallback.target, "_blank");
   assert.ok(fallback.relList.contains("noopener"));
   assert.ok(fallback.relList.contains("noreferrer"));
 
   setLang("en");
-  assert.match(thumbnail().src, /\/k5dfFVgThU8\/hqdefault\.jpg$/);
+  assert.match(thumbnail().src, /\/eAEYLMIAbHA\/hqdefault\.jpg$/);
   url = new URL(player()!.src);
-  assert.equal(url.pathname, "/embed/k5dfFVgThU8");
-  assert.equal(url.searchParams.get("start"), "1555");
+  assert.equal(url.pathname, "/embed/eAEYLMIAbHA");
+  assert.equal(url.searchParams.get("start"), "1679");
   assert.equal(details().open, true);
   assert.equal(videoDisclosure("lesson").open, true);
   assert.match(element("lesson-videos-title").textContent!, /All 24 lessons/);
@@ -645,12 +635,12 @@ test("walkthrough loads on request, seeks chapters and preserves the chapter whe
   );
   assert.match(
     videos.querySelector(".lesson-video-format")!.textContent!,
-    /English interface, explanations and captions/,
+    /English on-screen explanations/,
   );
   edition("ja").click();
   assert.match(
     videos.querySelector(".lesson-video-format")!.textContent!,
-    /English interface with Japanese explanations and captions/,
+    /Japanese on-screen explanations/,
   );
 });
 
@@ -787,7 +777,7 @@ test("Game showcase loads on demand and keeps its chapter in both Guide language
 test("collapsing either video stops playback while preserving its chapter and the other player", () => {
   const cases = [
     ["game", "robo_soccer", "111"],
-    ["lesson", "navigation", "795"],
+    ["lesson", "navigation", "800"],
   ] as const;
   for (const [mode, stageId] of cases) {
     setVideoOpen(mode, true);
@@ -820,7 +810,7 @@ test("collapsing either video stops playback while preserving its chapter and th
     videos.querySelector<HTMLButtonElement>("[data-video-play]")!.click();
     let url = new URL(player()!.src);
     assert.equal(url.searchParams.get("start"), start);
-    if (mode === "lesson") assert.equal(url.pathname, "/embed/k5dfFVgThU8");
+    if (mode === "lesson") assert.equal(url.pathname, "/embed/eAEYLMIAbHA");
     setVideoOpen(mode, false);
     setLang("en");
     assert.equal(videoDisclosure(mode).open, false);
@@ -893,10 +883,6 @@ test("every guide offers a direct start before its diagram and preserves languag
         start.href,
       );
       assert.equal(document.activeElement?.id, "dialog-stage-title");
-      if (id === "behavior_tree") {
-        const label = content().querySelector(".dialog-video-link")!.getAttribute("aria-label")!;
-        assert.match(label, lang === "ja" ? /旧版/ : /Earlier|Legacy|Previous|Older/i);
-      }
     }
   }
 });

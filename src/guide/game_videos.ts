@@ -33,7 +33,7 @@ export function setupGameVideos(games: StageMeta[]): void {
     mode: "game",
     stages: games,
     numbers: new Map(games.map((stage, index) => [stage.id, index + 1])),
-    starts: CHAPTER_STARTS,
+    chapterStart: (id) => CHAPTER_STARTS[id],
     videos: { en: VIDEO_ID },
     copy: () => ({
       title: gt("全14ゲームを、動画で体験", "All 14 games, one showcase"),

@@ -20,11 +20,10 @@ interface StageVideoOptions {
   mode: "game" | "lesson";
   stages: StageMeta[];
   numbers: ReadonlyMap<string, number>;
-  starts: Readonly<Record<string, number>>;
+  chapterStart(stageId: string, edition: Lang): number | undefined;
   videos: Partial<Record<Lang, string>>;
   copy(): VideoCopy;
   format(edition: Lang): string;
-  chapterNote?(stageId: string): string | undefined;
 }
 
 function timestamp(seconds: number): string {
@@ -47,15 +46,17 @@ export function stageVideoLink(
 
 /** One player implementation keeps Game and Lesson chapter navigation consistent. */
 export function setupStageVideos(options: StageVideoOptions): void {
-  const { mode, numbers, starts, videos } = options;
+  const { mode, numbers, chapterStart, videos } = options;
   const root = document.getElementById(`${mode}-video-content`)!;
-  const chapters = options.stages
-    .filter((stage) => starts[stage.id] !== undefined)
-    .sort((a, b) => starts[a.id] - starts[b.id]);
   const editions = (Object.keys(videos) as Lang[]).filter((lang) => videos[lang]);
-  if (!chapters.length || !editions.length) return;
+  if (!editions.length) return;
   const preferredEdition = () => (videos[getLang()] ? getLang() : editions[0]);
   let edition = preferredEdition();
+  // The editions share the chapter order, but each has its own timings.
+  const chapters = options.stages
+    .filter((stage) => editions.every((lang) => chapterStart(stage.id, lang) !== undefined))
+    .sort((a, b) => chapterStart(a.id, edition)! - chapterStart(b.id, edition)!);
+  if (!chapters.length) return;
   let selected = chapters[0];
   let loaded = false;
   const stageCode = (stage: StageMeta) =>
@@ -65,9 +66,8 @@ export function setupStageVideos(options: StageVideoOptions): void {
 
   function renderPlayer(autoplay = false): void {
     const player = root.querySelector<HTMLElement>(".lesson-video-player")!;
-    const start = starts[selected.id];
+    const start = chapterStart(selected.id, edition)!;
     const videoId = videos[edition]!;
-    const note = options.chapterNote?.(selected.id);
     const label = `${options.copy().playerLabel} — ${editionName(edition)}`;
     root.querySelector<HTMLImageElement>(".stage-video-summary-thumbnail img")!.src =
       `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
@@ -76,7 +76,7 @@ export function setupStageVideos(options: StageVideoOptions): void {
     if (loaded) {
       const iframe = document.createElement("iframe");
       iframe.src = `https://www.youtube-nocookie.com/embed/${videoId}?start=${start}&autoplay=${autoplay ? 1 : 0}&rel=0`;
-      iframe.title = `${label} — ${stageDisplayName(selected)}${note ? ` — ${note}` : ""}`;
+      iframe.title = `${label} — ${stageDisplayName(selected)}`;
       iframe.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
       iframe.allowFullscreen = true;
       iframe.referrerPolicy = "strict-origin-when-cross-origin";
@@ -107,29 +107,28 @@ export function setupStageVideos(options: StageVideoOptions): void {
       button.setAttribute("aria-pressed", String(button.dataset.videoLang === edition));
     });
     root.querySelector(".lesson-video-format")!.textContent = options.format(edition);
-    const chapterNote = root.querySelector<HTMLElement>(".lesson-video-note")!;
-    chapterNote.hidden = !note;
-    chapterNote.textContent = note ?? "";
     const youtube = root.querySelector<HTMLAnchorElement>(".lesson-video-youtube")!;
     youtube.href = watchUrl(videoId, start);
-    youtube.textContent = `${note ?? gt("YouTubeで見る", "Watch on YouTube")} · ${editionName(edition)} ↗`;
+    youtube.textContent = `${gt("YouTubeで見る", "Watch on YouTube")} · ${editionName(edition)} ↗`;
     const playStage = root.querySelector<HTMLAnchorElement>(".lesson-video-lesson")!;
     playStage.href = withLang(`../?direct=stage#${encodeURIComponent(selected.id)}`);
     playStage.dataset.guidePlayStage = selected.id;
     const tryLabel =
       mode === "game"
         ? gt("このGameを試す", "Try this game")
-        : note
-          ? gt("現在のLessonを試す", "Try the current lesson")
-          : gt("このLessonを試す", "Try this lesson");
+        : gt("このLessonを試す", "Try this lesson");
     playStage.textContent = `${tryLabel} · ${stageCode(selected)} ↗`;
     playStage.setAttribute(
       "aria-label",
       `${playStage.textContent} — ${stageDisplayName(selected)}`,
     );
     root.querySelectorAll<HTMLButtonElement>("[data-video-chapter]").forEach((button) => {
-      if (loaded && button.dataset.videoChapter === selected.id)
-        button.setAttribute("aria-current", "true");
+      const id = button.dataset.videoChapter!;
+      const seconds = chapterStart(id, edition)!;
+      const time = button.querySelector("time")!;
+      time.dateTime = `PT${seconds}S`;
+      time.textContent = timestamp(seconds);
+      if (loaded && id === selected.id) button.setAttribute("aria-current", "true");
       else button.removeAttribute("aria-current");
     });
   }
@@ -173,7 +172,6 @@ export function setupStageVideos(options: StageVideoOptions): void {
           <p>${copy.description}</p>
           ${editions.length > 1 ? `<div class="lesson-video-editions" role="group" aria-label="${gt("動画の言語", "Video language")}">${editions.map((lang) => `<button type="button" data-video-lang="${lang}">${editionName(lang)}</button>`).join("")}</div>` : ""}
           <p class="lesson-video-format"></p>
-          <p class="lesson-video-note" hidden></p>
           <div class="lesson-video-actions">
             <a class="lesson-video-youtube" target="_blank" rel="noopener noreferrer"></a>
             <a class="lesson-video-lesson" data-lang-link data-stage-mode="${mode}"></a>
@@ -214,11 +212,8 @@ export function setupStageVideos(options: StageVideoOptions): void {
       number.textContent = stageCode(stage);
       const name = document.createElement("span");
       name.className = "video-chapter-name";
-      const note = options.chapterNote?.(stage.id);
-      name.textContent = `${stageDisplayName(stage)}${note ? ` — ${note}` : ""}`;
+      name.textContent = stageDisplayName(stage);
       const time = document.createElement("time");
-      time.dateTime = `PT${starts[stage.id]}S`;
-      time.textContent = timestamp(starts[stage.id]);
       const play = document.createElement("span");
       play.className = "video-chapter-play";
       play.setAttribute("aria-hidden", "true");
