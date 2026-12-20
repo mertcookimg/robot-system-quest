@@ -181,6 +181,7 @@ export function show(
   // dialog. Keep its completed score until that UI closes, without saving it
   // repeatedly. Stage changes, resets and close() cancel this pending result.
   if (
+    !ui.mochiPanel.hidden ||
     document.querySelector(
       "#intro-screen.show, #lesson-modal.show, #help-modal.show, " +
         "#allclear-screen.show, body.stage-menu-open",

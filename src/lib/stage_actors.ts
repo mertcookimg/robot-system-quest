@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { theme, themeColor } from "../core/theme";
+import { DEFAULT_ROBOT_COLOR, robotDetails } from "../core/robot_color";
+import { drawRobotShell } from "./draw";
 import { stageColor } from "./stage_colors";
 import { drawCanvasLabel } from "./canvas_text";
 
@@ -15,9 +17,16 @@ export interface RaceCarAppearance {
   isPlayer2?: boolean;
 }
 
-export function drawRaceCarBody(ctx: CanvasRenderingContext2D, r: RaceCarAppearance, t: number) {
+export function drawRaceCarBody(
+  ctx: CanvasRenderingContext2D,
+  r: RaceCarAppearance,
+  t: number,
+  paint?: string,
+) {
+  const custom = paint && paint !== DEFAULT_ROBOT_COLOR ? robotDetails(paint) : undefined;
+  const outline = custom?.outline ?? stageColor(r.outline);
   const px = (x: number, y: number, w: number, h: number, c: string) => {
-    ctx.fillStyle = stageColor(c);
+    ctx.fillStyle = c;
     ctx.fillRect(x, y, w, h);
   };
   const bob = Math.round(Math.sin((t + (r.isPlayer ? 0 : 1.7)) * 1.6));
@@ -26,40 +35,26 @@ export function drawRaceCarBody(ctx: CanvasRenderingContext2D, r: RaceCarAppeara
   ctx.save();
   ctx.translate(0, bob);
 
-  // Body (outline via 4-direction shift).
-  const sil = (color: string, dx = 0, dy = 0) => {
-    const row = (y: number, halfW: number) => px(-halfW + dx, y + dy, halfW * 2 + 1, 1, color);
-    row(-10, 6);
-    row(-9, 8);
-    row(-8, 9);
-    for (let y = -7; y <= 7; y++) row(y, 10);
-    row(8, 9);
-    row(9, 8);
-    row(10, 6);
-  };
-  sil(r.outline, 0, -1);
-  sil(r.outline, 0, 1);
-  sil(r.outline, -1, 0);
-  sil(r.outline, 1, 0);
-  sil(r.bodyColor);
+  drawRobotShell(ctx, outline, paint ?? stageColor(r.bodyColor));
   px(-9, 7, 19, 1, "rgba(0,0,0,0.22)");
 
   // Eyes — humans blink, AIs stay open.
   const blink = (r.isPlayer || r.isPlayer2) && Math.sin(t * 1.5) > 0.95;
   if (blink) {
-    px(2, -2, 2, 1, r.outline);
-    px(2, 2, 2, 1, r.outline);
+    px(2, -2, 2, 1, outline);
+    px(2, 2, 2, 1, outline);
   } else {
-    px(2, -3, 2, 2, r.outline);
-    px(2, 1, 2, 2, r.outline);
-    px(3, -3, 1, 1, "#ffffff");
-    px(3, 1, 1, 1, "#ffffff");
+    const highlight = custom?.highlight ?? "#ffffff";
+    px(2, -3, 2, 2, outline);
+    px(2, 1, 2, 2, outline);
+    px(3, -3, 1, 1, highlight);
+    px(3, 1, 1, 1, highlight);
   }
   // Forward accent.
-  px(10, -1, 1, 3, r.accent);
+  px(10, -1, 1, 3, custom?.marker ?? stageColor(r.accent));
   // Top and bottom tires (black lines).
-  px(-3, -11, 6, 1, r.outline);
-  px(-3, 10, 6, 1, r.outline);
+  px(-3, -11, 6, 1, outline);
+  px(-3, 10, 6, 1, outline);
 
   ctx.restore();
 }

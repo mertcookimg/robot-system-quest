@@ -16,6 +16,7 @@ export const StorageKeys = {
   mode: "robot_mode",
   lang: "robot_quest_lang_v1",
   theme: "robot_quest_theme_v1",
+  robotColor: "robot_quest_robot_color_v1",
 } as const;
 
 export type StorageValidator<T> = (value: unknown) => value is T;

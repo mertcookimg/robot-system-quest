@@ -120,6 +120,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  ui.mochiPanel.hidden = true;
   clear.close();
   help.close();
   intro.start();
@@ -139,6 +140,16 @@ after(async () => {
 });
 
 const blockers = [
+  {
+    name: "the MOCHI color picker",
+    open: () => {
+      ui.mochiPanel.hidden = false;
+    },
+    close: () => {
+      ui.mochiPanel.hidden = true;
+    },
+    active: () => ui.mochiPanel,
+  },
   { name: "Help", open: () => help.open(), close: () => help.close(), active: () => ui.helpModal },
   {
     name: "Home",
@@ -187,6 +198,22 @@ for (const blocker of blockers) {
     assert.deepEqual(rankings.getTopTimes(current.id), [12.5]);
   });
 }
+
+test("a first-visit briefing resumes after picking a color without reopening the stage", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  lesson.maybeAutoOpen("briefing-fixture", false, {
+    introOpen: false,
+    allclearOpen: false,
+    helpOpen: false,
+  });
+  ui.mochiPanel.hidden = false;
+  t.mock.timers.tick(220);
+  t.mock.timers.tick(500);
+  assert.equal(lesson.isOpen(), false);
+  ui.mochiPanel.hidden = true;
+  t.mock.timers.tick(220);
+  assert.equal(lesson.isOpen(), true);
+});
 
 test("waiting copies result options and keeps local 2P results unrecorded", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });

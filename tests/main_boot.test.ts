@@ -120,6 +120,9 @@ async function boot(t: TestContext, url: string, progress: Record<string, { star
   const modes = (await server.ssrLoadModule(
     "/src/core/modes.ts",
   )) as typeof import("../src/core/modes");
+  const guard = (await server.ssrLoadModule(
+    "/src/lib/input_guard.ts",
+  )) as typeof import("../src/lib/input_guard");
   await manager.whenStageReady();
   await new Promise<void>((resolve) => setImmediate(resolve));
   assert.equal(
@@ -127,12 +130,114 @@ async function boot(t: TestContext, url: string, progress: Record<string, { star
     true,
     "The full entry point must finish initializing its stage",
   );
-  return { manager, intro, menu, lesson, modes };
+  return { manager, intro, menu, lesson, modes, guard };
 }
 
 function homeCard(mode: "game" | "lesson"): HTMLButtonElement {
   return document.querySelector<HTMLButtonElement>(`.intro-mode[data-mode="${mode}"]`)!;
 }
+
+test("Home applies preset and custom MOCHI colors without starting a stage", async (t) => {
+  const { intro } = await boot(t, "http://localhost/?lang=ja");
+  const presets = Array.from(
+    document.querySelectorAll<HTMLInputElement>("#mochi-colors .mochi-swatches input"),
+  );
+  const custom = document.querySelector<HTMLInputElement>("#mochi-custom")!;
+  const saved = () => localStorage.getItem("robot_quest_robot_color_v1");
+  assert.equal(presets.length, 6);
+  assert.equal(presets[0].checked, true);
+  assert.equal(custom.value, "#fef3e8");
+  assert.equal(saved(), null);
+  presets[3].click();
+  assert.equal(saved(), presets[3].value);
+  assert.equal(custom.value, presets[3].value);
+  presets[3].focus();
+  intro.stepTab(1);
+  assert.ok(document.activeElement === custom);
+  custom.value = "#073a81";
+  custom.dispatchEvent(new Event("input", { bubbles: true }));
+  assert.equal(saved(), "#073a81");
+  assert.ok(presets.every((input) => !input.checked));
+  intro.stepTab(-1);
+  assert.ok(document.activeElement === presets[0]);
+  document.querySelector<HTMLButtonElement>("#intro-screen [data-lang=en]")!.click();
+  assert.equal(custom.getAttribute("aria-label"), "Choose a custom color");
+  assert.equal(custom.value, "#073a81");
+  presets[0].click();
+  assert.equal(saved(), "#fef3e8");
+  assert.equal(intro.isShown(), true);
+});
+
+test("the header MOCHI picker syncs with Home and pauses the current stage without restarting it", async (t) => {
+  const { manager, guard } = await boot(t, "http://localhost/?lang=ja");
+  localStorage.setItem("robot_quest_lesson_seen_v1", JSON.stringify(["delivery"]));
+  const home = document.querySelectorAll<HTMLInputElement>("#mochi-colors .mochi-swatches input");
+  const homeCustom = document.querySelector<HTMLInputElement>("#mochi-custom")!;
+  const toggle = document.querySelector<HTMLButtonElement>("#mochi-toggle")!;
+  const panel = document.getElementById("mochi-panel")!;
+  const header = panel.querySelectorAll<HTMLInputElement>(".mochi-swatches input");
+  const custom = panel.querySelector<HTMLInputElement>('input[type="color"]')!;
+  function checkPanel(open: boolean) {
+    assert.equal(panel.hidden, !open);
+    assert.equal(toggle.getAttribute("aria-expanded"), String(open));
+    assert.equal(guard.isStageSimulationPaused(), open);
+  }
+
+  home[1].click();
+  assert.match(toggle.title, /色/);
+  document.querySelector<HTMLButtonElement>("#intro-screen [data-lang=en]")!.click();
+  assert.match(toggle.title, /color/i);
+  homeCard("game").click();
+  await manager.whenStageReady();
+  const stage = manager.getCurrent();
+  const init = t.mock.method(stage, "init");
+  const reset = t.mock.method(stage, "reset");
+  checkPanel(false);
+  toggle.click();
+  checkPanel(true);
+  assert.notEqual(header[1].name, home[1].name);
+  assert.ok(header[1].checked && home[1].checked);
+  assert.equal(custom.value, home[1].value);
+  header[4].click();
+  assert.ok(header[4].checked && home[4].checked);
+  assert.equal(homeCustom.value, header[4].value);
+  assert.equal(custom.value, header[4].value);
+  checkPanel(true);
+
+  custom.focus();
+  custom.value = "#153ba9";
+  custom.dispatchEvent(new Event("input", { bubbles: true }));
+  assert.equal(homeCustom.value, "#153ba9");
+  assert.equal(localStorage.getItem("robot_quest_robot_color_v1"), "#153ba9");
+  assert.ok([...home, ...header].every((input) => !input.checked));
+  checkPanel(true);
+  custom.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  checkPanel(false);
+  assert.ok(document.activeElement === toggle);
+
+  toggle.click();
+  checkPanel(true);
+  assert.equal(custom.value, "#153ba9");
+  document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+  document.body.click();
+  checkPanel(false);
+  // Clicking a blank part of the palette can move keyboard focus to the page.
+  toggle.click();
+  (document.activeElement as HTMLElement).blur();
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  checkPanel(false);
+  assert.ok(document.activeElement === toggle);
+  toggle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+  window.dispatchEvent(new KeyboardEvent("keyup", { key: "ArrowUp" }));
+  assert.ok(document.activeElement !== toggle, "Space should stop driving after a movement key");
+  toggle.click();
+  checkPanel(true);
+  toggle.click();
+  checkPanel(false);
+  assert.ok(manager.getCurrent() === stage);
+  assert.equal(init.mock.callCount(), 0);
+  assert.equal(reset.mock.callCount(), 0);
+});
 
 test("Home boots the full catalog while loading only Delivery and keeping the root URL", async (t) => {
   const { manager, intro, lesson } = await boot(t, "http://localhost/");

@@ -209,7 +209,7 @@ export function maybeAutoOpen(
   if (isOpen()) return;
   cancelPendingAutoOpen();
   // Slight delay so it does not collide with stage transition animation.
-  pendingAutoOpen = setStageTimeout(() => {
+  const tryOpen = () => {
     pendingAutoOpen = null;
     if (isOpen() || loadSeen().has(stageId)) return;
     // The graph or another dialog may have opened during the delay. Keep that UI
@@ -221,11 +221,17 @@ export function maybeAutoOpen(
       )
     )
       return;
+    // Closing the color picker doesn't reload the stage or request a new briefing.
+    if (!ui.mochiPanel.hidden) {
+      pendingAutoOpen = setStageTimeout(tryOpen, 100);
+      return;
+    }
     // Only an introduction that actually opens automatically should reset
     // the experiment on dismissal; a manual explanation preserves its state.
     autoOpenedFor = stageId;
     open(stageId);
-  }, 220);
+  };
+  pendingAutoOpen = setStageTimeout(tryOpen, 220);
 }
 
 export function setupLessonModal(

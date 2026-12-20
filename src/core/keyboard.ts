@@ -7,6 +7,7 @@
 // stacks visually.
 
 import * as input from "./input";
+import { ui } from "./dom";
 import * as intro from "./intro";
 import * as help from "./help";
 import * as lessonModal from "./lesson_modal";
@@ -47,6 +48,15 @@ export function setupKeyboard(deps: Deps): void {
     // and results (for example Alt+Left must not change the selected lesson).
     // Shift stays allowed for reverse Tab navigation, boost and "?".
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    // Escape also works after a click on palette padding or a touchpad key.
+    if (!ui.mochiPanel.hidden) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        ui.mochiToggle.click();
+      }
+      return;
+    }
 
     // 1. Intro: ←→ pick GAME/LESSON, Space/Enter confirm.
     if (intro.isShown()) {
@@ -213,6 +223,10 @@ export function setupKeyboard(deps: Deps): void {
     }
 
     if (isStageInteractionBlocked()) return;
+    // Once driving resumes, Space must stop the robot, not reopen the picker.
+    if (e.target === ui.mochiToggle && PREVENT_KEYS.includes(e.key.toLowerCase())) {
+      ui.mochiToggle.blur();
+    }
     if (isNavpadActive() && onNavpadKeyDown(e.key)) {
       e.preventDefault();
       return;

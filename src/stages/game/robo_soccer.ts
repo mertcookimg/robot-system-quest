@@ -10,6 +10,7 @@ import { drawCanvasLabel } from "../../lib/canvas_text";
 // First to 3 wins. Multi-robot extension of the ROS 2 lesson: cmd_vel
 // teleop + /ball/pose subscribe.
 import { W, H, type Stage, type GameContext } from "../../types";
+import { DEFAULT_ROBOT_COLOR, getRobotColor } from "../../core/robot_color";
 import { theme, withA, getTheme, themeColor } from "../../core/theme";
 
 import { defineStage } from "../../core/stage_def";
@@ -1152,7 +1153,7 @@ export function makeRoboSoccer(): Stage {
     c.rotate(b.theta);
     c.save();
     c.scale(scale, scale);
-    drawRobotBody(c, 0, elapsed);
+    drawRobotBody(c, 0, elapsed, b === bots[0] ? getRobotColor() : DEFAULT_ROBOT_COLOR);
     c.restore();
     c.restore();
 

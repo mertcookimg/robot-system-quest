@@ -9,6 +9,7 @@ import { stageColor } from "../../lib/stage_colors";
 // Move the batting reticle onto the incoming pitch, then swing at the plate.
 // The simulated vision node publishes a predicted crossing point for each pitch.
 import { H, W, type GameContext, type Stage } from "../../types";
+import { DEFAULT_ROBOT_COLOR } from "../../core/robot_color";
 import { defineStage } from "../../core/stage_def";
 import { t, tx } from "../../i18n";
 import { clearBackground, drawHint, drawRobotBody } from "../../lib/draw";
@@ -823,7 +824,7 @@ export function makeRoboBaseball(): Stage {
     // Reuse the same mascot body as the movement games, facing the batter.
     c.save();
     c.scale(2.35, 2.35);
-    drawRobotBody(c, 0, animTime);
+    drawRobotBody(c, 0, animTime, DEFAULT_ROBOT_COLOR);
     c.restore();
 
     // A small pop-out pitching arm is the only baseball-specific attachment.

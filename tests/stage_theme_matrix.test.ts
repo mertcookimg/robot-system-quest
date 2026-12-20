@@ -280,6 +280,26 @@ for (const { category, id } of sources) {
       assert.ok(firstControl.isConnected, "Theme switching must preserve existing controls");
       assert.equal(document.activeElement, firstControl, "Theme switching must preserve focus");
     }
+    if (category === "game" && id !== "robo_kitchen") {
+      const { setRobotColor, DEFAULT_ROBOT_COLOR } = await server.ssrLoadModule(
+        "/src/core/robot_color.ts",
+      );
+      const { drawRobotBody } = await server.ssrLoadModule("/src/lib/draw.ts");
+      const paint = "#2b93c7";
+      const count = (colors: string[]) => colors.filter((color) => color === paint).length;
+      setRobotColor(paint);
+      try {
+        recording.colors.length = 0;
+        drawRobotBody(ctx);
+        const oneRobot = count(recording.colors);
+        assert.ok(oneRobot > 0);
+        // Swarm draws the active robot above and below fog. Racing includes a ranking swatch.
+        const expected = oneRobot * (id === "swarm_rescue" ? 2 : 1) + (id === "racing" ? 1 : 0);
+        assert.equal(count(drawColors()), expected, `${id} must recolor only the player`);
+      } finally {
+        setRobotColor(DEFAULT_ROBOT_COLOR);
+      }
+    }
     stage!.update(0.1);
     stage!.reset();
     stage!.update(0.1);

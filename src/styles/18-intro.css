@@ -25,6 +25,12 @@
   pointer-events: auto;
 }
 
+@media (forced-colors: active) {
+  .intro-screen {
+    background: Canvas;
+  }
+}
+
 /* Do not expose the scroll position of the stage page behind Home. */
 body.intro-open {
   height: 100vh;

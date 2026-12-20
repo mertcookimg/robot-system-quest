@@ -10,6 +10,7 @@ import { drawCanvasLabel } from "../../lib/canvas_text";
 // ROS 2 hook: multi-robot pursuit — each agent publishes /<name>/pose on a
 // shared topic, opponents subscribe to compute reactive control.
 import { W, H, type Stage, type GameContext } from "../../types";
+import { DEFAULT_ROBOT_COLOR, getRobotColor } from "../../core/robot_color";
 import { theme, withA, getTheme, themeColor } from "../../core/theme";
 
 import { defineStage } from "../../core/stage_def";
@@ -944,7 +945,7 @@ export function makeTagChase(): Stage {
     c.rotate(b.theta);
     c.save();
     c.scale(scale, scale);
-    drawRobotBody(c, 0, elapsed);
+    drawRobotBody(c, 0, elapsed, b === runner ? getRobotColor() : DEFAULT_ROBOT_COLOR);
     c.restore();
     c.restore();
 

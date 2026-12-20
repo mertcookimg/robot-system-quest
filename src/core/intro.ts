@@ -90,7 +90,9 @@ export function stepFocus(d: -1 | 1): void {
 export function stepTab(d: -1 | 1): void {
   if (!isShown()) return;
   const controls = [
-    ...ui.introScreen.querySelectorAll<HTMLElement>("button:not(:disabled), a[href]"),
+    ...ui.introScreen.querySelectorAll<HTMLElement>(
+      'button:not(:disabled), a[href], input:not([tabindex="-1"])',
+    ),
   ];
   if (!controls.length) return;
   const current = controls.indexOf(document.activeElement as HTMLElement);

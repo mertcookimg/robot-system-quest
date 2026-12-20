@@ -28,6 +28,7 @@ import {
   isShown as isIntroShown,
 } from "./core/intro";
 import { setupIntroRobot } from "./core/intro_robot";
+import { setupRobotColorPicker } from "./core/robot_color_picker";
 import { setupHelp, isOpen as isHelpOpen } from "./core/help";
 import { setupLessonModal } from "./core/lesson_modal";
 import { setupAllClear, show as showAllClear, isOpen as isAllClearOpen } from "./core/allclear";
@@ -178,6 +179,7 @@ setupIntro({
     });
   },
 });
+setupRobotColorPicker();
 setupIntroRobot();
 setupHelp();
 setupLessonModal(getCurrentId, resetCurrent, getCurrent);

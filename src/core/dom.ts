@@ -53,6 +53,8 @@ export const ui = {
 
   // Toggle buttons
   homeToggle: $<HTMLElement>("home-toggle"),
+  mochiToggle: $<HTMLButtonElement>("mochi-toggle"),
+  mochiPanel: $<HTMLElement>("mochi-panel"),
   audioToggle: $<HTMLElement>("audio-toggle"),
   ghostToggle: $<HTMLElement>("ghost-toggle"),
 

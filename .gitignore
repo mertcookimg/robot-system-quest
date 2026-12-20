@@ -2,10 +2,18 @@
 node_modules/
 dist/
 .vite/
+.vite-temp/
+vite.config.ts.timestamp-*.mjs
 *.tsbuildinfo
 
-# Test output
+# Local test output and Playwright browser state
 coverage/
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/
+/output/playwright/
 
 # Generated source is versioned: src/core/stages.generated.json, src/guide/stages.generated.json,
 # src/lib/vla_weights.ts, and src/lib/world_model_weights.ts.

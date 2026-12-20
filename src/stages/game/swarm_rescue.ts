@@ -8,6 +8,7 @@ import { drawCanvasLabel } from "../../lib/canvas_text";
 // swarm_rescue — coordinate three friendly robots to find lost mini-bots and
 // bring them back to the charging station.
 import { W, H, type GameContext, type Stage } from "../../types";
+import { DEFAULT_ROBOT_COLOR, getRobotColor } from "../../core/robot_color";
 import { defineStage } from "../../core/stage_def";
 import { clearBackground, drawGrid, drawHint, drawRobotBody } from "../../lib/draw";
 import { Particles } from "../../lib/particles";
@@ -458,7 +459,8 @@ export function makeSwarmRescue(): Stage {
       c.arc(0, 0, 19, 0, Math.PI * 2);
       c.fill();
     }
-    drawRobotBody(c, !b.connected ? 0.4 : 0, animTime);
+    const color = i === active ? getRobotColor() : DEFAULT_ROBOT_COLOR;
+    drawRobotBody(c, !b.connected ? 0.4 : 0, animTime, color);
     c.restore();
     c.fillStyle = stageColor(b.color);
     c.font = "800 8px ui-monospace,monospace";

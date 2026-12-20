@@ -3,6 +3,7 @@
 
 // Common Canvas-2D drawing utilities shared by every stage.
 import { W, H, type Particle } from "../types";
+import { DEFAULT_ROBOT_COLOR, getRobotColor, robotDetails } from "../core/robot_color";
 import { getTheme, theme, withA } from "../core/theme";
 import { reportCanvasHint, reportCanvasTimer } from "./canvas_readout";
 import { rosAngularFromCanvas } from "./control_math";
@@ -88,15 +89,35 @@ export function drawZone(
   ctx.restore();
 }
 
-export function drawRobotBody(ctx: CanvasRenderingContext2D, bumpFlash = 0, animTime = 0) {
-  const hurt = bumpFlash > 0;
+/** Overlap solid rectangles so rotation and fractional scaling cannot open
+ * hairline gaps between pixel rows. The outline extends one pixel on each side. */
+export function drawRobotShell(ctx: CanvasRenderingContext2D, outline: string, body: string) {
+  ctx.fillStyle = outline;
+  ctx.fillRect(-11, -7, 23, 15);
+  ctx.fillRect(-10, -8, 21, 17);
+  ctx.fillRect(-9, -9, 19, 19);
+  ctx.fillRect(-8, -10, 17, 21);
+  ctx.fillRect(-6, -11, 13, 23);
+  ctx.fillStyle = body;
+  ctx.fillRect(-10, -7, 21, 15);
+  ctx.fillRect(-9, -8, 19, 17);
+  ctx.fillRect(-8, -9, 17, 19);
+  ctx.fillRect(-6, -10, 13, 21);
+}
 
-  // Limited palette: only 5 colors.
-  const OUT = hurt ? "#5e1f3e" : "#2d2540";
-  const BODY = hurt ? "#fda4af" : "#fef3e8";
-  const BODY_LO = hurt ? "#fb7185" : "#e8d5c4";
-  const ACCENT = hurt ? "#fb7185" : "#7dd3fc";
-  const CHEEK = hurt ? "#fb7185" : "#f7a8c4";
+export function drawRobotBody(
+  ctx: CanvasRenderingContext2D,
+  bumpFlash = 0,
+  animTime = 0,
+  color = getRobotColor(),
+) {
+  const hurt = bumpFlash > 0;
+  const custom = !hurt && color !== DEFAULT_ROBOT_COLOR ? robotDetails(color) : undefined;
+  const OUT = hurt ? "#5e1f3e" : (custom?.outline ?? "#2d2540");
+  const BODY = hurt ? "#fda4af" : color;
+  const BODY_LO = hurt ? "#fb7185" : (custom?.shade ?? "#e8d5c4");
+  const ACCENT = hurt ? "#fb7185" : (custom?.marker ?? "#7dd3fc");
+  const CHEEK = hurt ? "#fb7185" : (custom?.cheek ?? "#f7a8c4");
 
   const px = (x: number, y: number, w: number, h: number, c: string) => {
     ctx.fillStyle = c;
@@ -112,25 +133,7 @@ export function drawRobotBody(ctx: CanvasRenderingContext2D, bumpFlash = 0, anim
   ctx.save();
   ctx.translate(0, bob);
 
-  // -- Body (compact pixel-rounded rectangle).
-  // Outline silhouette.
-  const sil = (color: string, dx = 0, dy = 0) => {
-    const row = (y: number, halfW: number) => px(-halfW + dx, y + dy, halfW * 2 + 1, 1, color);
-    row(-10, 6);
-    row(-9, 8);
-    row(-8, 9);
-    for (let y = -7; y <= 7; y++) row(y, 10);
-    row(8, 9);
-    row(9, 8);
-    row(10, 6);
-  };
-  // 1px outline via 4-direction shift.
-  sil(OUT, 0, -1);
-  sil(OUT, 0, 1);
-  sil(OUT, -1, 0);
-  sil(OUT, 1, 0);
-  // Main color.
-  sil(BODY);
+  drawRobotShell(ctx, OUT, BODY);
   // One-line shadow at the bottom edge.
   px(-9, 7, 19, 1, BODY_LO);
 
@@ -154,8 +157,9 @@ export function drawRobotBody(ctx: CanvasRenderingContext2D, bumpFlash = 0, anim
     px(2, -3, 2, 2, OUT);
     px(2, 1, 2, 2, OUT);
     // 1px highlight.
-    px(3, -3, 1, 1, "#ffffff");
-    px(3, 1, 1, 1, "#ffffff");
+    const highlight = custom?.highlight ?? "#ffffff";
+    px(3, -3, 1, 1, highlight);
+    px(3, 1, 1, 1, highlight);
   }
 
   // -- Cheeks (1x1 pink dots).

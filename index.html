@@ -67,6 +67,16 @@
       <div class="intro-bg"></div>
       <div class="intro-card">
         <div class="intro-language-row">
+          <div id="mochi-colors" role="group" aria-labelledby="mochi-color-title">
+            <canvas width="64" height="64" aria-hidden="true"></canvas>
+            <span id="mochi-color-title">
+              <span class="i18n-ja">MOCHIの色</span><span class="i18n-en">MOCHI color</span>
+            </span>
+            <div class="mochi-swatches"></div>
+            <label class="mochi-custom">
+              <input id="mochi-custom" type="color" />
+            </label>
+          </div>
           <div class="theme-switcher" data-theme-switcher role="group" aria-label="表示テーマ">
             <button type="button" data-theme-option="light" aria-pressed="false">
               <span aria-hidden="true">☀</span><span data-theme-label>ライト</span>
@@ -254,6 +264,21 @@
             >
               <span class="ba-by">by</span><span class="ba-name">Masato Kobayashi</span>
             </a>
+          </div>
+        </div>
+        <div id="mochi-picker">
+          <button type="button" id="mochi-toggle" aria-expanded="false" aria-controls="mochi-panel">
+            <canvas width="64" height="64" aria-hidden="true"></canvas>
+            <span class="i18n-ja">MOCHIの色</span><span class="i18n-en">MOCHI color</span>
+            <svg class="header-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+          <div id="mochi-panel" role="group" aria-labelledby="mochi-toggle" hidden>
+            <div class="mochi-swatches"></div>
+            <label class="mochi-custom">
+              <input type="color" />
+            </label>
           </div>
         </div>
         <div class="header-preferences" role="group" aria-label="表示と言語">

@@ -41,7 +41,7 @@ export function isStageSimulationPaused(): boolean {
   return (
     isPageInactive() ||
     !!document.querySelector(
-      "#intro-screen.show, #lesson-modal.show, #help-modal.show, #clear-overlay.show, " +
+      "#intro-screen.show, #mochi-panel:not([hidden]), #lesson-modal.show, #help-modal.show, #clear-overlay.show, " +
         "#allclear-screen.show, body.stage-menu-open, body.stage-loading",
     )
   );

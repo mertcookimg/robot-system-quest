@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { getTheme, theme, withA } from "../core/theme";
+import { DEFAULT_ROBOT_COLOR } from "../core/robot_color";
 import { clearBackground, drawGrid, drawRobotBody } from "../lib/draw";
 
 /** All previews share one composition, independent of their CSS or pixel size. */
@@ -116,7 +117,7 @@ function robotFrame(time: number): HTMLCanvasElement | undefined {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   ctx.translate(16, 16);
-  drawRobotBody(ctx, 0, time);
+  drawRobotBody(ctx, 0, time, DEFAULT_ROBOT_COLOR);
   robotFrames.set(key, canvas);
   return canvas;
 }
@@ -141,7 +142,7 @@ export function bot(
   if (frame) {
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(frame, -16, -16);
-  } else drawRobotBody(ctx, 0, time);
+  } else drawRobotBody(ctx, 0, time, DEFAULT_ROBOT_COLOR);
   ctx.restore();
 }
 

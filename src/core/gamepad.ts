@@ -201,6 +201,13 @@ export function poll(dt = 1 / 60): void {
     return;
   }
 
+  if (!ui.mochiPanel.hidden) {
+    if (pad.buttons[1]?.pressed && !prevButtons[1]) ui.mochiToggle.click();
+    input.clearPad();
+    prevButtons = pad.buttons.map((b) => b.pressed);
+    return;
+  }
+
   // 0. Intro / Home screen: ←→ pick GAME/LESSON, A or Start confirms.
   if (intro.isShown()) {
     const a = pad.buttons[0]?.pressed ?? false;

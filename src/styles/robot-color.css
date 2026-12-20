@@ -1,0 +1,204 @@
+/* Copyright 2026 Masato Kobayashi */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+#mochi-colors,
+.mochi-swatches {
+  display: flex;
+  align-items: center;
+}
+#mochi-colors {
+  margin-right: auto;
+  padding: 0 6px 0 2px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--fg-mid);
+}
+#mochi-colors canvas {
+  width: 40px;
+  height: 40px;
+  image-rendering: pixelated;
+}
+#mochi-color-title {
+  margin-right: 8px;
+  white-space: nowrap;
+}
+.mochi-swatches input,
+.mochi-custom {
+  position: relative;
+  display: grid;
+  place-items: center;
+  appearance: none;
+  width: clamp(30px, 8.5vw, 36px);
+  height: 42px;
+  margin: 0;
+  padding: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.mochi-swatches input:focus-visible {
+  outline-offset: -1px;
+  outline-width: 2px;
+}
+.mochi-swatches input::before,
+.mochi-custom::before {
+  content: "";
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--paint);
+  box-shadow: inset 0 0 0 1px rgba(45, 37, 64, 0.18);
+}
+.mochi-swatches input:checked::before,
+.mochi-swatches input:hover::before,
+.mochi-custom:hover::before,
+.custom-selected .mochi-custom::before {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.mochi-swatches input:checked::after {
+  content: "";
+  position: absolute;
+  width: 9px;
+  height: 5px;
+  border: solid #2d2540;
+  border-width: 0 0 2px 2px;
+  transform: translateY(-1px) rotate(-45deg);
+}
+.mochi-custom::before {
+  background: conic-gradient(#f7a6b5, #f6ca75, #92d9bc, #94c6ed, #bfafe5, #f7a6b5);
+}
+.custom-selected .mochi-custom::after {
+  content: "";
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--paint);
+  pointer-events: none;
+}
+.mochi-custom input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.mochi-custom:focus-within {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 840px) {
+  .intro-language-row {
+    justify-content: center;
+    gap: 8px;
+  }
+  #mochi-colors {
+    flex-basis: 100%;
+    justify-content: center;
+    background: transparent;
+    border: 0;
+  }
+}
+@media (max-width: 440px) {
+  #mochi-color-title {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+
+/* The same swatches open below the current robot on games and lessons. */
+#mochi-picker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  margin-left: auto;
+  flex: none;
+}
+#mochi-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: var(--panel-2);
+  color: var(--fg-mid);
+  padding: 0 8px 0 3px;
+  min-height: 40px;
+  font: 650 14px/1.3 var(--sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+#mochi-toggle canvas {
+  width: 34px;
+  height: 34px;
+  image-rendering: pixelated;
+}
+#mochi-toggle:hover,
+#mochi-toggle[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+#mochi-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+#mochi-panel:not([hidden]) {
+  display: flex;
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 25;
+  width: max-content;
+  padding: 4px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: var(--shadow-soft);
+}
+
+/* An outside press closes the picker without placing a goal or operating the arm. */
+body:has(#mochi-panel:not([hidden]))::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+.app-header:has(#mochi-panel:not([hidden])) {
+  position: relative;
+  z-index: 41;
+}
+
+@media (forced-colors: active) {
+  /* Preserve the paint samples, leaving focus and selection rings to the system. */
+  .mochi-swatches input::before,
+  .mochi-custom::before,
+  .mochi-custom::after {
+    forced-color-adjust: none;
+    --accent: CanvasText;
+  }
+}
+
+@media (min-width: 681px) and (max-width: 790px), (max-width: 440px) {
+  #mochi-toggle span {
+    display: none;
+  }
+  #mochi-toggle {
+    gap: 0;
+    padding-right: 4px;
+  }
+}
+@media (max-width: 680px) {
+  .header-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .header-preferences {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+  }
+}

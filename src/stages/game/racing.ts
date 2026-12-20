@@ -9,6 +9,7 @@ import { drawRaceCarBody } from "../../lib/stage_actors";
 // ROS 2 hook: Nav2 / FollowPath Action — autonomously following a
 // pre-planned path.
 import { W, H, type Stage, type GameContext } from "../../types";
+import { getRobotColor } from "../../core/robot_color";
 import { theme, withA, getTheme, themeColor } from "../../core/theme";
 
 import { defineStage } from "../../core/stage_def";
@@ -743,7 +744,7 @@ export function makeGrandPrix(): Stage {
     ctx.save();
     ctx.translate(r.x, r.y);
     ctx.rotate(r.theta);
-    drawRaceCarBody(ctx, r, t);
+    drawRaceCarBody(ctx, r, t, r.isPlayer ? getRobotColor() : undefined);
     ctx.restore();
     // Name tag.
     ctx.save();
@@ -918,7 +919,11 @@ export function makeGrandPrix(): Stage {
     ctx.fillText("RANKING", x + 8, y + 12);
     ranked.forEach((rr, i) => {
       const ry = y + 22 + i * 18;
-      ctx.fillStyle = stageColor(rr.bodyColor);
+      if (rr.isPlayer) {
+        ctx.fillStyle = theme.fg;
+        ctx.fillRect(x + 7, ry - 1, 8, 8);
+      }
+      ctx.fillStyle = rr.isPlayer ? getRobotColor() : stageColor(rr.bodyColor);
       ctx.fillRect(x + 8, ry, 6, 6);
       ctx.fillStyle = stageColor(rr.isPlayer ? COLORS.ACCENT : COLORS.FG_DIM);
       ctx.font = "700 10px ui-monospace, monospace";

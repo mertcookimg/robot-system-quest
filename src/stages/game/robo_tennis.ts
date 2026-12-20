@@ -10,6 +10,7 @@ import { drawCanvasLabel } from "../../lib/canvas_text";
 // The ball has height, gravity, bounces and net collisions; the tracker
 // publishes its 3D pose while the player moves and times racket swings.
 import { H, W, type GameContext, type Stage } from "../../types";
+import { DEFAULT_ROBOT_COLOR, getRobotColor } from "../../core/robot_color";
 import { defineStage } from "../../core/stage_def";
 import { onLangChange, t, tx } from "../../i18n";
 import { clearBackground, drawHint, drawRobotBody } from "../../lib/draw";
@@ -836,7 +837,7 @@ export function makeRoboTennis(): Stage {
     c.translate(robot.x, robot.y);
     c.rotate(facing);
     c.scale(1.75, 1.75);
-    drawRobotBody(c, 0, animTime);
+    drawRobotBody(c, 0, animTime, side === "player" ? getRobotColor() : DEFAULT_ROBOT_COLOR);
     c.restore();
 
     const swingProgress = robot.swing > 0 ? 1 - robot.swing / SWING_WINDOW : 0;
