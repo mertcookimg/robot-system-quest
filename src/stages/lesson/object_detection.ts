@@ -12,7 +12,11 @@ import { defineStage } from "../../core/stage_def";
 import { lessonFlow } from "../../learning/lesson_flow";
 import { drawHint, COLORS, clearBackground } from "../../lib/draw";
 import { rosAngularFromCanvas } from "../../lib/control_math";
-import { setupBlockProgram, type BlockProgramHandle } from "../../lib/block_program";
+import {
+  setupBlockProgram,
+  stepBlockParameter,
+  type BlockProgramHandle,
+} from "../../lib/block_program";
 import {
   createCameraMission,
   type CameraTarget,
@@ -169,7 +173,15 @@ export function makeObjectDetection(): Stage {
     panel.innerHTML = `
       <h3 id="object-detection-readout-title"></h3>
       <dl class="object-detection-metrics">
-        ${["model", "threshold", "captured", "latency", "linear", "angular", "clean", "comparison"]
+        <div class="object-detection-filter">
+          <dt data-label="threshold"></dt>
+          <dd>
+            <button type="button" data-step="-1">−</button>
+            <span data-value="threshold"></span>
+            <button type="button" data-step="1">＋</button>
+          </dd>
+        </div>
+        ${["model", "captured", "latency", "linear", "angular", "clean", "comparison"]
           .map((key) => `<div><dt data-label="${key}"></dt><dd data-value="${key}"></dd></div>`)
           .join("")}
       </dl>
@@ -182,11 +194,25 @@ export function makeObjectDetection(): Stage {
     `;
     view.appendChild(panel);
     readoutEl = panel;
+    const decrease = panel.querySelector<HTMLButtonElement>('[data-step="-1"]')!;
+    const increase = panel.querySelector<HTMLButtonElement>('[data-step="1"]')!;
+    function adjustThreshold(direction: -1 | 1) {
+      // As in runPipeline, the last filter supplies the effective threshold.
+      const filters = document.querySelectorAll<HTMLInputElement>(
+        '#be-program input[id$="-threshold"]',
+      );
+      const input = filters[filters.length - 1];
+      if (input) stepBlockParameter(input, direction);
+    }
+    decrease.onclick = () => adjustThreshold(-1);
+    increase.onclick = () => adjustThreshold(1);
     const localize = () => {
       panel.querySelector("h3")!.textContent = tx("検出結果", "Detection results");
+      decrease.setAttribute("aria-label", tx("thresholdを下げる", "Lower threshold"));
+      increase.setAttribute("aria-label", tx("thresholdを上げる", "Raise threshold"));
       const labels: Record<string, string> = {
         model: tx("モデル", "Model"),
-        threshold: tx("信頼度の閾値", "Confidence threshold"),
+        threshold: tx("threshold（閾値）", "Confidence threshold"),
         captured: tx("見つけた物体", "Objects found"),
         latency: tx("処理時間（疑似）", "Latency (simulated)"),
         linear: tx("前進速度", "Linear speed"),
@@ -211,6 +237,9 @@ export function makeObjectDetection(): Stage {
 
   function refreshReadout(message?: ReturnType<typeof detectionMessage>) {
     if (!readoutEl) return;
+    const filter = readoutEl.querySelector<HTMLElement>(".object-detection-filter")!;
+    const hasFilter = program.some((block) => block.kind === "confidence_filter");
+    if (filter.hidden === hasFilter) filter.hidden = !hasFilter;
     const values: Record<string, string> = {
       model: MODELS[lastModel],
       threshold: lastThreshold.toFixed(2),
@@ -368,6 +397,22 @@ export function makeObjectDetection(): Stage {
     bp = setupBlockProgram<Block>({
       program,
       paletteHint: t("object_detection.palette_hint"),
+      operationHint: () => {
+        if (!program.some((b) => b.kind === "obj"))
+          return tx(
+            "detectを追加すると検出が始まります。",
+            "Add detect to start detecting objects.",
+          );
+        if (!program.some((b) => b.kind === "confidence_filter"))
+          return tx(
+            "confidence_filterを追加すると、残す枠を絞れます。",
+            "Add confidence_filter to choose which boxes to keep.",
+          );
+        return tx(
+          "modelで検出器を選択。thresholdの＋ / −で残す枠を調整。変更はすぐ反映され、RUNで最初からやり直せます。",
+          "Choose a detector with model. Use threshold + / − to filter boxes. Changes apply immediately. RUN restarts.",
+        );
+      },
       blockKinds: [
         {
           kind: "obj",
@@ -375,7 +420,9 @@ export function makeObjectDetection(): Stage {
           args: "model 0=n..4=x",
           defaults: () => defaultBlock("obj"),
           params: (b) =>
-            b.kind === "obj" ? [{ key: "model", value: b.model, step: 1, unit: "0..4" }] : [],
+            b.kind === "obj"
+              ? [{ key: "model", value: b.model, step: 1, min: 0, max: 4, unit: "0..4" }]
+              : [],
         },
         {
           kind: "confidence_filter",
@@ -384,7 +431,7 @@ export function makeObjectDetection(): Stage {
           defaults: () => defaultBlock("confidence_filter"),
           params: (b) =>
             b.kind === "confidence_filter"
-              ? [{ key: "threshold", value: b.threshold, step: 0.05, unit: "0..1" }]
+              ? [{ key: "threshold", value: b.threshold, step: 0.05, min: 0, max: 1, unit: "0..1" }]
               : [],
         },
       ],
@@ -553,7 +600,77 @@ export function makeObjectDetection(): Stage {
     // ------ Right pane: camera + detections ------
     drawRightPanel(c);
 
-    drawHint(c, t("object_detection.hint"));
+    drawHint(c, detectionHint());
+  }
+
+  function detectionHint(): string {
+    if (!program.some((block) => block.kind === "obj"))
+      return tx(
+        "detectを追加してカメラの映像から対象を探そう。",
+        "Add detect to find targets in the camera image.",
+      );
+    const hasFilter = program.some((block) => block.kind === "confidence_filter");
+    const falseBox = detections.some((d) => !d.isReal);
+    const target =
+      detections.find((d) => d.isReal && d.conf > FALSE_BOX.conf) ??
+      detections.find((d) => d.isReal);
+    if (mission.allCaptured() && cleanTargets.size === OBJECTS.length && (compared || !falseBox))
+      return compared
+        ? tx(
+            "全対象を誤検出なしで捕捉。GOALに進もう。",
+            "All targets captured without false boxes. Drive to GOAL.",
+          )
+        : tx(
+            "全対象を捕捉。比較するならGOALの前に停止し、thresholdを下げて誤検出 chair も映そう。",
+            "All captured. To compare before GOAL, stop and lower threshold to include the false chair.",
+          );
+    if (!compared && hasFilter && stationaryFalse) {
+      if (!target)
+        return tx(
+          "対象の枠も消えました。停止したままthresholdを少し下げよう。",
+          "The target disappeared too. Stay still and lower threshold slightly.",
+        );
+      if (falseBox && target.conf <= FALSE_BOX.conf)
+        return tx(
+          "対象のスコアが誤検出以下です。近づくかmodelを上げてから再び停止しよう。",
+          "The target scores no higher than the false chair. Move closer or increase model, then stop.",
+        );
+      if (falseBox)
+        return tx(
+          `停止中 · ${target.cls} ${target.conf.toFixed(2)} と誤検出 chair。thresholdだけを上げ、対象を残そう。`,
+          `Stopped · ${target.cls} ${target.conf.toFixed(2)} and false chair. Raise only threshold and keep the target.`,
+        );
+    }
+    if (mission.tuneMode)
+      return tx(
+        "🎮 設定を調整中。Yで走行に戻ります。",
+        "🎮 Tuning settings. Press Y to drive again.",
+      );
+    if (!compared && hasFilter && target && falseBox)
+      return tx(
+        "対象と誤検出 chair が映っています。キーやスティックを離して停止しよう。",
+        "Target and false chair in view. Release the controls to stop.",
+      );
+    if (!compared && hasFilter && target && !falseBox)
+      return tx(
+        "比較するには、停止してthresholdを下げ、誤検出 chair も映そう。",
+        "To compare, stop and lower threshold until the false chair appears too.",
+      );
+    if (mission.allCaptured() && !compared)
+      return tx("全対象を捕捉。GOALに進もう。", "All targets captured. Drive to GOAL.");
+    if (!target && lastThreshold > Math.min(0.99, MODEL_CONF_MUL[lastModel]))
+      return tx(
+        "枠がありません。thresholdを下げるか、modelを変えてみよう。",
+        "No boxes. Lower threshold or try a different model.",
+      );
+    if (compared) {
+      const missing = OBJECTS.filter((_, i) => !cleanTargets.has(i)).map((obj) => obj.label);
+      return tx(
+        `比較完了 · 誤検出なしで捉えよう · 残り ${missing.join(" ")}`,
+        `Compared · Capture without false boxes · Left ${missing.join(" ")}`,
+      );
+    }
+    return t("object_detection.hint");
   }
 
   function drawRightPanel(c: CanvasRenderingContext2D) {
@@ -741,7 +858,7 @@ export default defineStage({
   },
   strings: {
     ja: {
-      hint: "thresholdは残すスコアの下限。modelは模擬検出器の設定。1つずつ変えて比較しましょう。",
+      hint: "← → / A Dで対象を正面に。↑ / Wで接近し、枠が出たら停止。🎮 Yで設定。",
       palette_hint: "detect（model）→ confidence_filter（threshold）で物体を検出",
       remaining: "残り{n}個のClassを検出してください",
       run_msg: "遠隔操作中 — 検出器ですべてのClassを見つけてGOALへ",
@@ -750,7 +867,7 @@ export default defineStage({
       tip: "物体検出器ですべてのClassを検出 → すべて検出したらGOALへ",
     },
     en: {
-      hint: "threshold sets the minimum retained score; model selects the simulated detector. Change one at a time.",
+      hint: "Turn with ← → / A D. Drive with ↑ / W and stop when a target appears. 🎮 Y to tune.",
       palette_hint: "detect(model) → confidence_filter(threshold) detection pipeline",
       remaining: "{n} class(es) remaining",
       run_msg: "Teleop active — find all classes with the detector and reach GOAL",

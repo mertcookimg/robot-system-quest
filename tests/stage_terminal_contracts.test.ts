@@ -1018,7 +1018,7 @@ for (const [id, topic] of [
     advance(stage);
     const before = monitor.recentMessages(topic, 1)[0]?.msg;
     assert.ok(before, "Arm state is observable before motion");
-    hold(stage, "w");
+    hold(stage, "arrowup");
     const after = monitor.recentMessages(topic, 1)[0]?.msg;
     assert.notEqual(after, before, "Moving the arm must change its observed state");
     expectTopics("/joint_states");

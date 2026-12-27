@@ -2,22 +2,27 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { onLangChange, tx } from "../i18n";
+import { addQuizQuestion, createQuizPanel, type Question } from "./lesson_quiz";
 
 type Copy = readonly [ja: string, en: string];
-interface Question {
-  prompt: Copy;
-  options: readonly [Copy, Copy, Copy];
-  correct: 0 | 1 | 2;
-  explanation: Copy;
-}
 interface Challenge {
   goal: Copy;
+  deadline: Copy;
+  tip: Copy;
   questions: readonly [Question, Question];
 }
 
 const challenges = {
   pubsub_builder: {
-    goal: ["速度のTopicをつないでゴール", "Connect the velocity topic and reach the goal"],
+    goal: [
+      "左右の丸をつないで速度のTopicでゴールする",
+      "Connect the velocity topic using the two circles and reach the goal",
+    ],
+    deadline: ["ゴールでの自動クリア前に", "Before finishing the run"],
+    tip: [
+      "丸をつなぐと自動でゴールへ進みます。先にクイズを解くと安心です。",
+      "The robot drives to the goal as soon as you connect the circles. Try the quiz first.",
+    ],
     questions: [
       {
         prompt: [
@@ -55,8 +60,13 @@ const challenges = {
   },
   service_builder: {
     goal: [
-      "移動前後の距離を比べ、通信方法を選ぶ",
-      "Compare readings before and after moving, then choose how to communicate",
+      "移動前後の距離を比べ、通信方法を選んで「L2を完了」を押す",
+      "Compare distances before and after moving, choose a communication method and press Finish L2",
+    ],
+    deadline: ["「L2を完了」を押す前に", "Before pressing Finish L2"],
+    tip: [
+      "実習中の通信方法は選び直せます。★3で初回正解が必要なのはこの2問です。",
+      "You can retry the communication choice. Only these two quiz questions need first-try answers for ★3.",
     ],
     questions: [
       {
@@ -94,7 +104,15 @@ const challenges = {
     ],
   },
   action_builder: {
-    goal: ["移動を依頼し、成功結果を受け取る", "Send the goal and receive a successful result"],
+    goal: [
+      "左右の丸をつなぎ、「移動を頼む」を押して成功の結果を受け取る",
+      "Connect the circles, press Send Goal and receive a successful result",
+    ],
+    deadline: ["移動の結果（Result）が届く前に", "Before the final Result arrives"],
+    tip: [
+      "移動中も時間が進みます。「移動を頼む」の前に解くと安心です。",
+      "The robot keeps moving during the quiz. Try it before pressing Send Goal.",
+    ],
     questions: [
       {
         prompt: [
@@ -131,7 +149,15 @@ const challenges = {
     ],
   },
   behavior_tree: {
-    goal: ["同じツリーで直進と迂回の両方に成功", "Complete both routes with the same tree"],
+    goal: [
+      "同じ木で、通路が空いていれば直進し、障害物があれば直進を試さず迂回する",
+      "Use the same tree to go straight when clear and detour without trying the blocked route",
+    ],
+    deadline: ["2つ目の場面をクリアする前に", "Before passing the second scenario"],
+    tip: [
+      "1つ目をクリアしたら、木を変えずに場面を切り替えましょう。",
+      "After passing one scenario, switch to the other without editing the tree.",
+    ],
     questions: [
       {
         prompt: [
@@ -169,8 +195,13 @@ const challenges = {
   },
   image_processing: {
     goal: [
-      "4つの実験を開き、RGBを変えて平滑化の弱と強を比較",
-      "Visit all four experiments, change RGB, and compare Gentle and Strong smoothing",
+      "4つの実験を開き、RGBを変更。「弱く」と「強く」を試して「比較を終える」を押す",
+      "Visit all four experiments, change RGB, try Gentle and Strong, then press Finish comparing",
+    ],
+    deadline: ["「比較を終える」を押す前に", "Before pressing Finish comparing"],
+    tip: [
+      "答える前に、色や平滑化の実験を何度でも試せます。",
+      "Try the colour and smoothing controls as often as you like before answering.",
     ],
     questions: [
       {
@@ -213,23 +244,23 @@ type GuidedLesson = keyof typeof challenges;
 
 export function guidedStarGoals(id: string): readonly [string, string, string] | undefined {
   if (!Object.hasOwn(challenges, id)) return;
-  const { goal }: Challenge = challenges[id as GuidedLesson];
+  const { goal, deadline }: Challenge = challenges[id as GuidedLesson];
   return [
     tx(...goal),
     tx(
-      "応用クイズに1問以上正解してクリア（解き直し可）",
-      "Complete the lesson with one or more quiz answers correct. Retries count.",
+      `${deadline[0]}応用クイズで1問以上正解（解き直し可）`,
+      `${deadline[1]}, get at least one quiz question right. Retries count.`,
     ),
     tx(
-      "応用クイズ2問とも最初の回答で正解してクリア",
-      "Complete the lesson with both quiz answers correct on the first try",
+      `${deadline[0]}応用クイズの2問とも最初の回答で正解する`,
+      `${deadline[1]}, get both quiz questions right on your first try.`,
     ),
   ];
 }
 
 /** Corrections earn a second star. A stage reset gives a fresh attempt at three. */
 export function createGuidedQuiz(id: GuidedLesson) {
-  const { questions }: Challenge = challenges[id];
+  const { goal, questions, tip }: Challenge = challenges[id];
   const answers: (number | undefined)[] = [];
   const correct = (i: number) => answers[i] === questions[i].correct;
   const count = () => questions.filter((_, i) => correct(i)).length;
@@ -243,78 +274,51 @@ export function createGuidedQuiz(id: GuidedLesson) {
   function mount() {
     const brief = document.getElementById("lesson-brief");
     if (!brief) return;
-    panel = document.createElement("details");
-    panel.className = "learning-details";
-    panel.id = "guided-quiz";
-    const summary = document.createElement("summary");
-    const rule = document.createElement("p");
-    rule.className = "lesson-observe";
-    rule.setAttribute("role", "status");
-    const body = document.createElement("div");
-    body.className = "lesson-brief-steps";
-    panel.append(summary, rule, body);
-    const updateQuestions = questions.map((q, i) => {
-      const group = document.createElement("div");
-      group.setAttribute("role", "group");
-      const prompt = document.createElement("p");
-      prompt.className = "lesson-observe";
-      prompt.id = `guided-prediction-${i + 1}`;
-      group.setAttribute("aria-labelledby", prompt.id);
-      const choices = document.createElement("div");
-      choices.className = "lesson-support-actions";
-      const feedback = document.createElement("p");
-      feedback.className = "lesson-observe";
-      feedback.setAttribute("role", "status");
-      const buttons = q.options.map((_, index) => {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.id = `guided-quiz-${i + 1}-${"abc"[index]}`;
-        button.onclick = () => {
-          if (finished || correct(i) || !button.isConnected) return;
-          answers[i] = index;
-          if (!correct(i)) missed = true;
-          refresh?.();
-        };
-        choices.append(button);
-        return button;
-      });
-      group.append(prompt, choices, feedback);
-      body.append(group);
-      return () => {
-        prompt.textContent = tx(...q.prompt);
-        buttons.forEach((button, index) => {
-          const selected = answers[i] === index;
-          const mark = selected ? (correct(i) ? "✓ " : "× ") : "";
-          button.textContent = mark + tx(...q.options[index]);
-          button.setAttribute("aria-pressed", String(selected));
-          button.setAttribute("aria-disabled", String(finished || correct(i)));
-        });
-        feedback.textContent =
-          answers[i] === undefined
-            ? ""
-            : (correct(i) ? tx("正解！ ", "Correct! ") : tx("もう一度。 ", "Try again. ")) +
-              tx(...q.explanation);
-      };
-    });
+    const quiz = createQuizPanel();
+    const { title, progress, rating, hint, body } = quiz;
+    panel = quiz.panel;
+    const updateQuestions = questions.map((q, i) =>
+      addQuizQuestion(body, q, i + 1, (choice) => {
+        if (finished || correct(i)) return;
+        answers[i] = choice;
+        if (!correct(i)) missed = true;
+        refresh?.();
+      }),
+    );
     refresh = () => {
-      const title = tx("応用クイズ（任意）", "Optional quiz");
-      const rating = tx(`クリアで★${stars()}`, `★${stars()} on completion`);
-      summary.textContent = `${title} (${count()}/${questions.length}) · ${rating}`;
-      rule.textContent = missed
-        ? tx(
-            "今回は★2まで。★3に再挑戦するにはステージをリセットしてください。",
-            "You can earn up to ★2 this run. Reset the stage to try for ★3 again.",
-          )
-        : tx(
-            "1問正解で★2、2問とも最初の回答で正解すると★3です。",
-            "One correct answer earns ★2. Get both right on the first try for ★3.",
-          );
-      updateQuestions.forEach((update) => update());
+      const solved = count();
+      const score = `★${stars()}`;
+      title.textContent = tx("応用クイズ (任意)", "Optional quiz");
+      const countLabel = `${solved}/${questions.length}`;
+      progress.textContent = tx(`${countLabel}問正解`, `${countLabel} correct`);
+      rating.textContent = finished
+        ? tx(`今回の結果 ${score}`, `Result ${score}`)
+        : tx(`クリアで${score}`, `${score} on completion`);
+      if (finished) {
+        hint.textContent = tx(
+          "クリア済みです。回答は確定しました。",
+          "Lesson complete. Answers are now locked.",
+        );
+      } else if (missed) {
+        hint.textContent = tx(
+          "今回は★2まで。★3に再挑戦するには実習をリセットしてください。",
+          "Up to ★2 this time. Reset the stage to try for ★3 again.",
+        );
+      } else if (solved === questions.length) {
+        hint.textContent = tx(
+          `全問正解！ ${goal[0]}と★3です。`,
+          `Both correct! ${goal[1]} to finish the lesson.`,
+        );
+      } else {
+        hint.textContent = solved
+          ? tx("あと1問、最初の回答で正解しよう。", "Get the other one right on your first try.")
+          : tx(...tip);
+      }
+      quiz.renderActions(missed || finished);
+      updateQuestions.forEach((update, i) => update(answers[i], finished));
     };
     offLanguage = onLangChange(refresh);
-    const observe = brief.querySelector("#lesson-observe");
-    if (observe) observe.after(panel);
-    else brief.append(panel);
+    (brief.querySelector("#lesson-star-target") ?? brief).append(panel);
     refresh();
   }
   function reset() {

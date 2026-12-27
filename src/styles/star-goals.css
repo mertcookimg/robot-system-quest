@@ -28,6 +28,20 @@
 .star-goals dd {
   margin: 0;
 }
+.lesson-star-goals dl > div {
+  grid-template-columns: 2.1em minmax(0, 1fr);
+  padding-inline: 10px;
+}
+.lesson-star-goals dl > div:last-child,
+#lesson-star-target {
+  border-radius: 8px;
+  background: rgba(var(--warn-rgb), 0.09);
+  box-shadow: inset 0 0 0 1px rgba(var(--warn-rgb), 0.35);
+  padding-block: 8px;
+}
+.lesson-star-goals dl > div:last-child {
+  font-weight: 600;
+}
 .lesson-page > .star-goals,
 .help-card .star-goals {
   border: 1px solid var(--line-soft);

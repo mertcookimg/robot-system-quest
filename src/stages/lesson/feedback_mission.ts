@@ -108,6 +108,22 @@ export function makeFeedbackMission(): Stage {
     comparison.mount();
     bp = setupBlockProgram<Block>({
       program,
+      operationHint: () => {
+        if (isRunning)
+          return tx(
+            "実行中の数値も変更できます。STOP で停止。",
+            "You can edit values during a run. Press STOP to halt.",
+          );
+        return runCount === 0
+          ? tx(
+              "まず RUN で走らせ、壁と曲がる位置を見ましょう。",
+              "Press RUN and watch where the robot turns near the walls.",
+            )
+          : tx(
+              "直進の distance で曲がる位置を調整。RUN で再確認。",
+              "Adjust distance on a straight move to shift the turn. Press RUN to test.",
+            );
+      },
       paletteHint: t("fb_mission.palette_hint"),
       blockKinds: [
         {
@@ -337,7 +353,7 @@ export function makeFeedbackMission(): Stage {
     drawRobotLabel(c);
     c.restore();
 
-    drawTimer(c, elapsed, g.getBestTime());
+    drawTimer(c, run.elapsed, g.getBestTime());
     drawHint(c, t("fb_mission.hint"));
   }
 

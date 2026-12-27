@@ -408,8 +408,8 @@ const lessons: Record<string, LessonSource> = {
       "Move joints to change the end-effector position",
     ],
     observe: [
-      "まず肩の角度だけを変え、肘と手先も動く様子を見ます。次に肘だけを動かし、関節の間の棒状の部分（リンク）のどこが動くかを比べましょう。",
-      "First change only the shoulder angle and watch the elbow and end effector move too. Then move only the elbow and compare which rigid arm segments (links) move.",
+      "左右キー（← →）で肩を回すと腕全体が動きます。上下キー（↑ ↓）で肘を回すと、肘から先だけが動きます。",
+      "Use ← or → to turn the shoulder and watch the whole arm move. Try ↑ or ↓ to turn the elbow. Only the forearm moves.",
     ],
     question: [
       "根元に近い肩の関節を動かすと、肘と手先はどうなるでしょうか？",

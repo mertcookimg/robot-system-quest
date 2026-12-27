@@ -8,6 +8,9 @@ const NO_TOUCHPAD_STAGES = new Set([
   "pubsub_builder",
   "service_builder",
   "action_builder",
+  "behavior_tree",
+  "tf_puzzle",
+  "image_processing",
   "imitation_learning",
   "reinforcement_learning",
   "vla_lab",
@@ -52,7 +55,7 @@ function placeSideBySide(scene: HTMLElement, pad: HTMLElement): () => void {
 }
 
 /** Mount once. Stages keep the same controls, including their focus and listeners. */
-export function mountTouchpadLayout(root: HTMLElement) {
+export function mountTouchpadLayout(root: HTMLElement, jointsOnly = false) {
   const scene = document.getElementById("canvas-wrap");
   const anchor = document.getElementById("stage-controls-dock") ?? scene;
   const editor = document.getElementById("block-editor");
@@ -77,9 +80,12 @@ export function mountTouchpadLayout(root: HTMLElement) {
     const stage = root.dataset.stage ?? "";
     const editing = editor && editor.style.display !== "none";
     const driving = BLOCK_EDITOR_DRIVE_STAGES.has(stage);
-    const hidden = NO_TOUCHPAD_STAGES.has(stage) || (editing && !driving);
+    const hidden =
+      (jointsOnly && stage !== "joint_teleop") ||
+      NO_TOUCHPAD_STAGES.has(stage) ||
+      (editing && !driving);
     root.style.display = hidden ? "none" : "";
-    if (editing && anchor) {
+    if (!jointsOnly && editing && anchor) {
       // Camera lessons need the driving pad before the editor. Other block
       // lessons place the editor immediately below the scene controls.
       if (driving) anchor.after(root, editor);

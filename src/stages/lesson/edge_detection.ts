@@ -171,6 +171,7 @@ export function makeCameraMission(): Stage {
     controls = mountEdgeControls({
       settings,
       frozen: () => frozen,
+      compared: () => compared,
       onFreeze: toggleFreeze,
       onChange: () => {
         const before = frozen && !compared ? detected.slice() : undefined;
@@ -377,7 +378,38 @@ export function makeCameraMission(): Stage {
     // ------ Right pane: camera + canny ------
     drawRightPanel(c);
 
-    drawHint(c, t("edge_detection.hint"));
+    drawHint(c, drivingHint());
+  }
+
+  function drivingHint(): string {
+    if (mission.tuneMode)
+      return tx(
+        "🎮 Aで設定を選択。Bで設定を閉じて走行へ。",
+        "🎮 A selects a setting. B exits settings to drive.",
+      );
+    if (document.activeElement?.matches("#edge-controls input[type=range]"))
+      return tx("← →で調整。Escで走行に戻ります。", "Adjust with ← →. Press Esc to drive again.");
+    if (waitingForDriveRelease)
+      return tx(
+        "移動キーやスティックをいったん離してから再開しよう。",
+        "Release the drive controls once to resume.",
+      );
+    if (mission.allCaptured())
+      return compared
+        ? tx("全対象を捕捉。GOALに進もう。", "All targets captured. Drive to GOAL.")
+        : tx(
+            "全対象を捕捉。固定画像で比較するならGOALに進む前に。",
+            "All targets captured. Compare a frozen frame before GOAL if you wish.",
+          );
+    const remaining = TARGETS.filter((_, i) => !captured[i]).map((target) => target.label);
+    return (
+      tx(
+        `捕捉 ${mission.capturedCount()}/${TARGETS.length} · 残り ${remaining.join(" ")}`,
+        `Captured ${mission.capturedCount()}/${TARGETS.length} · Left ${remaining.join(" ")}`,
+      ) +
+      " · " +
+      t("edge_detection.hint")
+    );
   }
 
   function drawRightPanel(c: CanvasRenderingContext2D) {
@@ -626,18 +658,18 @@ export default defineStage({
   },
   strings: {
     ja: {
-      hint: "各ターゲットをカメラに収め、輪郭を捕捉 → すべて集めてGOALへ",
+      hint: "← → / A Dで対象を正面に。↑ / Wで接近。",
       remaining: "残り{n}個 — 各ターゲットの輪郭を捉えてください",
       run_msg: "遠隔操作中 — WASD / 矢印キー / ゲームパッドでGOALを目指してください",
-      run_msg2: "遠隔操作中 — GOALを目指してください",
+      run_msg2: "すべての対象の輪郭を捉えてからGOALへ。",
       stop: "停止",
       tip: "明るさの変化からエッジを取り出す。標準で走行・画像を固定して比較できます。",
     },
     en: {
-      hint: "Frame each target and capture its boundary → collect all five → GOAL",
+      hint: "Turn with ← → / A D. Approach with ↑ / W.",
       remaining: "{n} target(s) left — bring their boundaries into view",
       run_msg: "Teleop active — drive with WASD/arrows/pad to GOAL",
-      run_msg2: "Teleop active — head for GOAL",
+      run_msg2: "Capture each target’s outline, then drive to GOAL.",
       stop: "Stopped",
       tip: "Extract brightness edges. Drive with Standard settings, or freeze the image to compare.",
     },

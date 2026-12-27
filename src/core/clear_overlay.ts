@@ -18,7 +18,7 @@ import { trackStageComplete } from "./analytics";
 import { getStageCode, getStageMode, nextStageId, type Mode } from "./stage_def";
 import { restoreDialogFocus, setDialogVisible } from "./modal_visibility";
 import { createResultControls } from "./result_controls";
-import { starGoals } from "../lib/star_goals";
+import { starGoals, starGoalsMarkup } from "../lib/star_goals";
 
 type Focus = "restart" | "next";
 export type ClearOverlayCloseReason = "dismiss" | "restart" | "next" | "allclear";
@@ -34,16 +34,28 @@ let nextStar: { id: string; earned: number } | null = null;
 
 function renderNextStar(): void {
   document.getElementById("clear-next-star")?.remove();
+  ui.restartBtn.removeAttribute("aria-describedby");
+  ui.restartBtn.textContent =
+    nextStar && getStageMode(nextStar.id) === "lesson"
+      ? tx("★3に再挑戦", "Try for 3 stars")
+      : "Retry";
   if (!nextStar) return;
   const { id, earned } = nextStar;
-  const target = starGoals(id)?.[earned];
-  if (!target) return;
   const note = document.createElement("div");
   note.id = "clear-next-star";
-  note.textContent = tx(
-    `★${earned + 1}を目指すには　${target}`,
-    `For ${earned + 1} stars · ${target}`,
-  );
+  if (getStageMode(id) === "lesson") {
+    // A one-star clear should also explain how to earn the third star.
+    note.innerHTML = starGoalsMarkup(id, false, earned);
+    if (!note.childElementCount) return;
+    ui.restartBtn.setAttribute("aria-describedby", note.id);
+  } else {
+    const target = starGoals(id)?.[earned];
+    if (!target) return;
+    note.textContent = tx(
+      `★${earned + 1}を目指すには　${target}`,
+      `For ${earned + 1} stars · ${target}`,
+    );
+  }
   const rankings = ui.clearStats.querySelector(".rankings");
   ui.clearStats.insertBefore(note, rankings ?? ui.clearStats.querySelector("#clear-next-lesson"));
 }

@@ -3,6 +3,7 @@
 
 import { lessonFlow } from "../../learning/lesson_flow";
 import { labFinishLabel, vlaStars } from "../../lib/lab_stars";
+import { setLessonProgress } from "../../lib/lesson_progress";
 import { theme, themeColor, withA } from "../../core/theme";
 
 import { stageColor } from "../../lib/stage_colors";
@@ -216,11 +217,58 @@ export function makeVlaLab(): Stage {
     renderResults();
     refresh();
   }
+  // Keep offering one change at a time, even after Finish first becomes available.
+  function nextComparison() {
+    if (cleared || running || note !== "done" || stars() === 3) return;
+    if (
+      !pairedLayouts.has(layout) ||
+      (fixedInstructions.size < 2 && fixedInstructions.has(instruction))
+    )
+      return "next-language";
+    return "next-vision";
+  }
+  function nextStep(): string {
+    if (cleared) return tx("Lesson完了", "Lesson complete");
+    if (paused) return tx("「再開」で続きを見よう。", "Select Resume to continue.");
+    if (running)
+      return tx("どの箱に向かうか見てみよう。", "Watch which box the robot moves toward.");
+    if (stars() === 3)
+      return tx("「Lessonを完了」で★3です。", "Select Complete lesson to earn ★3.");
+    if (note === "done")
+      return nextComparison() === "next-language"
+        ? tx(
+            "「指示だけ変える」を押して、もう一度動かそう。",
+            "Select Change only the instruction, then Run.",
+          )
+        : tx(
+            "「配置だけ変える」を押して、もう一度動かそう。",
+            "Select Change only the layout, then Run.",
+          );
+    if (lastRun && changed === "both")
+      return tx(
+        `「${instructionName(lastRun.instruction)}」に戻して、配置だけ変えてみよう。`,
+        `Select “${instructionName(lastRun.instruction)}” to change only the layout.`,
+      );
+    return tx(
+      `「${instructionName(instruction)}」のまま「動かす」を押そう。`,
+      `Select Run with “${instructionName(instruction)}”.`,
+    );
+  }
   function refresh(): void {
     const languageCompared = pairedLayouts.size > 0;
     const visionCompared = fixedInstructions.size > 0;
     if (!root) return;
     root.inert = completionActive;
+    const layouts = `${pairedLayouts.size}/${VLA_SCENES.length}`;
+    const colors = `${fixedInstructions.size}/2`;
+    const step = nextStep();
+    setLessonProgress(
+      [
+        tx(`赤と青を比較 ${layouts}配置`, `Red vs blue ${layouts} layouts`),
+        tx(`配置だけ変更 ${colors}色`, `Layout only ${colors} colors`),
+      ],
+      step,
+    );
     Array.from(el("image").children).forEach((cell, i) => {
       (cell as HTMLElement).style.backgroundColor =
         `rgb(${Math.round(pixels[i * 3] * 255)}, ${Math.round(pixels[i * 3 + 1] * 255)}, ${Math.round(pixels[i * 3 + 2] * 255)})`;
@@ -268,18 +316,10 @@ export function makeVlaLab(): Stage {
             : note === "done"
               ? languageCompared && visionCompared
                 ? tx(
-                    `赤・青の連続比較 ${pairedLayouts.size}/${VLA_SCENES.length}配置。配置だけを変更した指示は${[...fixedInstructions].map(colorName).join("・")}です。「詳しく見る」で配置を変更できます。`,
-                    `Red and blue compared on ${pairedLayouts.size}/${VLA_SCENES.length} layouts. Layout-only comparisons for ${[...fixedInstructions].map(colorName).join(" and ")}. Change layout in More details.`,
+                    `赤・青の連続比較 ${layouts}配置。配置だけを変更した指示は${[...fixedInstructions].map(colorName).join("・")}です。`,
+                    `Red and blue compared on ${layouts} layouts. Layout-only comparisons for ${[...fixedInstructions].map(colorName).join(" and ")}.`,
                   )
-                : !languageCompared
-                  ? tx(
-                      "次は同じ画像で、指示だけ変えてみましょう。",
-                      "Next, keep the image and change only the instruction.",
-                    )
-                  : tx(
-                      "次は同じ指示で、配置だけ変えてみましょう。",
-                      "Next, keep the instruction and change only the layout.",
-                    )
+                : step
               : tx(
                   `「${instructionName(instruction)}」で動かしてみましょう。`,
                   `Try running with “${instructionName(instruction)}”.`,
@@ -290,9 +330,8 @@ export function makeVlaLab(): Stage {
       replay: !cleared && !running && note === "done",
       pause: running,
       stop: running,
-      "next-language": !running && !!lastRun && note === "done" && !languageCompared,
-      "next-vision":
-        !running && !!lastRun && note === "done" && languageCompared && !visionCompared,
+      "next-language": nextComparison() === "next-language",
+      "next-vision": nextComparison() === "next-vision",
       finish: !cleared && !running && languageCompared && visionCompared,
       reset: !running,
     };
@@ -424,10 +463,7 @@ export function makeVlaLab(): Stage {
     lastRun = record;
     renderResults();
     refresh();
-    if (!isStageInteractionBlocked())
-      focus(
-        !pairedLayouts.size ? "next-language" : !fixedInstructions.size ? "next-vision" : "finish",
-      );
+    if (!isStageInteractionBlocked()) focus(nextComparison() ?? "finish");
   }
   function onCompletionClose(event: Event): void {
     if (!cleared) return;
@@ -719,6 +755,7 @@ export function makeVlaLab(): Stage {
     draw,
     reset,
     dispose() {
+      setLessonProgress([], "");
       offLang();
       restoreCompletion();
       restoreWorkbench();

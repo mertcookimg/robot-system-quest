@@ -19,6 +19,47 @@ interface Gesture {
   end(event: PointerEvent, cancelled: boolean): void;
 }
 
+/** Allow a focused hold button to be operated with the keyboard. Losing
+ * focus must cancel, not confirm, a release-to-send action. */
+export function bindHoldButton(
+  button: HTMLButtonElement,
+  change: (down: boolean, cancelled: boolean) => void,
+) {
+  let key = "";
+  let pointerHeld = false;
+  function endKey(cancelled: boolean) {
+    if (!key) return;
+    key = "";
+    active.delete(cancelKey);
+    change(false, cancelled);
+  }
+  const cancelKey = () => endKey(true);
+  button.addEventListener("keydown", (event) => {
+    if (event.key !== " " && event.key !== "Enter") return;
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    if (event.repeat || key || pointerHeld) return;
+    key = event.key;
+    active.add(cancelKey);
+    change(true, false);
+  });
+  button.addEventListener("keyup", (event) => {
+    if (event.key === key) endKey(false);
+  });
+  button.addEventListener("blur", cancelKey);
+  bindTouchGesture(button, {
+    accept: (event) => !key && (event.pointerType !== "mouse" || event.button === 0),
+    start() {
+      pointerHeld = true;
+      change(true, false);
+    },
+    end(_event, cancelled) {
+      pointerHeld = false;
+      change(false, cancelled);
+    },
+  });
+}
+
 /** Share pointer capture and interruption handling across the canvas and pad. */
 export function bindTouchGesture(target: HTMLElement, gesture: Gesture): void {
   let owner: PointerEvent | null = null;

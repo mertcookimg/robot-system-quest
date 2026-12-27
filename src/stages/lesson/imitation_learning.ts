@@ -20,12 +20,14 @@ import {
   collectRecoveryDemos,
   type Observation,
 } from "../../lib/imitation_model";
-import type { ImitationSource as Source } from "../../lib/imitation_data";
+import { countManualActions, type ImitationSource as Source } from "../../lib/imitation_data";
+import { createLabQuiz } from "../../lib/lab_quiz";
+import { setLessonProgress } from "../../lib/lesson_progress";
 import { ImitationLab, type Action } from "../../lib/imitation/lab";
 import { Drive, successes } from "../../lib/imitation/drive";
 import { createPanel } from "../../lib/imitation/panel";
 import { renderFitting, renderResults } from "../../lib/imitation/reports";
-import { statusText } from "../../lib/imitation/prompts";
+import { comparisonHint, recordAgainHint, statusText } from "../../lib/imitation/prompts";
 import { hud, refreshPanel } from "../../lib/imitation/display";
 import { drawScene } from "../../lib/imitation/scene";
 import "../../styles/27-imitation-learning.css";
@@ -38,6 +40,7 @@ export function makeImitationLearning(): Stage {
   let restoreCompletion = () => {};
   let restoreWorkbench = () => {};
   let lab = new ImitationLab();
+  let quiz: ReturnType<typeof createLabQuiz>;
   let lastStatus = "";
   let uiClock = 0;
 
@@ -79,7 +82,29 @@ export function makeImitationLearning(): Stage {
   }
   function refresh() {
     if (!view) return;
-    refreshPanel(view.root, lab);
+    const { data, milestones, result } = lab.experiment;
+    const { up, down } = countManualActions(data.samples);
+    if (lab.running && lab.drive.view === "manual") view.updateSteeringCounts(up, down);
+    const hasBoth = up > 0 && down > 0;
+    const compared = milestones.comparisonComplete;
+    const recordAgain = recordAgainHint(lab, hasBoth);
+    refreshPanel(view.root, lab, recordAgain);
+    setLessonProgress(
+      [
+        compared && !hasBoth
+          ? tx("✓ 上下の記録で比較済み", "✓ Compared with both inputs")
+          : (hasBoth ? "✓ " : "") + tx(`上 ${up}件・下 ${down}件`, `Up ${up} · Down ${down}`),
+        (compared ? "✓ " : "○ ") + tx("復帰あり・なしの比較", "Recovery comparison"),
+      ],
+      recordAgain || comparisonHint(lab),
+    );
+    quiz?.update(
+      milestones,
+      !!result && !lab.active,
+      lab.cleared,
+      view.root.querySelector<HTMLButtonElement>("[data-open-quiz]")!,
+      lab.allowed("finish") && !lab.inspector,
+    );
     const msg = statusText(lab);
     if (lastStatus !== msg) {
       lastStatus = msg;
@@ -200,17 +225,6 @@ export function makeImitationLearning(): Stage {
         root
           .querySelector<HTMLButtonElement>("[data-action=toggle-results]")!
           .setAttribute("aria-expanded", String(lab.showResultDetails));
-        return;
-      case "answer-a":
-      case "answer-b":
-      case "answer-c":
-        if (experiment.milestones.reflection) return;
-        experiment.milestones.answer(action === "answer-b");
-        refresh();
-        renderResults(root, lab);
-        root
-          .querySelector<HTMLButtonElement>(`[data-action=${action}]`)!
-          .focus({ preventScroll: true });
         return;
       case "undo-reset":
       case "reset-data":
@@ -390,6 +404,8 @@ export function makeImitationLearning(): Stage {
         refresh();
       }
     } else if (lab.mode === "countdown") {
+      // Let the learner check the controls before the first sample is saved.
+      view?.readSteering(g.keys);
       lab.countdown -= step;
       if (lab.countdown <= 0) {
         lab.mode = "manual";
@@ -503,6 +519,7 @@ export function makeImitationLearning(): Stage {
       window.addEventListener("blur", releaseSteering);
       document.addEventListener("visibilitychange", releaseHiddenSteering);
       restoreWorkbench = mountLabWorkbench(g.canvas);
+      quiz = createLabQuiz("imitation_learning", refresh);
       reset();
       restoreCompletion = mountLabCompletion(onCompletionClose);
       offLang = onLangChange(buildPanel);
@@ -515,6 +532,9 @@ export function makeImitationLearning(): Stage {
     reset,
     dispose() {
       offLang();
+      quiz?.dispose();
+      quiz = undefined;
+      setLessonProgress([], "");
       restoreCompletion();
       window.removeEventListener("blur", releaseSteering);
       document.removeEventListener("visibilitychange", releaseHiddenSteering);

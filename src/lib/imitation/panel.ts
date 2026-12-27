@@ -6,6 +6,7 @@ import { IMITATION_SOURCES } from "../imitation_data";
 import { IMITATION_TESTS } from "../imitation_model";
 import { deactivateOverlayPad } from "../overlaypad";
 import { bindTouchGesture } from "../touch_gesture";
+import { updateText } from "../update_text";
 import type { ComparisonTarget } from "./experiment";
 import type { ImitationLab, Action, Panel } from "./lab";
 import { caseName } from "./prompts";
@@ -310,29 +311,38 @@ function buildSteering(lab: ImitationLab) {
   const steeringKeys = new Set<number>();
   const enabled = () => lab.mode === "manual" || lab.mode === "countdown";
   const steering = element("div", "il-steering");
+  steering.setAttribute("role", "group");
   steering.setAttribute("aria-label", tx("手動の上下操作", "Manual steering"));
-  for (const direction of [-1, 1]) {
+  const controls = [-1, 1].map((direction) => {
+    const up = direction < 0;
     const control = document.createElement("button");
     control.type = "button";
     control.className = "il-button touch-button";
-    control.textContent = direction < 0 ? tx("↑ 上へ", "↑ Up") : tx("↓ 下へ", "↓ Down");
+    const label = document.createElement("span");
+    const key = document.createElement("kbd");
+    key.textContent = up ? "W" : "S";
+    label.append(up ? tx("↑ 上へ", "↑ Up") : tx("↓ 下へ", "↓ Down"), key);
+    const count = document.createElement("small");
+    count.id = up ? "il-up-count" : "il-down-count";
+    control.append(label, count);
     control.setAttribute(
       "aria-label",
-      direction < 0
-        ? tx("上へ操舵：押している間", "Steer up while held")
-        : tx("下へ操舵：押している間", "Steer down while held"),
+      up
+        ? tx("押している間、上へ", "Steer up while held")
+        : tx("押している間、下へ", "Steer down while held"),
     );
+    control.setAttribute("aria-keyshortcuts", up ? "ArrowUp W" : "ArrowDown S");
+    control.setAttribute("aria-describedby", count.id);
+    control.setAttribute("aria-pressed", "false");
     control.dataset.steer = String(direction);
     bindTouchGesture(control, {
       accept: enabled,
       start(event) {
         deactivateOverlayPad();
         steeringPointers.set(event.pointerId, direction);
-        control.classList.add("is-held");
       },
       end(event) {
         steeringPointers.delete(event.pointerId);
-        control.classList.remove("is-held");
       },
     });
     control.onkeydown = (event) => {
@@ -344,21 +354,40 @@ function buildSteering(lab: ImitationLab) {
     control.onkeyup = () => steeringKeys.delete(direction);
     control.onblur = () => steeringKeys.delete(direction);
     steering.append(control);
+    return { direction, control, count };
+  });
+
+  function updateSteeringCounts(up: number, down: number) {
+    for (const { direction, control, count } of controls) {
+      control.disabled = !enabled();
+      const n = direction < 0 ? up : down;
+      updateText(count, tx(`記録 ${n}件`, `Saved ${n}`));
+    }
   }
 
+  // Highlight the effective command, including keys and the gamepad. Opposite
+  // inputs cancel each other just as they do for the recorded demonstration.
+  let activeDirection = 0;
+  function showSteering(value: number) {
+    if (value === activeDirection) return;
+    activeDirection = value;
+    for (const { control, direction } of controls)
+      control.setAttribute("aria-pressed", String(direction === value));
+  }
   function releaseSteering() {
     steeringPointers.clear();
     steeringKeys.clear();
-    steering.querySelectorAll(".is-held").forEach((button) => button.classList.remove("is-held"));
+    showSteering(0);
   }
   function readSteering(keys: ReadonlySet<string>) {
     const touchDirections = [...steeringPointers.values(), ...steeringKeys];
-    return (
+    const value =
       Number(keys.has("s") || keys.has("arrowdown") || touchDirections.includes(1)) -
-      Number(keys.has("w") || keys.has("arrowup") || touchDirections.includes(-1))
-    );
+      Number(keys.has("w") || keys.has("arrowup") || touchDirections.includes(-1));
+    showSteering(value);
+    return value;
   }
-  return { steering, releaseSteering, readSteering };
+  return { steering, releaseSteering, readSteering, updateSteeringCounts };
 }
 
 function buildBody(lab: ImitationLab, refresh: () => void) {
@@ -412,7 +441,11 @@ export function createPanel(lab: ImitationLab, act: (action: Action) => void, re
   const next = element("div", "il-next");
   const lead = document.createElement("p");
   lead.dataset.nextHint = "";
-  next.append(lead, button("manual", "", "il-primary"));
+  const quiz = element("button", "il-button");
+  quiz.type = "button";
+  quiz.dataset.openQuiz = "";
+  quiz.hidden = true;
+  next.append(lead, button("manual", "", "il-flow il-primary"), quiz);
   const undo = button("undo-reset", tx("リセットを取り消す", "Undo reset"));
   undo.classList.add("il-undo");
   undo.title = tx("次の実験操作まで取り消せます", "Available until the next experiment action");
@@ -426,7 +459,7 @@ export function createPanel(lab: ImitationLab, act: (action: Action) => void, re
   live.append(liveLabel, progress);
   const secondary = element("div", "il-secondary");
   secondary.append(
-    button("manual", tx("もう一度記録", "Record again")),
+    button("manual", tx("もう一度記録", "Record again"), "il-record-again"),
     button("cancel", tx("記録せずに戻る", "Back without recording")),
     button("stop", tx("中止", "Stop")),
     button("finish", tx("ここでLessonを完了", "Finish this lesson")),
@@ -441,7 +474,7 @@ export function createPanel(lab: ImitationLab, act: (action: Action) => void, re
 
   const body = buildBody(lab, refresh);
   const management = buildManagement();
-  const { steering, releaseSteering, readSteering } = buildSteering(lab);
+  const { steering, releaseSteering, readSteering, updateSteeringCounts } = buildSteering(lab);
   root.append(workflow, live, body, management, steering, next, secondary, undo, utilities);
 
   // The primary button changes action as the lab advances, and reports replace their controls.
@@ -459,5 +492,5 @@ export function createPanel(lab: ImitationLab, act: (action: Action) => void, re
     }
   });
 
-  return { root, releaseSteering, readSteering };
+  return { root, releaseSteering, readSteering, updateSteeringCounts };
 }

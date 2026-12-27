@@ -3,8 +3,7 @@
 
 // Gamepad input for the navigation stage. navigation uses canvas click+drag to
 // send a goal pose, so on the pad side we maintain a "virtual cursor" and
-// dispatch synthesized MouseEvents to the canvas. navigation.ts itself stays
-// untouched.
+// dispatch synthesized MouseEvents to the canvas for preview and submission.
 
 import { primaryGamepad } from "./stage_gamepads";
 import { isStageInteractionBlocked } from "./input_guard";
@@ -179,7 +178,8 @@ export function pollNavpad(pad: Gamepad | null, dt: number): void {
     dragging = true;
     dispatchCanvasMouseEvent("mousedown");
   }
-  if (dragging && (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01)) {
+  // Show obstacles and spacing before pressing A/Enter, just as on mouse hover.
+  if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) {
     dispatchCanvasMouseEvent("mousemove");
   }
   if (!action && prevAction && dragging) {

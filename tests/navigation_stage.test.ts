@@ -15,6 +15,7 @@ let canvas: HTMLCanvasElement;
 let delivered = 0;
 let simulatedTime = 0;
 let status = "";
+let labels: string[] = [];
 let pose = { x: 80, y: 80, theta: 0 };
 let recordedTimes: number[] = [];
 let awards: Array<{ stars: number; stats: string }> = [];
@@ -49,7 +50,18 @@ beforeEach(() => {
   const noop = () => {};
   const context = {
     canvas,
-    ctx: {},
+    ctx: new Proxy(
+      { canvas },
+      {
+        get(target, key) {
+          if (key in target) return Reflect.get(target, key);
+          if (key === "fillText") return (text: string) => labels.push(text);
+          if (key === "measureText") return (text: string) => ({ width: text.length * 7 });
+          return noop;
+        },
+      },
+    ),
+    getBestTime: () => undefined,
     overlay: document.getElementById("overlay")!,
     keys: new Set<string>(),
     setStatus: (text: string) => (status = text),
@@ -61,6 +73,7 @@ beforeEach(() => {
     sfx: { click: noop, bump: noop, clear: noop, deliver: () => delivered++ },
     ghost: {
       startRecording: noop,
+      draw: noop,
       recordPose: (time: number, x: number, y: number, theta: number) => {
         pose = { x, y, theta };
         recordedTimes.push(time);
@@ -190,6 +203,52 @@ for (const [places, stars] of [
     assert.equal(awards[1].stars, 1);
   });
 }
+
+test("first goal explains the press, previews invalid positions, and tracks the release", () => {
+  const hint = () => {
+    labels = [];
+    stage.draw();
+    return labels.join(" ");
+  };
+  assert.match(hint(), /Drag.*Enter/);
+  canvas.dispatchEvent(new MouseEvent("mousemove", { clientX: 260, clientY: 150 }));
+  assert.match(hint(), /obstacle/);
+  canvas.dispatchEvent(new MouseEvent("mousedown", { clientX: 180, clientY: 80 }));
+  canvas.dispatchEvent(new MouseEvent("mousemove", { clientX: 260, clientY: 150 }));
+  assert.match(hint(), /Aim.*release to send/);
+  assert.equal(published.length, 0);
+  canvas.dispatchEvent(new MouseEvent("mouseup", { clientX: 260, clientY: 150 }));
+  assert.match(hint(), /Driving automatically/);
+  untilReached(1);
+  assert.match(hint(), /1\/5.*next goal/);
+});
+
+test("the goal preview measures from the drag start to the nearest earlier destination", () => {
+  const preview = (x: number, y: number) => {
+    canvas.dispatchEvent(new MouseEvent("mousemove", { clientX: x, clientY: y }));
+    labels = [];
+    stage.draw();
+    return labels.join(" ");
+  };
+  sendGoal(70, 45);
+  untilReached(1);
+  assert.match(preview(369, 45), /2\.99 m.*at least 3 m/);
+  canvas.dispatchEvent(new MouseEvent("mousedown", { button: 0, clientX: 370, clientY: 45 }));
+  assert.match(preview(80, 45), /3\.00 m.*OK for ★3/);
+  canvas.dispatchEvent(new MouseEvent("mouseleave"));
+  assert.equal(published.filter((message) => message.topic === "/goal_pose").length, 1);
+
+  sendGoal(400, 40);
+  untilReached(2);
+  assert.match(preview(70, 150), /1\.05 m.*at least 3 m/);
+  assert.ok(labels.includes("1") && labels.includes("2"));
+  assert.match(preview(260, 150), /obstacle/);
+  sendGoal(380, 40, Math.PI / 2);
+  untilReached(3);
+  assert.match(preview(70, 450), /Reach 5 to finish.*reset.*★3/);
+  stage.reset();
+  assert.doesNotMatch(preview(70, 450), /Nearest previous goal|reset to try/);
+});
 
 test("five destinations separated by at least three metres earn three stars", () => {
   const stops = [

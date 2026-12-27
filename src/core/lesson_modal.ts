@@ -5,16 +5,19 @@
 // "Seen" state is per stage id, persisted to localStorage.
 
 import { sfx } from "./audio";
-import { ui } from "./dom";
+import { $, ui } from "./dom";
 import { revealCanvasControls } from "../lib/canvas_readout";
-import { starGoalsMarkup } from "../lib/star_goals";
-import { t, onLangChange } from "../i18n";
+import { starGoals, starGoalsMarkup } from "../lib/star_goals";
+import { lessonStarTip } from "../lib/lesson_stars";
+import { t, tx, onLangChange } from "../i18n";
 import { StorageKeys, loadJsonForUpdate, saveJson } from "./storage";
 import { getDiagram, getStageMode, getStageCode, getStage } from "./stage_def";
 import { startDemo, stopDemo } from "./lesson_demo";
 import { cancelStageTimeout, setStageTimeout, type StageTimeout } from "./stage_timers";
 import { nextDialogControl, setDialogVisible, restoreDialogFocus } from "./modal_visibility";
+import { focusGuidedQuiz } from "../lib/lesson_quiz";
 import {
+  revealLessonGoals,
   renderLearningSupport,
   renderLessonTerms,
   renderLessonVideoLink,
@@ -86,6 +89,12 @@ export function renderBrief(stageId: string): void {
   if (helpGoals) helpGoals.innerHTML = goals;
   const briefGoals = document.getElementById("brief-star-goals");
   if (briefGoals) briefGoals.innerHTML = lesson ? goals : "";
+  const target = lesson ? starGoals(stageId)?.[2] : undefined;
+  $("lesson-star-target").hidden = !target;
+  $("lesson-star-text").textContent = target ?? "";
+  const tip = $("lesson-star-tip");
+  tip.textContent = lessonStarTip(stageId);
+  tip.hidden = !tip.textContent;
   renderLearningSupport(stageId);
   if (!lesson) return;
 
@@ -126,6 +135,12 @@ export function open(stageId: string): void {
   }
   ui.lessonLearn.textContent = t(`${stageId}.lesson.learn`);
   ui.lessonGoal.textContent = t(`${stageId}.lesson.goal`);
+  const quiz = ui.lessonBrief.querySelector<HTMLElement>("#guided-quiz");
+  const shortcut = $("lesson-open-quiz");
+  shortcut.hidden = game || !quiz;
+  shortcut.textContent = quiz?.classList.contains("lab-quiz")
+    ? tx("振り返りクイズ", "Reflection quiz")
+    : tx("応用クイズへ", "Open quiz");
   const introGoals = document.getElementById("intro-star-goals");
   if (introGoals) introGoals.innerHTML = starGoalsMarkup(stageId, game);
   ui.lessonFirst.textContent = t(`${stageId}.lesson.first`);
@@ -179,6 +194,7 @@ export function dismiss(stageId: string): void {
   if (wasAuto) {
     onAutoDismiss?.();
     if (ui.stageOverlay.querySelector(".builder-controls")) revealCanvasControls(ui.canvasWrap);
+    else revealLessonGoals();
   }
 }
 
@@ -190,13 +206,16 @@ export function dismiss(stageId: string): void {
  */
 export function maybeAutoOpen(
   stageId: string,
-  _isGame: boolean,
+  isGame: boolean,
   blockers: { introOpen: boolean; allclearOpen: boolean; helpOpen: boolean },
 ): void {
   if (!hasContent(stageId)) return;
-  if (loadSeen()?.includes(stageId)) return;
   if (blockers.introOpen || blockers.allclearOpen || blockers.helpOpen) return;
   if (isOpen()) return;
+  if (loadSeen()?.includes(stageId)) {
+    if (!isGame) revealLessonGoals();
+    return;
+  }
   cancelPendingAutoOpen();
   // Slight delay so it does not collide with stage transition animation.
   const tryOpen = () => {
@@ -226,16 +245,25 @@ export function maybeAutoOpen(
 
 export function setupLessonModal(
   getCurrentStageId: () => string,
-  onAutoDismissCb?: () => void,
+  resetStage?: () => void,
   getCurrentStage?: () => Stage | undefined,
 ): void {
-  onAutoDismiss = onAutoDismissCb ?? null;
+  onAutoDismiss = resetStage ?? null;
   setDialogVisible(ui.lessonModal, isOpen());
-  setupLearningSupport(() => {
-    autoOpenedFor = null;
-    open(getCurrentStageId());
-    sfx.click();
-  }, getCurrentStage);
+  setupLearningSupport(
+    () => {
+      autoOpenedFor = null;
+      open(getCurrentStageId());
+      sfx.click();
+    },
+    getCurrentStage,
+    resetStage,
+  );
+  $("lesson-open-quiz").addEventListener("click", () => {
+    // The first-visit reset closes all quiz questions. Open them afterwards.
+    dismiss(getCurrentStageId());
+    focusGuidedQuiz();
+  });
   ui.lessonClose.addEventListener("click", () => dismiss(getCurrentStageId()));
   ui.lessonModal.addEventListener("click", (e) => {
     if (e.target === ui.lessonModal) dismiss(getCurrentStageId());

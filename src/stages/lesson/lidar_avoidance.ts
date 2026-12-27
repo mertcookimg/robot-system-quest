@@ -138,6 +138,22 @@ export function makeLidarAvoidance(): Stage {
 
     bp = setupBlockProgram<Block>({
       program,
+      operationHint: () => {
+        if (isRunning)
+          return tx(
+            "前方の距離が threshold 以下なら前進をやめます。STOP で停止。",
+            "At or below threshold, the robot stops moving forward. Press STOP to halt.",
+          );
+        return runCount === 0
+          ? tx(
+              "まず RUN で走らせ、障害物を避け始める位置を見ましょう。",
+              "Press RUN and watch where the robot begins to avoid obstacles.",
+            )
+          : tx(
+              "回避を始める距離 threshold を変えて、もう一度 RUN。",
+              "Change threshold to adjust when the robot turns. Press RUN again.",
+            );
+      },
       paletteHint: t("lidar_avoidance.palette_hint"),
       blockKinds: [
         {
@@ -487,7 +503,7 @@ export function makeLidarAvoidance(): Stage {
     // Legend.
     drawLegend(c);
 
-    drawTimer(c, elapsed, g.getBestTime());
+    drawTimer(c, isRunning || cleared ? elapsed : 0, g.getBestTime());
     drawHint(c, t("lidar_avoidance.hint"));
   }
 

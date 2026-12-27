@@ -85,6 +85,8 @@
   font: 800 18px/1 var(--mono);
   user-select: none;
   touch-action: none;
+  /* A short key tap should never blend the label into its background. */
+  transition: none;
   -webkit-user-select: none;
 }
 .touch-button.pressed {
@@ -154,7 +156,7 @@
   gap: 10px;
 }
 
-.touchpad[data-stage="joint_teleop"] .touchpad-switcher,
+.touchpad[data-stage="joint_teleop"] .touchpad-toolbar,
 .touchpad[data-stage="joint_teleop"] .touch-move-zone,
 .touchpad[data-stage="joint_teleop"] .touch-actions {
   display: none;
@@ -177,23 +179,40 @@
 }
 
 .touch-joint-group {
+  --joint-color: var(--accent);
   padding: 8px;
-  border: 1px solid rgba(var(--accent-rgb), 0.3);
+  border: 1px solid color-mix(in srgb, var(--joint-color) 38%, transparent);
   border-radius: 10px;
-  background: rgba(var(--scrim-rgb), 0.4);
+  background: color-mix(in srgb, var(--joint-color) 5%, var(--panel));
+}
+.touch-joint-elbow {
+  --joint-color: var(--accent-2);
 }
 
 .touch-joint-label {
   grid-column: 1 / -1;
-  color: var(--accent);
-  font-size: 14px;
-  letter-spacing: 0.05em;
+  color: var(--joint-color);
+  font: 700 14px/1.3 var(--sans);
   text-align: center;
 }
 
 .touch-joint-button {
-  min-height: 64px;
-  font-size: 26px;
+  min-height: 62px;
+  border-color: var(--joint-color);
+  color: var(--joint-color);
+  background: var(--panel);
+}
+.touch-joint-button kbd {
+  font: 700 28px/1 var(--sans);
+}
+.touch-joint-zone button:is(.engaged, .pressed) {
+  color: var(--on-accent);
+  background: var(--joint-color, var(--accent));
+  border-color: var(--joint-color, var(--accent));
+}
+.touch-joint-zone button:focus-visible {
+  outline: 3px solid var(--fg);
+  outline-offset: 2px;
 }
 
 .touch-joint-utility {
@@ -231,6 +250,21 @@
 }
 .touch-actions .touch-reset {
   color: var(--warn);
+}
+.touchpad[data-lesson-pad] .touch-actions {
+  flex: 1 1 110px;
+  max-width: 200px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: none;
+  grid-auto-rows: minmax(44px, auto);
+  gap: 6px;
+}
+.touchpad[data-lesson-pad] .touch-actions button {
+  font: 700 14px/1.25 var(--sans);
+  padding-inline: 4px;
+}
+.touchpad[data-lesson-pad] .touch-actions button[hidden] {
+  display: none;
 }
 
 /* The English title otherwise wraps the switcher onto a second row. */
@@ -356,9 +390,6 @@
   grid-template: repeat(2, 52px) / repeat(2, 52px);
   gap: 6px;
 }
-.touch-play-row .touchpad[data-stage="joint_teleop"] .touchpad-toolbar {
-  display: none;
-}
 .touch-play-row .touch-joint-zone {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
@@ -379,4 +410,11 @@
 .touch-play-row .touch-joint-precision,
 .touch-play-row .touch-joint-reset {
   min-height: 44px;
+}
+@media (max-width: 480px), (max-height: 520px) {
+  .touch-joint-group {
+    grid-template-columns: repeat(2, minmax(44px, 1fr));
+    padding: 6px;
+    gap: 6px;
+  }
 }

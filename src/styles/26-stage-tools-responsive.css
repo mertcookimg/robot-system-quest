@@ -446,6 +446,37 @@ html:has(.bt-recovery-panel) {
   margin: 0;
   overflow-wrap: anywhere;
 }
+.object-detection-filter:not([hidden]) {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.object-detection-filter dd {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--accent);
+  font: 700 16px/1 var(--mono);
+}
+.object-detection-filter button {
+  width: 44px;
+  height: 44px;
+  font: 700 20px/1 var(--sans);
+  color: var(--accent);
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.object-detection-filter button:is(:hover, :focus-visible) {
+  background: rgba(var(--accent-rgb), 0.12);
+}
 
 .object-detection-list-label {
   margin: 0 0 3px;

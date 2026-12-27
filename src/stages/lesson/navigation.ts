@@ -123,6 +123,7 @@ export function makeNav2Goal(): Stage {
   let dragging = false;
   let dragStart: Pt | null = null;
   let dragCurrent: Pt | null = null;
+  let hover: Pt | null = null;
   let lastPlanInfo = "";
 
   // -- Hide the block editor for this stage.
@@ -144,6 +145,7 @@ export function makeNav2Goal(): Stage {
     dragging = false;
     dragStart = null;
     dragCurrent = null;
+    hover = null;
     lastPlanInfo = "";
     arrivals.length = 0;
     spacedGoals = 0;
@@ -187,13 +189,20 @@ export function makeNav2Goal(): Stage {
     const p = canvasCoords(e);
     if (p.x < 0 || p.x > W || p.y < 0 || p.y > H) return;
     dragging = true;
+    hover = null;
     dragStart = p;
     dragCurrent = p;
   }
 
   function onMouseMove(e: MouseEvent) {
-    if (!dragging) return;
-    dragCurrent = canvasCoords(e);
+    if (dragging) dragCurrent = canvasCoords(e);
+    else hover = canvasCoords(e);
+  }
+
+  function goalHeading(start: Pt, end: Pt): number {
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    return Math.hypot(dx, dy) > 4 ? Math.atan2(dy, dx) : 0;
   }
 
   function onMouseUp(e: MouseEvent) {
@@ -203,9 +212,7 @@ export function makeNav2Goal(): Stage {
     }
     const end = canvasCoords(e);
     dragging = false;
-    const dx = end.x - dragStart.x;
-    const dy = end.y - dragStart.y;
-    const yaw = Math.hypot(dx, dy) > 4 ? Math.atan2(dy, dx) : 0;
+    const yaw = goalHeading(dragStart, end);
     sendGoal({ x: dragStart.x, y: dragStart.y, theta: yaw });
     dragStart = null;
     dragCurrent = null;
@@ -213,6 +220,7 @@ export function makeNav2Goal(): Stage {
 
   function onMouseLeave() {
     dragging = false;
+    hover = null;
     dragStart = null;
     dragCurrent = null;
   }
@@ -665,14 +673,17 @@ export function makeNav2Goal(): Stage {
       c.restore();
     }
 
+    const hint = drawGoalHistory(c);
+
     // Goal arrow during drag (preview).
     if (dragging && dragStart && dragCurrent) {
+      const cell = ptToCell(dragStart);
       drawGoalArrow(
         c,
         dragStart.x,
         dragStart.y,
-        Math.atan2(dragCurrent.y - dragStart.y, dragCurrent.x - dragStart.x),
-        "rgba(8, 119, 100, 0.85)",
+        goalHeading(dragStart, dragCurrent),
+        isCellBlocked(cell.col, cell.row) ? "#be2949" : "rgba(8, 119, 100, 0.85)",
       );
     }
 
@@ -708,7 +719,81 @@ export function makeNav2Goal(): Stage {
     }
 
     drawTimer(c, elapsed, g.getBestTime());
-    drawHint(c, t("navigation.hint"));
+    drawHint(c, hint);
+  }
+
+  function drawGoalHistory(c: CanvasRenderingContext2D): string {
+    if (cleared) return t("navigation.status.cleared");
+    c.save();
+    c.font = "700 14px ui-monospace, monospace";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    arrivals.forEach((p, i) => {
+      c.beginPath();
+      c.arc(p.x, p.y, 11, 0, Math.PI * 2);
+      c.fillStyle = theme.accent;
+      c.fill();
+      c.fillStyle = theme.onAccent;
+      c.fillText(String(i + 1), p.x, p.y);
+    });
+    c.restore();
+    // Only the press location is a destination. Moving while held sets its heading.
+    const point = dragStart ?? hover ?? (isFollowing ? goal : null);
+    if (point) {
+      const cell = ptToCell(point);
+      if (isCellBlocked(cell.col, cell.row)) return t("navigation.status.bad_goal");
+    }
+    if (!arrivals.length && !dragStart && isFollowing)
+      return tx(
+        "自動走行中。向きがそろうまで待とう。新しい目的地を送ると経路が変わります。",
+        "Driving automatically. Wait for the robot to face the arrow. Sending another goal replaces this route.",
+      );
+    if (!arrivals.length)
+      return dragStart
+        ? tx(
+            "押した場所が目的地。矢印で向きを決めて離すと送信。キー操作はEsc、🎮 はBで取消。",
+            "The press sets the goal. Aim the arrow, then release to send. Keyboard Esc / 🎮 B cancels.",
+          )
+        : t("navigation.hint");
+    const action = dragStart
+      ? tx(" · 離して送信", " · Release to send")
+      : isFollowing
+        ? tx(" · 自動走行中", " · Driving")
+        : "";
+    const range = EXPERT_GOAL_SPACING_M;
+    if (expertGoals < arrivals.length)
+      return (
+        tx(
+          `到達点の間隔が${range}m未満です。${NAV_GOAL_COUNT}回でクリア。★3に再挑戦するにはリセット。`,
+          `Two goals are less than ${range} m apart. Reach ${NAV_GOAL_COUNT} to finish, or reset to try for ★3.`,
+        ) + action
+      );
+    if (!point)
+      return t("navigation.status.reached_n", { n: arrivals.length, total: NAV_GOAL_COUNT });
+    const distance = (p: Pt) => Math.hypot(point.x - p.x, point.y - p.y);
+    const nearest = arrivals.reduce((a, b) => (distance(a) <= distance(b) ? a : b));
+    const px = distance(nearest);
+    const fits = px >= range * PX_PER_M;
+    c.save();
+    c.strokeStyle = fits ? theme.ok : theme.warn;
+    c.lineWidth = 2;
+    c.setLineDash([5, 5]);
+    c.beginPath();
+    c.moveTo(nearest.x, nearest.y);
+    c.lineTo(point.x, point.y);
+    c.stroke();
+    c.restore();
+    // Truncate so a gap just below the threshold cannot appear to qualify.
+    const metres = (Math.floor((px * 100) / PX_PER_M) / 100).toFixed(2);
+    const guidance = fits
+      ? tx("★3の間隔を満たします", "Spacing OK for ★3")
+      : tx(`★3には${range}m以上離そう`, `Leave at least ${range} m for ★3`);
+    return (
+      tx(
+        `最も近い到達点まで${metres}m · ${guidance}`,
+        `Nearest previous goal: ${metres} m · ${guidance}`,
+      ) + action
+    );
   }
 
   function drawGoalArrow(
@@ -889,7 +974,7 @@ export default defineStage({
   },
   strings: {
     ja: {
-      hint: "Goal指定：ドラッグ / 矢印＋Enter長押し / 左スティック＋A長押し（離して送信）",
+      hint: "空いた場所を押してドラッグ。矢印キーで移動＋Enter / Space長押し、🎮 左スティック＋A長押しでも指定。",
       "status.bad_goal": "× ゴールが障害物 / 範囲外です。別の場所を指定",
       "status.collision": "衝突 — START へリセット",
       "status.navigating": "navigating — {info}",
@@ -903,7 +988,7 @@ export default defineStage({
       tip_hud: "位置・向きを指定してGoal送信 — 移動／回転が必要な5ゴールでクリア",
     },
     en: {
-      hint: "Goal: drag / arrows + hold Enter / left stick + hold A (release to send)",
+      hint: "Drag from an open spot. Or use arrows and hold Enter/Space. 🎮 Left stick and hold A.",
       "status.bad_goal": "× Goal is in an obstacle or out of bounds. Choose another position",
       "status.collision": "Collision — reset to START",
       "status.navigating": "navigating — {info}",

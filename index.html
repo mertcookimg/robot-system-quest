@@ -592,13 +592,17 @@
           <p id="lesson-first"></p>
         </section>
         <section class="lesson-section" data-section="goal">
-          <h3 class="lesson-section-title-game i18n-ja">
-            <span class="ls-icon">🏁</span>ミッション
-          </h3>
-          <h3 class="lesson-section-title-game i18n-en"><span class="ls-icon">🏁</span>Mission</h3>
-          <h3 class="lesson-section-title-lesson i18n-ja">できたら完了</h3>
-          <h3 class="lesson-section-title-lesson i18n-en">Finish when</h3>
-          <p id="lesson-goal"></p>
+          <div class="lesson-finish">
+            <h3 class="lesson-section-title-game i18n-ja">
+              <span class="ls-icon">🏁</span>ミッション
+            </h3>
+            <h3 class="lesson-section-title-game i18n-en">
+              <span class="ls-icon">🏁</span>Mission
+            </h3>
+            <h3 class="lesson-section-title-lesson i18n-ja">できたら完了</h3>
+            <h3 class="lesson-section-title-lesson i18n-en">Finish when</h3>
+            <p id="lesson-goal"></p>
+          </div>
           <div id="intro-star-goals"></div>
         </section>
         <div class="lesson-diagram" id="lesson-diagram"></div>
@@ -612,12 +616,15 @@
           rel="noopener"
           hidden
         ></a>
-        <button id="lesson-close" class="primary lesson-start">
-          <span class="lesson-start-game i18n-ja">▶ START</span>
-          <span class="lesson-start-game i18n-en">▶ START</span>
-          <span class="lesson-start-lesson i18n-ja">実習へ進む</span>
-          <span class="lesson-start-lesson i18n-en">Continue to Lesson</span>
-        </button>
+        <div class="lesson-start-actions">
+          <button id="lesson-open-quiz" type="button" hidden></button>
+          <button id="lesson-close" class="primary lesson-start">
+            <span class="lesson-start-game i18n-ja">▶ START</span>
+            <span class="lesson-start-game i18n-en">▶ START</span>
+            <span class="lesson-start-lesson i18n-ja">実習へ進む</span>
+            <span class="lesson-start-lesson i18n-en">Continue to Lesson</span>
+          </button>
+        </div>
       </div>
     </div>
 
@@ -748,8 +755,8 @@
       </section>
       <details id="lesson-instructions" class="learning-details">
         <summary>
-          <span class="i18n-ja">操作・クリア条件・星の獲得条件</span
-          ><span class="i18n-en">Controls, clear condition and star goals</span>
+          <span class="i18n-ja">操作と星の条件を見る</span
+          ><span class="i18n-en">Controls and star goals</span>
         </summary>
         <div class="lesson-brief-steps">
           <div class="lesson-brief-step lesson-brief-step-action">
@@ -763,10 +770,19 @@
               <b class="i18n-ja">ここまでできたらクリア</b><b class="i18n-en">Clear condition</b
               ><span id="lesson-brief-goal"></span>
             </p>
-            <div id="brief-star-goals"></div>
           </div>
         </div>
+        <div id="brief-star-goals"></div>
       </details>
+      <div id="lesson-star-target" hidden>
+        <div class="lesson-star-line">
+          <strong
+            ><span class="i18n-ja">★3の条件</span><span class="i18n-en">For 3 stars</span></strong
+          >
+          <span id="lesson-star-text"></span>
+        </div>
+        <p id="lesson-star-tip" hidden></p>
+      </div>
       <div id="lesson-support" class="lesson-support" hidden>
         <p id="lesson-current-hint" role="status"></p>
         <div class="lesson-support-actions">
@@ -791,8 +807,9 @@
         </details>
         <details id="lesson-question-details" class="learning-details">
           <summary>
-            <span class="i18n-ja">予想して、確かめる（任意）</span
-            ><span class="i18n-en">Predict and check (optional)</span>
+            <span class="i18n-ja">確認クイズ</span><span class="i18n-en">Quick check</span>
+            <small class="i18n-ja">星の評価には影響しません</small>
+            <small class="i18n-en">Doesn’t affect stars</small>
           </summary>
           <p id="lesson-question"></p>
           <button
@@ -804,6 +821,13 @@
             <span class="i18n-ja">説明を見る</span><span class="i18n-en">Show explanation</span>
           </button>
           <p id="lesson-answer" hidden></p>
+          <button id="lesson-check-restart" type="button" hidden>
+            <span class="i18n-ja">仕分けを最初から始める</span>
+            <span class="i18n-en">Restart sorting</span>
+          </button>
+          <button id="lesson-check-return" type="button" hidden>
+            <span class="i18n-ja">実習に戻る</span><span class="i18n-en">Back to lesson</span>
+          </button>
         </details>
       </div>
     </aside>

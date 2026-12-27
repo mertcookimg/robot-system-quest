@@ -10,14 +10,16 @@ export class TrainingMilestones {
   private expertComparison = false;
   private missed = false;
   private correct = false;
+  private choice?: number;
 
   compare(qualifiesForThreeStars: boolean) {
     this.comparedVariants = true;
     this.expertComparison ||= qualifiesForThreeStars;
   }
 
-  answer(correct: boolean) {
+  answer(correct: boolean, choice?: number) {
     if (this.correct) return;
+    this.choice = choice;
     this.missed ||= !correct;
     this.correct = correct;
   }
@@ -28,17 +30,16 @@ export class TrainingMilestones {
     return this.missed ? false : undefined;
   }
 
-  reflectionHint(): string {
-    if (this.missed)
-      return tx(
-        "今回は★2まで。★3にはリセットして振り返りに初回で正解しましょう。",
-        "This attempt can earn up to 2 stars. Reset and answer correctly on your first try for 3.",
-      );
-    if (this.correct) return "";
-    return tx(
-      "★3には振り返りの初回正解が必要です。",
-      "For 3 stars, answer correctly on your first try.",
-    );
+  get selectedAnswer() {
+    return this.choice;
+  }
+
+  get missedFirstTry() {
+    return this.missed;
+  }
+
+  get comparisonComplete() {
+    return this.expertComparison;
   }
 
   get stars(): number {
@@ -74,8 +75,8 @@ export function labStarGoals(id: string): readonly [string, string, string] | un
           "Compare with and without recovery data or answer the reflection correctly",
         ),
         tx(
-          "上下両方を操作した同じ記録で復帰データの有無を比較し、振り返りに初回で正解",
-          "Record both up and down. Keep that recording, compare with and without recovery data and answer correctly on the first try",
+          "上と下の両方を記録し、同じ記録で復帰データのあり・なしを比較。振り返りクイズに最初の回答で正解",
+          "Record both up and down. Train and compare. Keep the recording, add recovery data, retrain and compare with the previous model. Get the quiz right on your first try",
         ),
       ];
     case "reinforcement_learning":
@@ -86,8 +87,8 @@ export function labStarGoals(id: string): readonly [string, string, string] | un
           "Compare both reward rules or answer the reflection correctly",
         ),
         tx(
-          "2種類の報酬を比較し、振り返りに初回で正解",
-          "Compare both reward rules and answer the reflection correctly on the first try",
+          "「ゴール重視」と「ボーナス追加」でそれぞれ学習し、動きを比較。振り返りクイズに最初の回答で正解",
+          "Train with Goal reward and Bonus reward, compare the runs and get the quiz right on your first try",
         ),
       ];
     case "vla_lab":
@@ -101,8 +102,8 @@ export function labStarGoals(id: string): readonly [string, string, string] | un
           "Compare red and blue in consecutive runs on 2 layouts",
         ),
         tx(
-          "全3配置で赤・青を続けて比較。赤固定・青固定でも配置だけを変えて比較",
-          "Compare red and blue in consecutive runs on all 3 layouts. Also change only the layout once per color.",
+          "3つの配置それぞれで赤と青を続けて実行。赤と青の両方で、指示を変えずに配置だけを変えて実行",
+          "Run red and blue back to back on each of the 3 layouts. For each color, also run twice in a row changing only the layout",
         ),
       ];
     case "world_model":
@@ -113,8 +114,8 @@ export function labStarGoals(id: string): readonly [string, string, string] | un
           "Test two actions in one trial. No push counts too.",
         ),
         tx(
-          "全3実験でそれぞれ押す場合と押さない場合を比較",
-          "Compare a push with no push in each of the 3 trials",
+          "3つの実験それぞれで、箱を押した結果と「押さない」結果を比べる",
+          "Compare pushing the box with “Do not push” in each of the 3 trials",
         ),
       ];
   }

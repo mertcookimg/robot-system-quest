@@ -164,6 +164,28 @@ test("result hints follow the current attempt and language, never the saved high
   assert.equal(hint(), undefined);
 });
 
+test("Lesson results show all remaining goals, including three stars after a one-star clear", () => {
+  const goals = () =>
+    Array.from(ui.clearStats.querySelectorAll("#clear-next-star dt"), (dt) => dt.textContent);
+  i18n.setLang("ja");
+  show("pick_place", "finish", {}, 1);
+  assert.deepEqual(goals(), ["★2", "★3"]);
+  assert.equal(ui.restartBtn.textContent, "★3に再挑戦");
+  assert.equal(ui.restartBtn.getAttribute("aria-describedby"), "clear-next-star");
+  assert.match(ui.clearStats.textContent!, /13秒以内.*ミスなく/);
+  i18n.setLang("en");
+  assert.equal(ui.restartBtn.textContent, "Try for 3 stars");
+  assert.match(ui.clearStats.textContent!, /six parcels.*13 s/);
+  clear.close();
+  show("pick_place", "finish", {}, 2);
+  assert.deepEqual(goals(), ["★3"]);
+  clear.close();
+  show("pick_place", "finish", {}, 3);
+  assert.equal(document.getElementById("clear-next-star"), null);
+  assert.equal(ui.restartBtn.textContent, "Retry");
+  assert.equal(ui.restartBtn.hasAttribute("aria-describedby"), false);
+});
+
 test("local 2P results cannot change single-player time, stars or best ghost", () => {
   recordPose(10);
   show("racing", "Time <b>30.00 s</b>", { timeSeconds: 30 }, 2);

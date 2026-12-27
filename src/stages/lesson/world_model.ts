@@ -3,6 +3,7 @@
 
 import { lessonFlow } from "../../learning/lesson_flow";
 import { labFinishLabel, worldStars } from "../../lib/lab_stars";
+import { setLessonProgress } from "../../lib/lesson_progress";
 import { stageColor } from "../../lib/stage_colors";
 import type { GameContext, Stage } from "../../types";
 import { defineStage } from "../../core/stage_def";
@@ -267,6 +268,17 @@ export function makeWorldModel(): Stage {
     prediction = candidates[action];
     clearTrial();
   }
+  // Offer the other half of this comparison. Once all trials have a result,
+  // also let the learner revisit comparisons skipped in earlier trials.
+  function nextComparison(): { trial: Experiment; choice: WorldAction } | undefined {
+    if (cleared || running || note !== "done") return;
+    for (const trial of [experiment, ...(complete() ? EXPERIMENTS : [])]) {
+      const runs = records[trial];
+      if (!runs) continue;
+      if (!runs.some((run) => run.action === "none")) return { trial, choice: "none" };
+      if (runs.length === 1) return { trial, choice: "weak" };
+    }
+  }
   function status(): string {
     if (cleared)
       return tx(
@@ -330,6 +342,7 @@ export function makeWorldModel(): Stage {
       <div class="world-next"><div class="world-actions">${button("continue", tx("予想を見る", "See predictions"), true)}${button("details", tx("補足", "More"))}</div></div>
       <p data-world="status" class="world-status" role="status" aria-live="polite"></p>
       <table data-world="candidates" class="world-candidates"><caption>${tx("開始位置から進む距離 · 2秒後", "Distance from the start · after 2 s")}</caption><thead><tr><th scope="col">${tx("押し方", "Push")}</th><th scope="col">${tx("予想", "Prediction")}</th><th scope="col">${tx("実際", "Actual")}</th></tr></thead><tbody>${ACTIONS.map((a) => `<tr data-candidate="${a}" data-selected="false"><th scope="row"><span data-pick aria-hidden="true"></span>${actionName(a)}</th><td><strong data-forecast></strong></td><td><strong data-actual></strong></td></tr>`).join("")}</tbody></table>
+      <div data-world="compare" class="world-next" hidden>${button("compare", "")}</div>
       <p data-world="forecast-comparison" class="world-comparison" hidden></p>
       <p data-world="insight" class="world-insight" hidden></p>
       <section data-world="details" id="world-details" class="world-details" hidden>
@@ -448,6 +461,28 @@ export function makeWorldModel(): Stage {
               : tx("2秒動かして確かめる", "Run for 2 s & check")
             : tx("予想を見る", "See predictions");
     btn("continue").disabled = completionActive;
+    const comparison = nextComparison();
+    el("compare").hidden = !comparison;
+    if (comparison) {
+      const number = EXPERIMENTS.indexOf(comparison.trial) + 1;
+      const choice = actionName(comparison.choice);
+      btn("compare").textContent = tx(
+        `実験${number}で${choice}場合を試す`,
+        `Try “${choice}” in trial ${number}`,
+      );
+    }
+    const next = btn(comparison ? "compare" : "continue").textContent;
+    setLessonProgress(
+      [
+        tx(`予想と結果 ${count()}/3`, `Prediction vs result ${count()}/3`),
+        tx(`押す・押さない ${trialsWithBaseline()}/3`, `Push vs no push ${trialsWithBaseline()}/3`),
+      ],
+      cleared
+        ? tx("Lesson完了", "Lesson complete")
+        : running && !paused
+          ? tx("黄色い箱と青い破線を見比べよう。", "Compare the yellow box with the blue outline.")
+          : tx(`次は「${next}」を押そう。`, `Next, select ${next}.`),
+    );
     btn("stop").disabled = !running;
     btn("skip").disabled = !running;
     btn("retry").disabled = running || cleared;
@@ -590,7 +625,12 @@ export function makeWorldModel(): Stage {
       return;
     }
     if (running) return;
-    if (ACTIONS.includes(key as WorldAction)) prepare(key as WorldAction);
+    if (key === "compare") {
+      const comparison = nextComparison();
+      if (!comparison) return;
+      if (comparison.trial !== experiment) changeExperiment(comparison.trial);
+      prepare(comparison.choice);
+    } else if (ACTIONS.includes(key as WorldAction)) prepare(key as WorldAction);
     else if (key === "retry") changeExperiment(experiment);
     else if (key === "review" && count() > 0) {
       const saved =
@@ -923,6 +963,7 @@ export function makeWorldModel(): Stage {
     draw,
     reset,
     dispose() {
+      setLessonProgress([], "");
       offLang();
       g.canvas.height = originalCanvasHeight;
       window.removeEventListener("blur", pauseOnBlur);

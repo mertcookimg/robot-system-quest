@@ -104,6 +104,22 @@ export function makeFeedforwardController(): Stage {
     comparison.mount();
     bp = setupBlockProgram<Block>({
       program,
+      operationHint: () => {
+        if (isRunning)
+          return tx(
+            "STOP で停止。数値の変更は次の RUN で反映されます。",
+            "Press STOP to halt. Value changes apply on the next RUN.",
+          );
+        return runCount === 0
+          ? tx(
+              "RUN で上から順に実行。直進と回転を見比べましょう。",
+              "Press RUN to play the blocks in order. Watch how the robot moves and turns.",
+            )
+          : tx(
+              "duration で動く時間を調整。cmd_vel で動きを追加して RUN。",
+              "Adjust duration. Add a move with cmd_vel and press RUN.",
+            );
+      },
       paletteHint: tx(
         "開ループ：現在位置を見ずに linear・angular・duration を決めます",
         "Open loop: set linear, angular, and duration without reading pose",
@@ -291,7 +307,7 @@ export function makeFeedforwardController(): Stage {
     drawRobotLabel(c);
     c.restore();
 
-    drawTimer(c, elapsed, g.getBestTime());
+    drawTimer(c, run.elapsed, g.getBestTime());
     drawHint(
       c,
       practice?.isActive()

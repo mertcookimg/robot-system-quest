@@ -106,6 +106,22 @@ export function makeFeedbackController(): Stage {
     comparison.mount();
     bp = setupBlockProgram<Block>({
       program,
+      operationHint: () => {
+        if (isRunning)
+          return tx(
+            "実行中の数値も変更できます。STOP で停止。",
+            "You can edit values during a run. Press STOP to halt.",
+          );
+        return runCount === 0
+          ? tx(
+              "RUN で上から順に実行。どこで止まるか見ましょう。",
+              "Press RUN to play the blocks in order. Watch where each move ends.",
+            )
+          : tx(
+              "直進は distance、回転は angle を変えて、もう一度 RUN。",
+              "Change distance for a straight move or angle for a turn. Press RUN again.",
+            );
+      },
       paletteHint: tx(
         "閉ループ：Odometryを見て、目標距離・目標角度に達したら止めます",
         "Closed loop: use Odometry to stop at each target distance and angle",
@@ -337,7 +353,7 @@ export function makeFeedbackController(): Stage {
     drawRobotLabel(c);
     c.restore();
 
-    drawTimer(c, elapsed, g.getBestTime());
+    drawTimer(c, run.elapsed, g.getBestTime());
     drawHint(
       c,
       practice?.isActive()

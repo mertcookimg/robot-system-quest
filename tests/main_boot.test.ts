@@ -77,7 +77,9 @@ async function boot(t: TestContext, url: string, progress: Record<string, { star
     "The full entry point must finish initializing its stage",
   );
   const gamepad = await server.ssrLoadModule("/src/core/gamepad.ts");
-  return { manager, intro, menu, lesson, modes, guard, gamepad };
+  const input = await server.ssrLoadModule("/src/core/input.ts");
+  const registry = await server.ssrLoadModule("/src/core/stage_def.ts");
+  return { manager, intro, menu, lesson, modes, guard, gamepad, input, registry };
 }
 
 function homeCard(mode: "game" | "lesson"): HTMLButtonElement {
@@ -230,6 +232,156 @@ test("a Guide direct link boots its lazy lesson and consumes only the direct-ope
       .map((stage) => stage.id),
     ["navigation"],
   );
+});
+
+test("the first-visit quiz shortcut, retry and return use the current Lesson's controls", async (t) => {
+  const { manager, lesson, guard, gamepad } = await boot(
+    t,
+    "http://localhost/?direct=stage&lang=ja#pubsub_builder",
+  );
+  const reset = t.mock.method(manager.getCurrent(), "reset");
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  const quiz = document.querySelector<HTMLDetailsElement>("#guided-quiz")!;
+  const open = document.getElementById("lesson-open-quiz")!;
+  const retry = document.getElementById("quiz-retry")!;
+  assert.equal(lesson.isOpen(), true);
+  assert.ok(lesson.lessonControls().includes(open));
+  open.click();
+  assert.equal(reset.mock.callCount(), 1);
+  assert.equal(quiz.open, true);
+  assert.ok(document.activeElement === quiz.querySelector("summary"));
+  assert.equal(guard.isStageInteractionBlocked(), true);
+  assert.equal(retry.hidden, true);
+  document.getElementById("guided-quiz-1-b")!.click();
+  assert.equal(retry.hidden, false);
+  retry.click();
+  assert.equal(reset.mock.callCount(), 2);
+  assert.equal(quiz.open, true);
+  assert.equal(retry.hidden, true);
+  assert.equal(quiz.querySelector('[aria-pressed="true"]'), null);
+  document.getElementById("guided-quiz-1-a")!.click();
+  document.getElementById("guided-quiz-2-c")!.click();
+  document.getElementById("quiz-return")!.click();
+  assert.equal(quiz.open, false);
+  assert.equal(guard.isStageInteractionBlocked(), false);
+  assert.ok(document.activeElement === document.getElementById("game"));
+  lesson.open(manager.getCurrentId());
+  open.click();
+  assert.match(quiz.querySelector("summary")!.textContent!, /全問正解/);
+  const pad = { buttons: [{ pressed: false }, { pressed: true }], axes: [0, 0] };
+  Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => [pad] });
+  gamepad.poll();
+  assert.equal(quiz.open, false);
+  assert.equal(reset.mock.callCount(), 2, "reviewing a completed quiz preserves its answers");
+  await manager.loadStage("navigation");
+  lesson.open(manager.getCurrentId());
+  assert.equal(open.hidden, true);
+  assert.equal(quiz.isConnected, false);
+});
+
+test("joint controls share arrows with the D-pad and preserve independent sticks", async (t) => {
+  const { manager, lesson, gamepad, input } = await boot(
+    t,
+    "http://localhost/?direct=stage#joint_teleop",
+  );
+  lesson.dismiss(manager.getCurrentId());
+  // happy-dom does not compute layout for the hidden block editor.
+  Object.defineProperty(document.getElementById("block-editor"), "offsetParent", { value: null });
+  const pad = {
+    buttons: Array.from({ length: 16 }, () => ({ pressed: false })),
+    axes: [0, 0, 0, 0],
+  };
+  Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => [pad] });
+  const active = () => {
+    gamepad.poll();
+    input.syncKeys();
+    manager.getCurrent().update(1 / 60);
+    return [...document.querySelectorAll(".touch-joint-button.engaged kbd")].map(
+      (el) => el.textContent,
+    );
+  };
+  const key = (type: string, key: string) =>
+    window.dispatchEvent(new KeyboardEvent(type, { key, cancelable: true }));
+  for (const old of ["w", "s", "i", "k"]) {
+    key("keydown", old);
+    assert.deepEqual(active(), []);
+    key("keyup", old);
+  }
+  assert.equal(key("keydown", "ArrowLeft"), false, "prevent page scrolling");
+  key("keydown", "ArrowUp");
+  assert.deepEqual(active(), ["←", "↑"]);
+  key("keyup", "ArrowLeft");
+  assert.deepEqual(active(), ["↑"]);
+  key("keyup", "ArrowUp");
+  assert.deepEqual(active(), []);
+
+  pad.axes[1] = -1;
+  assert.deepEqual(active(), ["←"]);
+  pad.axes[3] = 1;
+  assert.deepEqual(active(), ["←", "↓"]);
+  pad.axes.fill(0);
+  pad.buttons[12].pressed = pad.buttons[15].pressed = true;
+  assert.deepEqual(active(), ["→", "↑"]);
+});
+
+test("each playable Lesson puts one quiz above the activity and removes the previous stage's progress", async (t) => {
+  const { manager, lesson, registry } = await boot(
+    t,
+    "http://localhost/?direct=stage&lang=ja#pubsub_builder",
+  );
+  const scored = new Set([
+    "pubsub_builder",
+    "service_builder",
+    "action_builder",
+    "behavior_tree",
+    "image_processing",
+    "imitation_learning",
+    "reinforcement_learning",
+  ]);
+  const progress = new Set([
+    "tf_puzzle",
+    "imitation_learning",
+    "reinforcement_learning",
+    "vla_lab",
+    "world_model",
+  ]);
+  const target = document.getElementById("lesson-star-target")!;
+  const open = document.getElementById("lesson-open-quiz")!;
+  const lessons: string[] = registry.modeIds("lesson");
+  assert.equal(lessons.length, 24);
+  for (const id of lessons) {
+    await manager.loadStage(id);
+    assert.equal(manager.isStageReady(), true, id);
+    lesson.open(id);
+    assert.equal(open.hidden, !scored.has(id), id);
+    lesson.close();
+    assert.equal(target.querySelectorAll("details").length, 1, id);
+    assert.equal(target.querySelectorAll(".lesson-progress").length, Number(progress.has(id)), id);
+    const quiz = target.querySelector("details")!;
+    assert.equal(quiz.open, false, id);
+    assert.equal(quiz.id, scored.has(id) ? "guided-quiz" : "lesson-question-details", id);
+    assert.equal(quiz.closest("[hidden]"), null, id);
+    quiz.open = true;
+    if (!scored.has(id)) {
+      assert.match(quiz.querySelector("summary")!.textContent!, /星の評価には影響しません/, id);
+      document.getElementById("lesson-answer-toggle")!.click();
+      assert.equal(document.getElementById("lesson-answer")!.hidden, false, id);
+      const restart = document.getElementById("lesson-check-restart")!;
+      assert.equal(restart.hidden, id !== "pick_place", id);
+      if (!restart.hidden) {
+        const reset = t.mock.method(manager.getCurrent(), "reset");
+        restart.click();
+        assert.equal(reset.mock.callCount(), 1);
+        assert.equal(quiz.open, false);
+      }
+    }
+    if (quiz.open)
+      target.querySelector<HTMLButtonElement>("#quiz-return, #lesson-check-return")!.click();
+    assert.equal(quiz.open, false, id);
+  }
+  await manager.loadStage("delivery");
+  assert.equal(target.hidden, true);
+  assert.equal(target.querySelector(".lesson-progress, #guided-quiz"), null);
 });
 
 test("returning Home waits for its next lazy stage and keeps the briefing behind the stage menu", async (t) => {

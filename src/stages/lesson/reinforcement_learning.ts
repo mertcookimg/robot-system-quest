@@ -7,6 +7,8 @@ import { defineStage } from "../../core/stage_def";
 import { mountLabCompletion, mountLabWorkbench, revealLabScene } from "../../lib/lab_completion";
 import { onLangChange, tx } from "../../i18n";
 import { labFinishLabel, TrainingMilestones } from "../../lib/lab_stars";
+import { createLabQuiz } from "../../lib/lab_quiz";
+import { setLessonProgress } from "../../lib/lesson_progress";
 import { registerOverlayPad, unregisterOverlayPad } from "../../lib/overlaypad";
 import { isStageInteractionBlocked } from "../../lib/input_guard";
 import {
@@ -82,6 +84,7 @@ export function makeReinforcementLearning(): Stage {
     uiClock = 0;
   let speed = 1;
   let milestones = new TrainingMilestones();
+  let quiz: ReturnType<typeof createLabQuiz>;
   let undo: (() => void) | undefined;
   let note: "" | "stopped" | "restored" = "";
 
@@ -115,7 +118,7 @@ export function makeReinforcementLearning(): Stage {
       <div data-rl="settings" class="rl-section">
         <h4>${tx("報酬を与える条件", "Where should it earn rewards?")}</h4>
         <div class="rl-choice" role="group" aria-label="${tx("報酬の設定", "Reward setting")}">
-          ${button("goal", `<strong>${tx("ゴールで +10", "+10 at the goal")}</strong><span>${tx("まずはこちら", "Start here")}</span>`)}${button("bonus", `<strong>${tx("★ の寄り道にも +2", "+2 at the star, too")}</strong><span>${tx("何度でももらえる", "Every visit earns points")}</span>`)}
+          ${button("goal", `<strong>${presetName("goal")}</strong><span>${tx("ゴールで +10", "+10 at the goal")}</span>`)}${button("bonus", `<strong>${presetName("bonus")}</strong><span>${tx("★ を通るたび +2", "+2 per star visit")}</span>`)}
         </div>
         <p data-rl="rule" class="rl-rule"></p>
       </div>
@@ -140,8 +143,8 @@ export function makeReinforcementLearning(): Stage {
         <p class="rl-muted">${tx("同じ3つのスタート位置で確認した結果です。", "Results from the same three starting positions.")}</p>
         <div data-rl="cards" class="rl-results"></div>
         <p data-rl="result-note" class="rl-callout"></p>
-        <p class="rl-muted">${tx("基本実験は完了です。★3は報酬を変えて比較し、「詳しく見る」の振り返りに初回正解。", "The core lesson is complete. Optional extra stars come from comparing both rewards and answering the reflection in More details. For 3 stars, get it right on your first try.")}</p>
-        <div class="rl-actions">${button("finish", tx("Lessonを完了", "Complete lesson"), true)}${button("change", tx("発展：★にも報酬", "Optional: reward the star"))}</div>
+        <p class="rl-muted" data-rl="next-goal"></p>
+        <div class="rl-actions"><button type="button" class="rl-button" data-open-quiz hidden></button>${button("change", tx("発展：★にも報酬", "Optional: reward the star"))}${button("finish", tx("Lessonを完了", "Complete lesson"), true)}</div>
       </div>
       <div class="rl-utilities">${button("details", tx("詳しく見る", "More details"))}${button("reset", tx("やり直す", "Reset experiment"))}${button("undo", tx("リセットを取り消す", "Undo reset"))}</div>
       <div data-rl="details" id="rl-details" class="rl-section" hidden>
@@ -161,13 +164,6 @@ export function makeReinforcementLearning(): Stage {
         <p>${tx("評価は3地点それぞれゴールか80手まで計算済みです。動画は選んだ1地点の最初の16手までを抜粋します。比較中は探索も学習も行いません。学習にも使う同じマップなので、未知の場所での成功は示しません。", "Evaluation is already computed for all three starts, up to the goal or 80 moves each. Playback shows only the first 16 moves of one selected start. No exploration or learning occurs during evaluation. This is the training map, not evidence of success in unseen places.")}</p>
         <p data-rl="score-note"></p>
         <div data-rl="run-details"></div>
-        <div data-rl="reflection-area" hidden>
-        <div class="rl-reflection">
-          <h4>${tx("振り返り　★のボーナスは残しつつ、往復で繰り返し稼げなくするには？", "How could you keep a star bonus but prevent repeated rewards for going back and forth?")}</h4>
-          <div class="rl-actions">${button("answer-a", tx("★を毎回＋1に減額", "Reduce the star to +1 per visit"))}${button("answer-b", tx("ゴールを＋20に増額", "Increase the goal to +20"))}${button("answer-c", tx("1走行で最初の★だけ＋2", "Award +2 only on the first visit per run"))}</div>
-          <p data-rl="reflection" aria-live="polite"></p>
-        </div>
-        </div>
         <p>${tx("毎回すべてのQ値を0に戻し、同じ乱数seedから学習します。学習前の比較では、全行動が同じ値なので同点ルールで「上」を選びます。", "Every fit resets all Q values to zero and uses the same random seed. Before training, equal Q values use a fixed tie rule that selects Up.")}</p>
         <p>${tx("状況はマスの位置、行動は上下左右。Q学習では、その行動の後に最善の行動を選び続けた場合の報酬の合計を見積もります。将来の報酬ほど重みを小さくする、この合計を割引累積報酬と呼びます。表形式のQ学習なので、ニューラルネットや正解の操作列は使いません。", "The state is the grid position and actions are four directions. Q-learning estimates the return from taking an action and then acting optimally. This discounted return weights rewards less the farther into the future they occur. This is tabular Q-learning: no neural network or correct action sequence is supplied.")}</p>
         <p class="rl-formula">Q(s,a) ← Q(s,a) + ${RL_ALPHA} [r + ${RL_GAMMA} max Q(s′,a′) − Q(s,a)]</p>
@@ -191,6 +187,44 @@ export function makeReinforcementLearning(): Stage {
     renderEvidence();
     renderResults();
     refresh();
+  }
+  function nextStep(hasResults: boolean): string {
+    if (cleared) return "";
+    // A previous comparison still counts, but changing rewards hides its results.
+    if (mode === "training")
+      return paused
+        ? tx("「再開する」で学習を続けましょう。", "Press Resume to continue training.")
+        : tx("学習中です。終わるまで待ちましょう。", "Wait for training to finish.");
+    if (!current)
+      return tx(
+        "報酬を選んで学習し、「動きを見る」を押しましょう。",
+        "Choose a reward, train, then press Watch the robots.",
+      );
+    if (dirty())
+      return tx(
+        "変更した報酬で「学習する」を押し、もう一度「動きを見る」を押しましょう。",
+        "Press Learn with the new reward, then press Watch the robots again.",
+      );
+    if (!hasResults)
+      return tx(
+        "「動きを見る」で3地点の結果を比べましょう。",
+        "Press Watch the robots to compare all 3 starts.",
+      );
+    if (milestones.missedFirstTry)
+      return milestones.stars === 1
+        ? tx(
+            "クイズに正解するか、「発展」で別の報酬を学習して動きを比べると★2です。",
+            "To earn ★2, answer the quiz correctly or train with the other reward and compare the runs.",
+          )
+        : tx(
+            "今回は★2です。★3を目指すには、クイズの「実習をリセットして再挑戦」を押しましょう。",
+            "You have ★2. To try for ★3, choose Reset lesson and retry in the quiz.",
+          );
+    if (milestones.comparisonComplete) return "";
+    return tx(
+      "ここで完了できます。★3を目指すなら「発展」で報酬を変え、再び学習して「動きを見る」を押しましょう。",
+      "The core lesson is complete. Optional: switch rewards, train again and press Watch the robots.",
+    );
   }
   function refresh(): void {
     if (!root) return;
@@ -296,7 +330,36 @@ export function makeReinforcementLearning(): Stage {
       );
     el("run-details").hidden = !hasResults;
     el("score-note").hidden = !hasResults;
-    el("reflection-area").hidden = !hasResults;
+    const compared = milestones.comparisonComplete;
+    const next = nextStep(hasResults);
+    setLessonProgress(
+      [
+        ...(["goal", "bonus"] as const).map(
+          (preset) =>
+            (compared || current?.policy.preset === preset || previous?.policy.preset === preset
+              ? "✓ "
+              : "○ ") + presetName(preset),
+        ),
+        (compared ? "✓ " : "○ ") + tx("比較", "Compare"),
+      ],
+      next,
+    );
+    el("next-goal").textContent =
+      next ||
+      (cleared
+        ? ""
+        : milestones.stars === 3
+          ? tx("★3の条件をすべて達成しました。", "All three-star goals met.")
+          : tx(
+              "完了する前に振り返りクイズに答えましょう。",
+              "Answer the reflection quiz before finishing.",
+            ));
+    quiz?.update(
+      milestones,
+      hasResults,
+      cleared,
+      root.querySelector<HTMLButtonElement>("[data-open-quiz]")!,
+    );
     el("replay-options").hidden = !hasResults || cleared;
     for (let i = 0; i < RL_STARTS.length; i++) {
       root
@@ -468,26 +531,6 @@ export function makeReinforcementLearning(): Stage {
             `${reached}/3地点からゴールに着けました。報酬の付け方を変えて、動きを比べてみましょう。`,
             `It reached the goal from ${reached}/3 starts. Try another reward and compare the behavior.`,
           );
-    renderReflection();
-  }
-  function renderReflection(): void {
-    if (!root) return;
-    const { reflection } = milestones;
-    const hint = milestones.reflectionHint();
-    for (const button of el("reflection-area").querySelectorAll("button"))
-      button.setAttribute("aria-disabled", String(reflection === true || cleared));
-    el("reflection").textContent =
-      reflection === undefined
-        ? tx(
-            "走行に失敗しても、比較を終えればLessonを完了できます。",
-            "A failed run is still a valid experiment; you can complete the lesson after comparing.",
-          )
-        : (reflection ? tx("正解。", "Correct. ") : tx("もう一度。", "Try again. ")) +
-          tx(
-            "点数だけ変えても往復で★を何度でも取れます。1走行ごとに取得済みか記録すれば、最初の1回だけにできます。",
-            "Changing point values still allows repeated bonuses. Track whether the robot has already collected the star on this run.",
-          );
-    if (hint) el("reflection").append(" " + hint);
   }
   function previewLength(): number {
     return comparison?.previewMoves[trial] ?? 0;
@@ -589,13 +632,6 @@ export function makeReinforcementLearning(): Stage {
       refresh();
       return;
     }
-    if (["answer-a", "answer-b", "answer-c"].includes(action) && visibleComparison()) {
-      if (milestones.reflection) return;
-      milestones.answer(action === "answer-c");
-      renderReflection();
-      refresh();
-      return;
-    }
     if (action === "pause" && busy()) {
       paused = !paused;
       refresh();
@@ -672,7 +708,6 @@ export function makeReinforcementLearning(): Stage {
       cleared = true;
       completionActive = true;
       details = false;
-      renderReflection();
       g.awardStars(
         milestones.stars,
         tx(
@@ -904,6 +939,7 @@ export function makeReinforcementLearning(): Stage {
     init(ctx) {
       g = ctx;
       restoreWorkbench = mountLabWorkbench(g.canvas);
+      quiz = createLabQuiz("reinforcement_learning", refresh);
       build();
       restoreCompletion = mountLabCompletion(onCompletionClose);
       offLang = onLangChange(build);
@@ -915,6 +951,9 @@ export function makeReinforcementLearning(): Stage {
     reset,
     dispose() {
       offLang();
+      quiz?.dispose();
+      quiz = undefined;
+      setLessonProgress([], "");
       restoreCompletion();
       restoreWorkbench();
       window.removeEventListener("blur", pauseHidden);

@@ -28,7 +28,8 @@ import { rosAngularFromCanvas } from "../../lib/control_math";
 import { Particles } from "../../lib/particles";
 import { teleop } from "../../lib/teleop";
 import { makeOverlayPanel } from "../../lib/overlay_panel";
-import { t, tx } from "../../i18n";
+import { onLangChange, t, tx } from "../../i18n";
+import { isOverlayPadActive } from "../../lib/overlaypad";
 
 // ── Maze grid ──
 const TILE = 38;
@@ -99,6 +100,8 @@ export function makeMappingMission(): Stage {
 
   let editorEl: HTMLElement | null = null;
   let overlayHandle: { dispose(): void } | null = null;
+  let offLanguage = () => {};
+  let scanSlider: HTMLInputElement | null = null;
 
   function reset() {
     robot.x = START.col * TILE + TILE / 2;
@@ -133,6 +136,8 @@ export function makeMappingMission(): Stage {
   }
 
   function dispose() {
+    offLanguage();
+    scanSlider = null;
     overlayHandle?.dispose();
     overlayHandle = null;
   }
@@ -154,16 +159,21 @@ export function makeMappingMission(): Stage {
             params.scan_range = v;
           },
         },
-        {
-          kind: "note",
-          text: tx(
-            "移動・旋回・測距範囲の変更で計測開始 / Rでリセット",
-            "Move, turn or adjust range to start the clock / R to reset",
-          ),
-        },
+        { kind: "note", text: "" },
       ],
       { placement: "dock" },
     );
+    const dock = document.getElementById("stage-controls-dock") ?? g.overlay;
+    scanSlider = dock.querySelector('input[type="range"]');
+    const note = dock.querySelector<HTMLElement>(".overlay-note")!;
+    const localize = () => {
+      note.textContent = tx(
+        "右に動かすと遠くまで測れます。壁の裏は回り込んで調べよう。",
+        "Slide right to scan farther. Drive around walls to see behind them.",
+      );
+    };
+    localize();
+    offLanguage = onLangChange(localize);
   }
 
   // BFS: free cells reachable from start, plus their 4-neighbor walls,
@@ -215,6 +225,19 @@ export function makeMappingMission(): Stage {
       if (explorableMask[i] && seenMap[i] !== 0) n++;
     }
     return n;
+  }
+
+  // The raw /map includes unreachable cells. Use the same mask as the grade
+  // and reserve 100% for a complete map.
+  function coveragePercent(seen: number): number {
+    return seen === explorableCount
+      ? 100
+      : Math.min(99, Math.round((seen * 100) / explorableCount));
+  }
+
+  function remainingCells(seen: number): string {
+    const remaining = explorableCount - seen;
+    return tx(`残り${remaining}マス`, `${remaining} ${remaining === 1 ? "cell" : "cells"} left`);
   }
 
   function isWall(col: number, row: number): boolean {
@@ -345,6 +368,7 @@ export function makeMappingMission(): Stage {
       particles.burst(robot.x, robot.y, "#087764", 36, 240);
       g.shake(0.5);
       g.setStatus(t("mapping_mission.status.complete"), "var(--ok)");
+      g.setHud(makeHud());
       const stars = timedLessonStars("mapping_mission", elapsed);
       const stats =
         `Coverage <b>100%</b> (${seenExp} / ${explorableCount} cells)<br>` +
@@ -359,7 +383,7 @@ export function makeMappingMission(): Stage {
     if (elapsed > TIME_LIMIT) {
       timedOut = true;
       g.setStatus(
-        t("mapping_mission.status.timeout", { cov: (cov * 100).toFixed(0) }),
+        t("mapping_mission.status.timeout", { cov: coveragePercent(seenExp) }),
         "var(--danger)",
       );
       cmd.v = 0;
@@ -379,12 +403,11 @@ export function makeMappingMission(): Stage {
 
   function makeHud(): string[] {
     const seenExp = countSeenExplorable();
-    const cov = explorableCount > 0 ? seenExp / explorableCount : 0;
     return [
       `mode:    teleop mapping`,
       `pose:    x=${(robot.x / PX_PER_M).toFixed(2)} m  y=${(robot.y / PX_PER_M).toFixed(2)} m  θ=${robot.theta.toFixed(2)}`,
       `cmd_vel: lin=${(cmd.v / PX_PER_M).toFixed(2)} m/s  ang=${rosAngularFromCanvas(cmd.w).toFixed(2)} rad/s`,
-      `map:     ${(cov * 100).toFixed(0)}% covered  (${seenExp} / ${explorableCount} cells, target 100%)`,
+      `map:     ${coveragePercent(seenExp)}% covered  (${seenExp} / ${explorableCount} cells, ${remainingCells(seenExp)})`,
       `time:    ${elapsed.toFixed(1)}s / ${TIME_LIMIT}s`,
       `lidar:   range=${params.scan_range}px  rate=${SCAN_HZ}Hz`,
     ];
@@ -407,9 +430,38 @@ export function makeMappingMission(): Stage {
     ctx.restore();
     particles.draw(ctx);
     drawMiniMap(ctx);
-    drawSidePanel(ctx);
+    const seen = countSeenExplorable();
+    drawSidePanel(ctx, seen);
     drawTimer(ctx, elapsed, g.getBestTime());
-    drawHint(ctx, t("mapping_mission.hint"));
+    drawHint(ctx, drivingHint(seen));
+  }
+
+  function drivingHint(seen: number): string {
+    if (cleared) return t("mapping_mission.status.complete");
+    if (timedOut) return t("mapping_mission.status.timeout", { cov: coveragePercent(seen) });
+    if (isOverlayPadActive())
+      return tx(
+        "🎮 Aで測距範囲を調整。Bで編集を終了し、Bで走行に戻ります。",
+        "🎮 A edits scan range. B exits editing, then B returns to driving.",
+      );
+    if (scanSlider && document.activeElement === scanSlider) {
+      return tx(
+        `測距範囲 ${params.scan_range}px · ← →で調整。Escで走行に戻ります。`,
+        `Scan range ${params.scan_range}px · Adjust with ← →. Press Esc to drive again.`,
+      );
+    }
+    if (!started) return t("mapping_mission.hint");
+    const action =
+      bumpFlash > 0
+        ? tx(
+            "壁に接触。いったん止まり、← → / A Dで向きを変えよう。",
+            "Hit a wall. Stop and turn with ← → / A D.",
+          )
+        : tx(
+            "← → / A Dで旋回、↑ ↓ / W Sで前後に移動。未探索のマスへ。",
+            "← → / A D to turn · ↑ ↓ / W S to drive. Explore the dark cells.",
+          );
+    return `${remainingCells(seen)} · ${action}`;
   }
 
   function drawWorld(ctx: CanvasRenderingContext2D) {
@@ -512,8 +564,7 @@ export function makeMappingMission(): Stage {
     ctx.restore();
   }
 
-  function drawSidePanel(ctx: CanvasRenderingContext2D) {
-    const seenExp = countSeenExplorable();
+  function drawSidePanel(ctx: CanvasRenderingContext2D, seenExp: number) {
     const cov = explorableCount > 0 ? seenExp / explorableCount : 0;
     const px = MINI_X - 6;
     const py = MINI_Y + MINI_H + 16;
@@ -535,10 +586,10 @@ export function makeMappingMission(): Stage {
     ctx.strokeRect(px + 8, py + 28, MINI_W - 4, 14);
     ctx.fillStyle = stageColor("#172b4d");
     ctx.font = "700 16px ui-monospace, monospace";
-    ctx.fillText(`${(cov * 100).toFixed(0)}%`, px + 8, py + 64);
+    ctx.fillText(`${coveragePercent(seenExp)}%`, px + 8, py + 64);
     ctx.fillStyle = stageColor("#425570");
-    ctx.font = "9px ui-monospace, monospace";
-    ctx.fillText(`target: 100% (${explorableCount} cells)`, px + 70, py + 64);
+    ctx.font = "700 13px ui-monospace, monospace";
+    ctx.fillText(remainingCells(seenExp), px + 70, py + 64);
     ctx.fillStyle = stageColor("#925b00");
     ctx.font = "700 11px ui-monospace, monospace";
     ctx.fillText("TIME", px + 8, py + 92);
@@ -687,13 +738,13 @@ export default defineStage({
   },
   strings: {
     ja: {
-      hint: "WASD / 矢印キー で teleop / 下のスライダーで scan_range 調整 / 全マップ 100% でクリア",
+      hint: "まず↑ / Wで前進。移動・旋回・測距範囲の変更で計測開始。Rでやり直せます。",
       "status.complete": "MAP COMPLETE — 100% カバレッジ達成",
       "status.timeout": "時間切れ — coverage {cov}% (target 100%) — R でリトライ",
       tip: "WASD / 矢印キー で走り回って LiDAR で全マップを 100% 埋めよう — 画面下のスライダーで scan_range を調整可",
     },
     en: {
-      hint: "WASD / arrows to teleop / scan_range slider below / 100% coverage to clear",
+      hint: "Press ↑ / W to drive forward. Moving, turning or changing scan range starts the clock. R resets.",
       "status.complete": "MAP COMPLETE — 100% coverage",
       "status.timeout": "Time up — coverage {cov}% (target 100%) — press R to retry",
       tip: "Drive with WASD / arrows and let the LiDAR fill 100% of the map — tweak scan_range from the slider below",

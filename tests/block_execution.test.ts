@@ -96,6 +96,47 @@ function setParameter(index: number, key: string, value: number): void {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+for (const [lesson, make, runningHint, retryHint] of [
+  ["L4", () => makeParamTuner(), /max_speed/, /最高速度/],
+  ["L5", () => makeFeedforwardController(), /next RUN/, /duration/],
+  ["L6", () => makeFeedforwardMission(), /next RUN/, /曲がる位置/],
+  ["L7", () => makeFeedbackController(), /during a run/, /angle/],
+  ["L8", () => makeFeedbackMission(), /during a run/, /distance/],
+  ["L9", () => makeLidarAvoidance(), /threshold/, /回避を始める距離/],
+] as const) {
+  test(`${lesson} guides the first run, active controls and retry beside the values`, () => {
+    load(make);
+    const hint = document.querySelector<HTMLElement>(".be-operation-hint")!;
+    assert.equal(hint.nextElementSibling?.id, "be-program");
+    assert.match(hint.textContent!, /RUN/);
+    click("#be-run");
+    assert.match(hint.textContent!, runningHint);
+    assert.match(hint.textContent!, /STOP/);
+    const input = document.querySelector<HTMLInputElement>("#be-program input")!;
+    input.focus();
+    setLang("ja");
+    assert.equal(document.activeElement, input);
+    assert.match(hint.textContent!, /STOP で停止/);
+    click("#be-stop");
+    assert.match(hint.textContent!, retryHint);
+    assert.match(hint.textContent!, /RUN/);
+    if (lesson === "L4" || lesson === "L9") {
+      click(".be-palette-block");
+      assert.match(hint.textContent!, /1つだけ/);
+      click(".be-param-step");
+      assert.match(hint.textContent!, retryHint);
+    }
+    click("#be-clear");
+    assert.equal(hint.hidden, true);
+    assert.match(document.getElementById("be-program-empty")!.textContent!, /BLOCKS.*RUN/);
+    click(".be-palette-block");
+    assert.equal(hint.hidden, false);
+    current!.dispose();
+    current = undefined;
+    assert.equal(hint.isConnected, false);
+  });
+}
+
 for (const [operation, selector, expectedValues] of [
   ["add", ".be-palette-block", [1, 2, 3]],
   ["remove", ".be-remove", [2]],

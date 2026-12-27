@@ -5,7 +5,7 @@
 // Call refresh() when execution changes and dispose() when leaving the stage.
 
 import { setupBlockEditor, type PaletteBlock } from "./block_editor";
-import { t } from "../i18n";
+import { onLangChange, t, tx } from "../i18n";
 
 export interface BlockParamSpec {
   /** Field name in B (for example, "distance"). A string supports discriminated unions. */
@@ -31,6 +31,8 @@ export interface BlockProgramOpts<B> {
   program: B[];
   blockKinds: BlockKindSpec<B>[];
   paletteHint?: string;
+  /** Short action beside the editable values in motion lessons. */
+  operationHint?: () => string;
   isRunning?: () => boolean;
   runIdx?: () => number;
   onRun?: () => void;
@@ -55,6 +57,14 @@ export interface BlockProgramHandle {
   dispose(): void;
 }
 
+/** Quick controls beside the scene edit the same field as the program. */
+export function stepBlockParameter(input: HTMLInputElement, direction: -1 | 1) {
+  const current = Number.parseFloat(input.value);
+  const next = (Number.isFinite(current) ? current : 0) + direction * Number(input.step);
+  input.value = String(Number(next.toFixed(6)));
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
 export function setupBlockProgram<B extends { kind: string }>(
   opts: BlockProgramOpts<B>,
 ): BlockProgramHandle {
@@ -71,6 +81,34 @@ export function setupBlockProgram<B extends { kind: string }>(
   const isRunning = opts.isRunning ?? (() => false);
   const runIdx = opts.runIdx ?? (() => -1);
   const changed = () => opts.onChange?.();
+  const hint = opts.operationHint ? document.createElement("p") : undefined;
+  if (hint) {
+    hint.className = "be-operation-hint";
+    hint.setAttribute("role", "status");
+    programListEl.before(hint);
+  }
+  let limitReached = false;
+  function renderHint() {
+    const empty = !opts.program.length;
+    emptyProgramEl.hidden = !empty;
+    emptyProgramEl.textContent = t("block.program.empty_help");
+    if (programHintEl)
+      programHintEl.textContent = empty
+        ? t("block.program.empty_short")
+        : t("block.program.count", { n: opts.program.length });
+    if (!hint) return;
+    hint.hidden = empty;
+    const message = empty
+      ? ""
+      : limitReached
+        ? tx(
+            "このブロックは1つだけです。下の数値を変更しましょう。",
+            "Use one block here. Edit the values below.",
+          )
+        : opts.operationHint!();
+    if (hint.textContent !== message) hint.textContent = message;
+  }
+  const offLanguage = hint && onLangChange(renderHint);
 
   function prepareStructureEdit(): boolean {
     if (!isRunning() || opts.liveStructureEditing) return true;
@@ -94,8 +132,8 @@ export function setupBlockProgram<B extends { kind: string }>(
   function refresh(): void {
     if (!programListEl) return;
     programListEl.innerHTML = "";
-    emptyProgramEl.hidden = opts.program.length > 0;
-    emptyProgramEl.textContent = t("block.program.empty_help");
+    limitReached = false;
+    renderHint();
     opts.program.forEach((b, i) => {
       const li = document.createElement("li");
       li.className = "be-block";
@@ -148,6 +186,10 @@ export function setupBlockProgram<B extends { kind: string }>(
             const bounded = Math.max(p.min ?? -Infinity, Math.min(p.max ?? Infinity, v));
             if (bounded !== v) inp.value = String(bounded);
             (b as Record<string, unknown>)[p.key] = bounded;
+            if (limitReached) {
+              limitReached = false;
+              renderHint();
+            }
             changed();
           }
         };
@@ -160,13 +202,7 @@ export function setupBlockProgram<B extends { kind: string }>(
           button.className = "be-param-step";
           button.textContent = direction < 0 ? "−" : "+";
           button.setAttribute("aria-label", `${p.key} ${direction < 0 ? "decrease" : "increase"}`);
-          button.addEventListener("click", () => {
-            const current = Number.parseFloat(inp.value);
-            const step = p.step ?? 0.1;
-            const next = (Number.isFinite(current) ? current : 0) + direction * step;
-            inp.value = String(Number(next.toFixed(6)));
-            inp.dispatchEvent(new Event("input", { bubbles: true }));
-          });
+          button.addEventListener("click", () => stepBlockParameter(inp, direction));
           return button;
         };
 
@@ -246,12 +282,6 @@ export function setupBlockProgram<B extends { kind: string }>(
 
       programListEl!.appendChild(li);
     });
-    if (programHintEl) {
-      programHintEl.textContent =
-        opts.program.length === 0
-          ? t("block.program.empty_short")
-          : t("block.program.count", { n: opts.program.length });
-    }
   }
 
   // Wire the palette and RUN/STOP/CLEAR controls through block_editor.
@@ -262,6 +292,11 @@ export function setupBlockProgram<B extends { kind: string }>(
     onAdd: () => {
       if (opts.maxBlocks !== undefined && opts.program.length >= opts.maxBlocks) {
         opts.onLimit?.();
+        if (hint && opts.maxBlocks === 1) {
+          limitReached = true;
+          renderHint();
+          hint.scrollIntoView({ block: "nearest" });
+        }
         return;
       }
       if (!prepareStructureEdit()) return;
@@ -290,6 +325,8 @@ export function setupBlockProgram<B extends { kind: string }>(
   return {
     refresh,
     dispose() {
+      offLanguage?.();
+      hint?.remove();
       if (programListEl) programListEl.innerHTML = "";
       emptyProgramEl.remove();
     },

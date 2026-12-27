@@ -15,6 +15,7 @@ import { Particles } from "../../lib/particles";
 import { ARM, drawArm, drawWorkspace, fk, ik, slew, PX_PER_M } from "../../lib/arm";
 import * as armpad from "../../lib/armpad";
 import { formatSeconds } from "../../lib/hud";
+import { drawTipCursor, drawTipPrompt } from "../../lib/arm_guidance";
 import { getTheme, withA, theme } from "../../core/theme";
 import { t, tx } from "../../i18n";
 
@@ -114,12 +115,18 @@ export function makePickPlace(): Stage {
     g.setStatus(t(messageKey), "var(--danger)");
   }
 
+  // The action and the on-screen cue must use the same physical tolerance.
+  function inRange(item: Parcel): boolean {
+    const tip = fk(q1, q2).ee;
+    const target = held ? DOCKS[item.kind] : item;
+    return Math.hypot(tip.x - target.x, tip.y - target.y) <= (held ? DROP_R : GRAB_R);
+  }
+
   function useGripper() {
     if (!parcel || spawnDelay > 0) return;
-    const tip = fk(q1, q2).ee;
     if (held) {
       const dock = DOCKS[parcel.kind];
-      if (Math.hypot(tip.x - dock.x, tip.y - dock.y) <= DROP_R) {
+      if (inRange(parcel)) {
         const color = COLORS[parcel.kind];
         particles.burst(dock.x, dock.y, color, 34, 230);
         delivered++;
@@ -144,7 +151,7 @@ export function makePickPlace(): Stage {
       return;
     }
 
-    if (Math.hypot(tip.x - parcel.x, tip.y - parcel.y) <= GRAB_R) {
+    if (inRange(parcel)) {
       held = true;
       gripClosed = true;
       combo = Math.max(0, combo);
@@ -390,22 +397,6 @@ export function makePickPlace(): Stage {
     c.restore();
   }
 
-  function drawCursor(c: CanvasRenderingContext2D) {
-    c.strokeStyle = stageColor(edgeFlash > 0 ? "#be2949" : withA("#925b00", 0.85));
-    c.lineWidth = 1.5;
-    c.beginPath();
-    c.arc(cursor.x, cursor.y, 7, 0, Math.PI * 2);
-    c.moveTo(cursor.x - 12, cursor.y);
-    c.lineTo(cursor.x - 4, cursor.y);
-    c.moveTo(cursor.x + 4, cursor.y);
-    c.lineTo(cursor.x + 12, cursor.y);
-    c.moveTo(cursor.x, cursor.y - 12);
-    c.lineTo(cursor.x, cursor.y - 4);
-    c.moveTo(cursor.x, cursor.y + 4);
-    c.lineTo(cursor.x, cursor.y + 12);
-    c.stroke();
-  }
-
   function draw() {
     const c = g.ctx;
     clearBackground(c);
@@ -419,7 +410,29 @@ export function makePickPlace(): Stage {
     particles.draw(c);
     drawArm(c, q1, q2);
     drawGripper(c);
-    drawCursor(c);
+    drawTipCursor(c, cursor, edgeFlash > 0);
+    if (parcel) {
+      const label = LABELS[parcel.kind];
+      const ready = inRange(parcel);
+      const target = held ? DOCKS[parcel.kind] : parcel;
+      const cue = held
+        ? ready
+          ? tx(`今、${label} で放そう`, `Release at ${label} now`)
+          : tx(`ドック ${label} へ運ぼう`, `Carry it to dock ${label}`)
+        : ready
+          ? tx(`今、${label} をつかもう`, `Grab ${label} now`)
+          : tx(`荷物 ${label} に手先を合わせよう`, `Move the tip to parcel ${label}`);
+      const color = ready ? theme.ok : theme.accent;
+      drawTipPrompt(c, cue, color);
+      c.save();
+      c.lineWidth = ready ? 5 : 3;
+      c.strokeStyle = color;
+      if (!ready) c.setLineDash([9, 6]);
+      c.beginPath();
+      c.arc(target.x, target.y, held ? DROP_R : GRAB_R, 0, 2 * Math.PI);
+      c.stroke();
+      c.restore();
+    }
     drawTimer(c, elapsed + penalty, g.getBestTime());
     drawHint(c, t("pick_place.hint"));
   }
@@ -506,8 +519,8 @@ export default defineStage({
             en: "Grasp a parcel",
           },
           text: {
-            ja: "流れる荷物に近づき、OK／クリックでつかみます。",
-            en: "Move close to a parcel and press OK or click to grasp it.",
+            ja: "荷物の輪に手先が入ったら、Enterか「つかむ／放す」でつかみます。",
+            en: "When the tip is inside the parcel ring, press Enter or Grab / drop.",
           },
         },
         {
@@ -528,8 +541,8 @@ export default defineStage({
             en: "Release the parcel",
           },
           text: {
-            ja: "ドックで再びOK／クリックし、仕分けを確かめます。",
-            en: "Press OK or click again at the dock to release and check.",
+            ja: "同じ文字のドックで、もう一度押して放します。",
+            en: "Press again at the matching dock to release the parcel.",
           },
         },
       ],
@@ -548,8 +561,8 @@ export default defineStage({
       en: "Deliver all 6 parcels to the docks with matching letters and colors. Letting a parcel leave the belt or releasing outside its dock costs one mistake (+2 s). An empty grab is free.",
     },
     first: {
-      ja: "タップや矢印で手先を移動し、荷物に届いたらOKでつかみます。同じ文字のドックに届いたら再びOKで放します。PCではマウス移動とクリックでも操作できます。",
-      en: "Tap or use the arrows to aim. Once the tip arrives, press OK to grasp. Aim at the matching dock and press OK again to release. On PC, move and click the mouse.",
+      ja: "矢印・マウス・タップで手先を動かします。荷物の輪が実線になったら、Enter・クリック・「つかむ／放す」のいずれかでつかみ、同じ文字のドックでもう一度押して放します。",
+      en: "Aim with arrows, mouse or touch. When the ring turns solid, press Enter, click or use Grab / drop. Press again at the matching dock.",
     },
     details: {
       ja: "ロボットによる物の操作をマニピュレーションと呼びます。実機では、手先が届くことに加え、安定してつかめる姿勢、持ち上げる高さ、周囲と衝突しない経路なども必要です。この2Dモデルは把持を簡略化し、高さ方向の持ち上げや衝突回避の経路計画は扱いません。",
@@ -566,7 +579,7 @@ export default defineStage({
       "status.escaped": "荷物を取り逃した! +2秒",
       "status.miss_grab": "手先を荷物へもっと近づけよう",
       "status.clear": "全荷物の仕分け完了!",
-      hint: "マウス / 矢印: 手先 ・ クリック / Enter / Pad A: つかむ／放す ・ E / RB: 肘反転 ・ R: リセット",
+      hint: "矢印・マウス・タップで移動。Enter / クリック / パッドA でつかむ・放す。E で肘反転。",
     },
     en: {
       "status.start": "Sorting line online — waiting for first parcel",
@@ -577,7 +590,7 @@ export default defineStage({
       "status.escaped": "Parcel escaped! +2 seconds",
       "status.miss_grab": "Move the tip closer to the parcel",
       "status.clear": "All parcels sorted!",
-      hint: "mouse / arrows: tip · click / Enter / pad A: grab/release · E / RB: flip elbow · R: reset",
+      hint: "Arrows, mouse or touch to aim. Enter, click or pad A to grab or drop. E flips the elbow.",
     },
   },
   build: makePickPlace,

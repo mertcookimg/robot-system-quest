@@ -309,6 +309,36 @@ for (const expected of [2, 3]) {
   });
 }
 
+test("the visible change buttons and progress guide all six runs for three stars", () => {
+  const target = document.createElement("div");
+  target.id = "lesson-star-target";
+  document.body.prepend(target);
+  stage.reset();
+  assert.match(target.textContent!, /0\/3 layouts.*0\/2 colors.*Run/);
+  guidedComparison();
+  assert.match(target.textContent!, /1\/3 layouts.*1\/2 colors.*Change only the instruction/);
+  click("next-language");
+  run();
+  setLang("ja");
+  assert.match(target.textContent!, /2\/3配置.*1\/2色.*配置だけ変える/);
+  click("next-vision");
+  run();
+  assert.match(target.textContent!, /2\/3配置.*2\/2色.*指示だけ変える/);
+  click("next-language");
+  run();
+  assert.match(target.textContent!, /3\/3配置.*2\/2色.*Lessonを完了.*★3/);
+  assert.equal(visible(element("details")), false);
+  assert.equal(visible(button("next-language")), false);
+  assert.equal(visible(button("next-vision")), false);
+  assert.equal(awards.length, 0);
+  click("finish");
+  assert.equal(awards[0].stars, 3);
+  stage.reset();
+  assert.match(target.textContent!, /0\/3配置.*0\/2色/);
+  stage.dispose();
+  assert.equal(target.textContent, "");
+});
+
 test("three paired layouts still need a layout-only comparison for each color", () => {
   guidedComparison();
   click("red");

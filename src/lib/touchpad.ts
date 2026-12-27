@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { getLang, onLangChange } from "../i18n";
-import { bindTouchGesture, cancelTouchGestures } from "./touch_gesture";
+import { bindHoldButton, bindTouchGesture, cancelTouchGestures } from "./touch_gesture";
 import { dispatchTouchKey } from "./touch_keys";
 import { mountTouchpadLayout } from "./touchpad_layout";
+import { JOINT_KEYS, jointKeyAt } from "./joint_keys";
 
 // Virtual controls for keyboard-less devices. Inputs are translated into the
 // same KeyboardEvents used by the physical keyboard path, so every stage keeps
@@ -31,7 +32,13 @@ export function resetTouchpadLayout(): void {
 export function setTouchpadStage(stageId: string): void {
   // Release against the previous stage's mapping before switching keys.
   cancelTouchGestures();
+  // Shoulder and elbow controls also double as a keyboard map on a PC.
+  if (!touchpad && stageId === "joint_teleop") touchpad = createTouchpad(true);
   touchpad?.setStage(stageId);
+}
+
+export function showJointInput(shoulder: number, elbow: number, precise: boolean): void {
+  touchpad?.jointPad.showInput(shoulder, elbow, precise);
 }
 
 function hasElbowControl(stage?: string) {
@@ -39,8 +46,6 @@ function hasElbowControl(stage?: string) {
 }
 
 function sendKey(key: string, down: boolean, cancelled = false): void {
-  // Navigation moves a goal cursor through the arrow-key route. All other
-  // stages keep their driving/joint keys, for both D-PAD and joystick layouts.
   const stage = touchpad?.root.dataset.stage;
   if (stage === "navigation") key = NAV_MOVE_KEYS[key] ?? key;
   if (key === "Shift" && hasElbowControl(stage)) key = "e";
@@ -58,15 +63,9 @@ function holdButton(label: string, key: string, className: string): HTMLButtonEl
   button.className = `touch-button ${className}`;
   button.textContent = label;
 
-  bindTouchGesture(button, {
-    start() {
-      button.classList.add("pressed");
-      sendKey(key, true);
-    },
-    end(_event, cancelled) {
-      button.classList.remove("pressed");
-      sendKey(key, false, cancelled);
-    },
+  bindHoldButton(button, (down, cancelled) => {
+    button.classList.toggle("pressed", down);
+    sendKey(key, down, cancelled);
   });
   return button;
 }
@@ -84,23 +83,58 @@ function createDpad(): HTMLElement {
   return dpad;
 }
 
-function createJointPad() {
+function createJointPad(root: HTMLElement) {
   const element = document.createElement("div");
   element.className = "touch-joint-zone";
+  const canvas = document.querySelector<HTMLCanvasElement>("#game");
+  function hit(event: PointerEvent) {
+    if (!canvas || root.dataset.stage !== "joint_teleop") return;
+    const rect = canvas.getBoundingClientRect();
+    return jointKeyAt(
+      ((event.clientX - rect.left) * canvas.width) / rect.width,
+      ((event.clientY - rect.top) * canvas.height) / rect.height,
+    );
+  }
+  canvas?.addEventListener("pointermove", (event) => {
+    if (root.dataset.stage === "joint_teleop") canvas.style.cursor = hit(event) ? "pointer" : "";
+  });
 
-  function makeJointGroup(className: string, upKey: string, downKey: string) {
+  function makeJointGroup(className: string, { plus, minus }: (typeof JOINT_KEYS)[number]) {
     const group = document.createElement("div");
     group.className = `touch-joint-group ${className}`;
     const label = document.createElement("strong");
     label.className = "touch-joint-label";
-    const up = holdButton("＋", upKey, "touch-joint-button");
-    const down = holdButton("−", downKey, "touch-joint-button");
-    group.append(label, up, down);
-    return { element: group, label, up, down };
+    function jointButton({ key, symbol }: typeof plus) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "touch-button touch-joint-button";
+      const cap = document.createElement("kbd");
+      cap.textContent = symbol;
+      button.append(cap);
+      button.setAttribute("aria-keyshortcuts", key);
+      // Two fingers may hold the same direction on the board and pad.
+      let held = 0;
+      function change(down: boolean, cancelled: boolean) {
+        held += down ? 1 : -1;
+        if (held === (down ? 1 : 0)) sendKey(key, down, cancelled);
+      }
+      bindHoldButton(button, change);
+      if (canvas)
+        bindTouchGesture(canvas, {
+          accept: (event) => event.button === 0 && hit(event) === key,
+          start: () => change(true, false),
+          end: (_event, cancelled) => change(false, cancelled),
+        });
+      return button;
+    }
+    const increase = jointButton(plus);
+    const decrease = jointButton(minus);
+    group.append(label, increase, decrease);
+    return { element: group, label, increase, decrease };
   }
 
-  const shoulder = makeJointGroup("touch-joint-shoulder", "w", "s");
-  const elbow = makeJointGroup("touch-joint-elbow", "i", "k");
+  const shoulder = makeJointGroup("touch-joint-shoulder", JOINT_KEYS[0]);
+  const elbow = makeJointGroup("touch-joint-elbow", JOINT_KEYS[1]);
   const utility = document.createElement("div");
   utility.className = "touch-joint-utility";
   const precision = holdButton("SLOW", "Shift", "touch-joint-precision");
@@ -109,21 +143,40 @@ function createJointPad() {
   element.append(shoulder.element, elbow.element, utility);
 
   function refreshLanguage(ja: boolean) {
-    shoulder.label.textContent = ja ? "肩 q1" : "SHOULDER q1";
-    elbow.label.textContent = ja ? "肘 q2" : "ELBOW q2";
-    precision.textContent = ja ? "ゆっくり" : "SLOW";
-    reset.textContent = ja ? "リセット" : "RESET";
-    shoulder.up.setAttribute("aria-label", ja ? "肩を正方向へ動かす" : "Increase shoulder");
-    shoulder.down.setAttribute("aria-label", ja ? "肩を負方向へ動かす" : "Decrease shoulder");
-    elbow.up.setAttribute("aria-label", ja ? "肘を正方向へ動かす" : "Increase elbow");
-    elbow.down.setAttribute("aria-label", ja ? "肘を負方向へ動かす" : "Decrease elbow");
+    shoulder.label.textContent = ja ? "肩 · 腕全体" : "Shoulder";
+    elbow.label.textContent = ja ? "肘 · 肘から先" : "Elbow";
+    precision.textContent = ja ? "Shift ゆっくり" : "Shift Slow";
+    reset.textContent = ja ? "R リセット" : "R Reset";
+    shoulder.increase.setAttribute(
+      "aria-label",
+      ja ? "左矢印で肩を反時計回りに回す" : "Left arrow: turn shoulder counterclockwise",
+    );
+    shoulder.decrease.setAttribute(
+      "aria-label",
+      ja ? "右矢印で肩を時計回りに回す" : "Right arrow: turn shoulder clockwise",
+    );
+    elbow.increase.setAttribute(
+      "aria-label",
+      ja ? "上矢印で肘を反時計回りに回す" : "Up arrow: turn elbow counterclockwise",
+    );
+    elbow.decrease.setAttribute(
+      "aria-label",
+      ja ? "下矢印で肘を時計回りに回す" : "Down arrow: turn elbow clockwise",
+    );
     precision.setAttribute(
       "aria-label",
       ja ? "押している間ゆっくり動かす" : "Hold for precise movement",
     );
     reset.setAttribute("aria-label", ja ? "Lessonをリセット" : "Reset the lesson");
   }
-  return { element, refreshLanguage };
+  function showInput(q1: number, q2: number, slow: boolean) {
+    shoulder.increase.classList.toggle("engaged", q1 > 0);
+    shoulder.decrease.classList.toggle("engaged", q1 < 0);
+    elbow.increase.classList.toggle("engaged", q2 > 0);
+    elbow.decrease.classList.toggle("engaged", q2 < 0);
+    precision.classList.toggle("engaged", slow);
+  }
+  return { element, refreshLanguage, showInput };
 }
 
 function createJoystick(): HTMLElement {
@@ -239,7 +292,7 @@ function createToolbar(root: HTMLElement) {
   return { element: toolbar, refreshLanguage };
 }
 
-function createTouchpad() {
+function createTouchpad(jointsOnly = false) {
   const root = document.createElement("section");
   root.id = "touchpad";
   root.className = "touchpad";
@@ -250,43 +303,74 @@ function createTouchpad() {
   const moveZone = document.createElement("div");
   moveZone.className = "touch-move-zone";
   moveZone.append(createDpad(), createJoystick());
-  const jointPad = createJointPad();
+  const jointPad = createJointPad(root);
 
   const actions = document.createElement("div");
   actions.className = "touch-actions";
   const confirm = holdButton("OK", " ", "touch-ok");
   const boost = holdButton("BOOST", "Shift", "touch-boost");
-  actions.append(
-    boost,
-    confirm,
-    holdButton("✕", "Escape", "touch-cancel"),
-    holdButton("R", "r", "touch-reset"),
-  );
+  const cancel = holdButton("✕", "Escape", "touch-cancel");
+  const reset = holdButton("R", "r", "touch-reset");
+  actions.append(boost, confirm, cancel, reset);
   controls.append(moveZone, jointPad.element, actions);
   root.append(toolbar.element, controls);
 
   function refreshActionLabel() {
     const ja = getLang() === "ja";
-    boost.textContent = hasElbowControl(root.dataset.stage) ? (ja ? "肘反転" : "FLIP") : "BOOST";
-    confirm.textContent =
-      root.dataset.stage === "robo_soccer" ? (getLang() === "ja" ? "キック" : "KICK") : "OK";
+    const stage = root.dataset.stage;
+    const mapping = stage === "mapping_mission" || stage === "localization_mission";
+    const camera = stage === "edge_detection" || stage === "object_detection";
+    const navigation = stage === "navigation";
+    const sorting = stage === "pick_place";
+    const reaching = stage === "ik_reach";
+    const lesson = mapping || camera || navigation || sorting || reaching;
+    root.toggleAttribute("data-lesson-pad", lesson);
+    boost.hidden = mapping || navigation;
+    confirm.hidden = mapping || camera || reaching;
+    cancel.hidden = lesson && !navigation;
+    boost.textContent = hasElbowControl(stage)
+      ? ja
+        ? "肘反転"
+        : lesson
+          ? "Flip elbow"
+          : "FLIP"
+      : camera && ja
+        ? "加速"
+        : "BOOST";
+    reset.textContent = lesson ? (ja ? "リセット" : "Reset") : "R";
+    cancel.textContent = navigation ? (ja ? "取消" : "Cancel") : "✕";
+    confirm.textContent = sorting
+      ? ja
+        ? "つかむ／放す"
+        : "Grab / drop"
+      : navigation
+        ? ja
+          ? "離すと送信"
+          : "Release to send"
+        : stage === "robo_soccer"
+          ? ja
+            ? "キック"
+            : "KICK"
+          : "OK";
   }
 
   function refreshLanguage() {
     const ja = getLang() === "ja";
-    root.setAttribute("aria-label", ja ? "画面上のタッチ操作" : "On-screen touch controls");
+    root.setAttribute("aria-label", ja ? "画面上の操作ボタン" : "On-screen controls");
     refreshActionLabel();
     toolbar.refreshLanguage(ja);
     jointPad.refreshLanguage(ja);
   }
   refreshLanguage();
   onLangChange(refreshLanguage);
-  const layout = mountTouchpadLayout(root);
+  const layout = mountTouchpadLayout(root, jointsOnly);
   return {
     root,
+    jointPad,
     reset: layout.reset,
     setStage(stageId: string) {
       root.dataset.stage = stageId;
+      jointPad.showInput(0, 0, false);
       refreshActionLabel();
       layout.syncStage();
     },

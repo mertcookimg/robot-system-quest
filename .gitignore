@@ -6,7 +6,13 @@ dist/
 vite.config.ts.timestamp-*.mjs
 *.tsbuildinfo
 
-# Local verification reports, browser captures and video exports
+# Local tool caches and scratch files
+/.npm/
+/.cache/
+/.tmp/
+/tmp/
+
+# Local verification reports (including output/lesson-ui), captures and video exports
 /output/
 
 # Test reports and coverage data
@@ -17,10 +23,13 @@ coverage/
 /blob-report/
 
 # Local Playwright sessions, traces and browser state
+/.playwright/
 /.playwright-cli/
 /.playwright-mcp/
 /playwright/.cache/
 /playwright/.auth/
+/trace.zip
+/trace-*.zip
 
 # Node.js profiles and memory snapshots
 /*.cpuprofile

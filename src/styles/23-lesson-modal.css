@@ -250,16 +250,33 @@
   line-height: 1.7;
 }
 
-.lesson-card button {
+.lesson-start-actions {
+  display: flex;
+  gap: 12px;
   margin-top: 18px;
-  width: 100%;
-}
-.lesson-card .lesson-start {
   position: sticky;
   bottom: 0;
   z-index: 2;
-  min-height: 44px;
+  background: var(--panel);
   box-shadow: 0 0 0 10px var(--panel);
+}
+.lesson-start-actions button {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: 8px;
+}
+#lesson-open-quiz {
+  color: var(--warn);
+  font-weight: 700;
+  border-color: var(--warn);
+  background: rgba(var(--warn-rgb), 0.08);
+}
+#lesson-open-quiz::before {
+  content: "★ ";
+}
+#lesson-open-quiz:hover {
+  background: rgba(var(--warn-rgb), 0.16);
 }
 
 /* === Live demo canvas (the actual in-game robot animated) === */
@@ -293,6 +310,7 @@
     "eyebrow eyebrow"
     "title title"
     "learn preview"
+    "stars stars"
     "first goal"
     "diagram diagram"
     "terms terms"
@@ -330,8 +348,19 @@
   grid-area: learn;
   align-self: center;
 }
-.lesson-modal[data-kind="lesson"] [data-section="first"],
 .lesson-modal[data-kind="lesson"] [data-section="goal"] {
+  display: contents;
+}
+.lesson-modal[data-kind="lesson"] #intro-star-goals {
+  grid-area: stars;
+}
+.lesson-modal[data-kind="lesson"] .star-goals {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.lesson-modal[data-kind="lesson"] [data-section="first"],
+.lesson-modal[data-kind="lesson"] .lesson-finish {
   padding: 14px;
   border: 1px solid var(--line-soft);
   border-radius: 12px;
@@ -341,7 +370,7 @@
   grid-area: first;
   border-left: 3px solid var(--accent);
 }
-.lesson-modal[data-kind="lesson"] [data-section="goal"] {
+.lesson-modal[data-kind="lesson"] .lesson-finish {
   grid-area: goal;
   border-left: 3px solid var(--ok);
 }
@@ -379,9 +408,21 @@
   justify-self: start;
   margin: 0;
 }
-.lesson-modal[data-kind="lesson"] .lesson-start {
+.lesson-modal[data-kind="lesson"] .lesson-start-actions {
   grid-area: start;
   margin: 0;
+}
+
+@media (min-width: 601px) {
+  .lesson-modal.builder-intro[data-kind="lesson"] .lesson-card {
+    grid-template-areas:
+      "eyebrow eyebrow"
+      "title title"
+      "learn preview"
+      "stars stars"
+      "first goal"
+      "start start";
+  }
 }
 
 @media (max-width: 600px) {
@@ -390,6 +431,7 @@
     grid-template-areas:
       "eyebrow"
       "title"
+      "stars"
       "learn"
       "preview"
       "first"

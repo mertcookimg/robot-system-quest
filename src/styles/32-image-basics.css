@@ -240,12 +240,16 @@
 }
 .ib-progress {
   flex: 1 1 200px;
-  font-size: 12px;
-  color: var(--fg-mid);
+  font-size: 14px;
+  color: var(--fg);
 }
-#image-next,
-#image-finish {
-  border-color: var(--accent) !important;
+#image-basics-lab .ib-footer button:enabled {
+  border-color: var(--accent);
+  color: var(--on-accent);
+  background: var(--accent);
+}
+#image-basics-lab .ib-footer button:enabled:hover {
+  text-decoration: underline;
 }
 @media (max-width: 520px) {
   .ib-modes {

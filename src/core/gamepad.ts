@@ -34,7 +34,7 @@ import { sfx } from "./audio";
 import { getCurrentId } from "./stage_manager";
 import { isActive as isDirectPlayerInputActive } from "../lib/two_player";
 import { isPageInactive, isTerminalFocused, isLessonBriefFocused } from "../lib/input_guard";
-import { closeLearningSupport, learningSupportControls } from "../learning/support";
+import { learningSupportControls, returnToLesson } from "../learning/support";
 
 const STICK_DEAD = 0.35;
 let primary: Gamepad | undefined;
@@ -164,10 +164,8 @@ function pollLearningSupport({ pad, dt, edge, a, b }: PadFrame): void {
   }
   const stick = pad.axes[1] ?? 0;
   if (Math.abs(stick) > STICK_DEAD) window.scrollBy(0, stick * 420 * dt);
-  if (b) {
-    closeLearningSupport();
-    terminalUi.resumeStageControls();
-  } else if (a) (document.activeElement as HTMLElement)?.click();
+  if (b) returnToLesson();
+  else if (a) (document.activeElement as HTMLElement)?.click();
 }
 
 function pollMenuAndTools(frame: PadFrame): boolean {
@@ -259,7 +257,9 @@ function pollStage(frame: PadFrame, { resetCurrentStage }: Deps): void {
     if (start) resetCurrentStage();
     return;
   }
-  const { up, down, left, right } = padDirections(pad, STICK_DEAD);
+  // L18 maps left-stick Y to shoulder rotation without remapping the D-pad.
+  const axes = getCurrentId() === "joint_teleop" ? [pad.axes[1] ?? 0, 0] : pad.axes;
+  const { up, down, left, right } = padDirections(pad, STICK_DEAD, axes);
   const boost = [4, 5, 6, 7].some((index) => pad.buttons[index]?.pressed);
   input.setPadKey("w", up);
   input.setPadKey("s", down);

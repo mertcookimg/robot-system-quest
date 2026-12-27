@@ -37,9 +37,74 @@ export function caseName(index: number): string {
   ][index];
 }
 
+export function recordAgainHint(lab: ImitationLab, hasBoth: boolean): string {
+  const { data, milestones } = lab.experiment;
+  if (
+    hasBoth ||
+    lab.active ||
+    lab.cleared ||
+    lab.inspector ||
+    milestones.comparisonComplete ||
+    milestones.missedFirstTry ||
+    data.counts.manual < MIN_TRAINING_SAMPLES
+  )
+    return "";
+  return tx(
+    "★3を目指すなら「もう一度記録」を押し、上と下の両方を使ってから学習しましょう。",
+    "For ★3, choose Record again. Steer both up and down, then train on that recording.",
+  );
+}
+
+export function comparisonHint(lab: ImitationLab): string {
+  const { data, milestones, current, dirty } = lab.experiment;
+  if (lab.cleared || lab.active || lab.inspector) return "";
+  if (data.counts.manual < MIN_TRAINING_SAMPLES)
+    return tx(
+      "まず、自分で運転して上と下の両方を記録しましょう。",
+      "Drive manually and record both up and down.",
+    );
+  if (
+    data.selected.length < MIN_TRAINING_SAMPLES ||
+    (!milestones.comparisonComplete && !data.useSources.manual)
+  )
+    return tx(
+      "「データ・記録」で自分の操作を学習に使いましょう。",
+      "Enable your driving examples under Data.",
+    );
+  if (dirty)
+    return tx(
+      "データを変更しました。再学習して、もう一度走りを比べましょう。",
+      "The data changed. Retrain and compare the runs again.",
+    );
+  if (!current)
+    return tx(
+      "選んだデータで学習したら、走りを比べましょう。",
+      "Train on the selected examples, then compare the runs.",
+    );
+  if (!lab.currentResult)
+    return tx("同じ3コースで走りを比べましょう。", "Compare the models on the same 3 courses.");
+  if (milestones.missedFirstTry)
+    return milestones.stars === 1
+      ? tx(
+          "クイズにもう一度答えて正解すると、★2になります。",
+          "Try the quiz again. A correct answer earns ★2.",
+        )
+      : tx("今回は★2で完了できます。", "You can finish with ★2.");
+  if (milestones.comparisonComplete) return "";
+  return !current.counts.recovery
+    ? tx(
+        "「復帰データを追加する」→再学習→「前回と今回を比べる」の順に進みます。",
+        "Add recovery data, retrain, then compare both models.",
+      )
+    : tx(
+        "「データ・記録」で復帰データだけを外し、再学習して前回と比べましょう。",
+        "In Data, turn off only recovery data. Retrain and compare with the previous model.",
+      );
+}
+
 export function primary(lab: ImitationLab): { action: Action; label: string; hint: string } {
   const { active, mode, inspector, cleared } = lab;
-  const { data, current, previous, selected, dirty, evaluated } = lab.experiment;
+  const { data, current, previous, selected, dirty, evaluated, milestones } = lab.experiment;
   const { counts, useSources, samples } = data;
   if (!active && inspector === "review")
     return {
@@ -183,7 +248,7 @@ export function primary(lab: ImitationLab): { action: Action; label: string; hin
                 "Compare how both models drive the same 3 courses.",
               ),
     };
-  if (current.counts.recovery === 0)
+  if (current.counts.recovery === 0 && !milestones.comparisonComplete)
     return {
       action: "add-recovery",
       label: tx("復帰データを追加する", "Add recovery data"),
@@ -195,10 +260,17 @@ export function primary(lab: ImitationLab): { action: Action; label: string; hin
   return {
     action: "finish",
     label: tx("Lessonを完了", "Complete lesson"),
-    hint: tx(
-      "★3は上下両方を操作した同じ記録で復帰データの有無を比較し、「コース別の結果・振り返りを見る」で初回正解。",
-      "For 3 stars, use one recording with up and down inputs, compare with and without recovery data and answer correctly on your first try under Show course results and reflection.",
-    ),
+    hint:
+      milestones.stars === 3
+        ? tx(
+            "★3の条件を達成しました。走行の成功回数は星の数に影響しません。",
+            "All three-star goals met. The number of successful runs does not affect your stars.",
+          )
+        : comparisonHint(lab) ||
+          tx(
+            "完了する前に振り返りクイズに答えると、★3を目指せます。",
+            "Try the reflection quiz before finishing to earn ★3.",
+          ),
   };
 }
 export function statusText(lab: ImitationLab): string {

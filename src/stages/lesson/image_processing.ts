@@ -16,6 +16,7 @@ import { registerOverlayPad, unregisterOverlayPad } from "../../lib/overlaypad";
 import { readStageGamepads } from "../../lib/stage_gamepads";
 import { isStageInteractionBlocked } from "../../lib/input_guard";
 import { mountLabCompletion } from "../../lib/lab_completion";
+import { updateText } from "../../lib/update_text";
 import "../../styles/32-image-basics.css";
 
 const INITIAL_PIXEL = { x: 130, y: 70 };
@@ -60,8 +61,42 @@ export function makeImageProcessing(): Stage {
     mixed = next;
   }
 
-  function readyToFinish() {
-    return visited.size === modes.length && changedRGB && weak && strong;
+  function completed(m: Mode) {
+    return visited.has(m) && (m !== "rgb" || changedRGB) && (m !== "noise" || (weak && strong));
+  }
+
+  function nextExperiment(): Mode {
+    // Allow free exploration. On the last view, link directly to any skipped work.
+    if (mode === "noise") return modes.find((m) => !completed(m)) ?? "noise";
+    return modes.slice(modes.indexOf(mode) + 1).find((m) => !completed(m)) ?? "noise";
+  }
+
+  function progressHint(next: Mode): string {
+    if (mode === "rgb" && !changedRGB)
+      return tx(
+        "RGBのつまみを1つ動かすか、色のボタンで別の色を作ろう。",
+        "Change one RGB slider or try a different colour preset.",
+      );
+    if (mode !== "noise")
+      return tx(
+        "上のボタンで、いつでも戻れます。",
+        "Use the buttons above to revisit any experiment.",
+      );
+    if (next === "rgb")
+      return tx("「色をつくる」でRGBを変えてみよう。", "Change RGB in Make a colour.");
+    if (next === "gray")
+      return tx("白黒にした画像で明るさを比べよう。", "Compare brightness in the grayscale view.");
+    if (!weak)
+      return tx(
+        "「弱く」を選んで、ざらつきを比べよう。",
+        "Select Gentle and compare the speckles.",
+      );
+    if (!strong)
+      return tx(
+        "「強く」を選んで、細い線を比べよう。",
+        "Select Strong and compare the fine lines.",
+      );
+    return tx("4つの実験が完了しました。", "All four experiments complete.");
   }
 
   function build() {
@@ -80,7 +115,7 @@ export function makeImageProcessing(): Stage {
       <div class="ib-images">
         ${["before", "after"].map((side) => `<figure><figcaption data-caption="${side}"></figcaption><canvas data-image="${side}" width="440" height="320" tabindex="0" role="img"></canvas><div class="ib-closeup"><canvas data-zoom="${side}" width="180" height="180" role="img"></canvas><p></p></div></figure>`).join("")}
       </div>
-      <p class="ib-selection-hint">${tx("画像をタップして場所を選べます。画像にフォーカスして矢印キーでも移動できます。", "Tap an image to select a location, or focus it and use the arrow keys.")}</p>
+      <p class="ib-selection-hint"></p>
       <div class="ib-rgb-controls" hidden>
         ${["r", "g", "b"].map((channel, i) => `<div class="ib-channel"><label for="image-${channel}">${[tx("赤 · Red（R）", "Red (R)"), tx("緑 · Green（G）", "Green (G)"), tx("青 · Blue（B）", "Blue (B)")][i]}</label><output for="image-${channel}"></output><input id="image-${channel}" type="range" min="0" max="255" step="1" value="${mixed[i]}"></div>`).join("")}
         <div class="ib-colour-presets" role="group" aria-label="${tx("色の組み合わせを試す", "Try colour combinations")}"><button type="button" data-color="black">${tx("すべて0", "All 0")}</button><button type="button" data-color="white">${tx("すべて255", "All 255")}</button><button type="button" data-color="yellow">${tx("赤＋緑", "Red + green")}</button><button type="button" data-color="sample">${tx("選んだ画素の色", "Selected pixel colour")}</button></div>
@@ -96,7 +131,7 @@ export function makeImageProcessing(): Stage {
           <button type="button" data-strength="0">${tx("なし", "None")}</button><button type="button" data-strength="1">${tx("弱く", "Gentle")}</button><button type="button" data-strength="3">${tx("強く", "Strong")}</button>
         </div><p class="ib-observation" role="status"></p>
       </div>
-      <div class="ib-footer"><p class="ib-progress"></p><button type="button" id="image-next"></button><button type="button" id="image-finish">${tx("比較を終える", "Finish comparing")}</button></div>`;
+      <div class="ib-footer"><p class="ib-progress" role="status"></p><button type="button" id="image-next"></button><button type="button" id="image-finish">${tx("比較を終える", "Finish comparing")}</button></div>`;
     if (canvasWrap?.parentNode) canvasWrap.before(root);
     else g.overlay.append(root);
     el('[data-image="before"]').dataset.stageFocus = "";
@@ -130,9 +165,7 @@ export function makeImageProcessing(): Stage {
     el<HTMLInputElement>("#image-smoothing").addEventListener("input", (event) =>
       setStrength(Number((event.target as HTMLInputElement).value)),
     );
-    el("#image-next").addEventListener("click", () =>
-      selectMode(modes[Math.min(modes.length - 1, modes.indexOf(mode) + 1)]),
-    );
+    el("#image-next").addEventListener("click", () => selectMode(nextExperiment()));
     el("#image-finish").addEventListener("click", finish);
     for (const canvas of root.querySelectorAll<HTMLCanvasElement>("[data-image]")) {
       canvas.addEventListener("pointerdown", (event) => {
@@ -247,8 +280,28 @@ export function makeImageProcessing(): Stage {
   function refresh() {
     if (!root) return;
     root.dataset.mode = mode;
-    for (const button of root.querySelectorAll<HTMLButtonElement>("[data-mode]"))
-      button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+    for (const [i, m] of modes.entries()) {
+      const button = el<HTMLButtonElement>(`button[data-mode="${m}"]`);
+      button.setAttribute("aria-pressed", String(m === mode));
+      const done = completed(m);
+      updateText(button.querySelector("span")!, done ? "✓" : String(i + 1));
+      button.setAttribute(
+        "aria-label",
+        `${i + 1} ${modeName(m)}${done ? tx(" 完了", " completed") : ""}`,
+      );
+    }
+    updateText(
+      el(".ib-selection-hint"),
+      mode === "rgb"
+        ? tx(
+            "左の画像をタップするか矢印キーで画素を選ぶと、右にその色が表示されます。",
+            "Tap the left image or select a pixel with arrow keys. The right side shows its colour.",
+          )
+        : tx(
+            "画像をタップして場所を選べます。画像にフォーカスして矢印キーでも移動できます。",
+            "Tap an image to select a location, or focus it and use the arrow keys.",
+          ),
+    );
     const heading = {
       pixels: tx("画像は、小さな色のマスの集まり。", "An image is made of tiny coloured cells."),
       rgb: tx("赤・緑・青を変えると、何色になる？", "What colour can red, green and blue make?"),
@@ -386,36 +439,14 @@ export function makeImageProcessing(): Stage {
               "なめらかになりますが、細い線や境界もぼけていませんか。",
               "The image is smoother. Are the thin lines and boundaries also blurred?",
             );
-    const ready = readyToFinish();
+    const done = modes.filter(completed).length;
+    const ready = done === modes.length;
+    const next = nextExperiment();
     el<HTMLButtonElement>("#image-finish").disabled = !ready || cleared;
-    el("#image-finish").hidden = mode !== "noise";
-    el("#image-next").hidden = mode === "noise";
-    el("#image-next").textContent =
-      tx("次は：", "Next: ") + modeName(modes[Math.min(modes.length - 1, modes.indexOf(mode) + 1)]);
-    el(".ib-progress").textContent =
-      mode !== "noise"
-        ? tx("上のボタンで、いつでも戻れます。", "Use the buttons above to revisit any experiment.")
-        : ready
-          ? tx("弱い処理と強い処理を比較しました。", "You compared gentle and strong smoothing.")
-          : visited.size < modes.length
-            ? tx(
-                "画像の拡大・色づくり・白黒化も試してみましょう。",
-                "Try magnifying, colour mixing and grayscale, too.",
-              )
-            : !changedRGB
-              ? tx(
-                  "「色をつくる」に戻り、つまみか色のボタンでRGBを変えましょう。",
-                  "Return to Make a colour and change RGB with a slider or preset.",
-                )
-              : !weak
-                ? tx(
-                    "「弱く」を試し、処理前後を比べましょう。",
-                    "Try Gentle and compare before and after.",
-                  )
-                : tx(
-                    "「強く」も試して、細い線を比べましょう。",
-                    "Try Strong as well, and compare the fine lines.",
-                  );
+    el("#image-finish").hidden = mode !== "noise" || next !== mode;
+    el("#image-next").hidden = next === mode;
+    updateText(el("#image-next"), `${modeName(next)} ${mode === "noise" ? "↩" : "→"}`);
+    updateText(el(".ib-progress"), `${done}/${modes.length} · ${progressHint(next)}`);
     for (const side of ["before", "after"] as const) {
       const canvas = el<HTMLCanvasElement>(`[data-image="${side}"]`);
       const colourPreview = mode === "rgb" && side === "after";
@@ -519,7 +550,7 @@ export function makeImageProcessing(): Stage {
     }
   }
   function finish() {
-    if (cleared || !readyToFinish()) return;
+    if (cleared || !modes.every(completed)) return;
     cleared = true;
     refresh();
     g.sfx.clear();
@@ -561,14 +592,15 @@ export function makeImageProcessing(): Stage {
     build();
     reset();
     offLang = onLangChange(() => {
-      const active = document.activeElement as HTMLElement;
-      const selector = active?.id
-        ? `#${active.id}`
-        : active?.dataset.mode
-          ? `[data-mode="${active.dataset.mode}"]`
-          : active?.dataset.image
-            ? `[data-image="${active.dataset.image}"]`
-            : "";
+      const active = document.activeElement as HTMLElement | null;
+      let selector = "";
+      if (active && root?.contains(active)) {
+        if (active.id) selector = `#${active.id}`;
+        else {
+          const key = ["mode", "image", "color", "strength"].find((key) => active.dataset[key]);
+          if (key) selector = `[data-${key}="${active.dataset[key]}"]`;
+        }
+      }
       build();
       if (selector) root?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
     });

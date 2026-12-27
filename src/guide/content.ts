@@ -563,8 +563,8 @@ const ENGLISH_GUIDE: Record<string, EnglishGuideSeed> = {
       "Find cases where different arm shapes reach the same tip position",
     ],
     steps: [
-      "Move only the shoulder and watch the downstream arm and tip",
-      "Move only the elbow and compare the difference",
+      "Use ← or → to turn the shoulder and watch the whole arm move",
+      "Use ↑ or ↓ to turn only the elbow and compare the difference",
       "Adjust both angles to bring the tip toward a target",
     ],
     details: [
@@ -608,7 +608,7 @@ const ENGLISH_GUIDE: Record<string, EnglishGuideSeed> = {
     ],
     steps: [
       "Tap, move the mouse or use the arrows to aim at a parcel",
-      "When the tip arrives, use OK, a click, Enter or gamepad A to grasp. Move to the matching dock",
+      "When the ring turns solid, use Grab / drop, click, Enter or gamepad A to grasp. Move to the matching dock",
       "Press again to release inside the dock and repeat until six parcels are sorted",
     ],
     exercise:
@@ -1221,8 +1221,8 @@ const COPY: Record<string, GuideCopy> = {
       "同じ先端位置に異なる腕の形で届く場合を探す",
     ],
     steps: [
-      "肩だけを動かし、その先の腕と先端の動きを見る",
-      "肘だけを動かし、肩のときとの違いを比べる",
+      "← → で肩を回し、腕全体と手先の動きを見る",
+      "↑ ↓ で肘だけを回し、肩のときとの違いを比べる",
       "2つの角度を調整して、先端を指定の場所へ近づける",
     ],
     exercise: "同じ手先位置を作れそうな複数の関節姿勢を探してみましょう。",
@@ -1265,7 +1265,7 @@ const COPY: Record<string, GuideCopy> = {
     ],
     steps: [
       "タップ・マウス・矢印キーで手先を荷物に合わせる",
-      "手先が着いてからOK・クリック・Enter・ゲームパッドAでつかみ、同じ文字と色のドックへ運ぶ",
+      "輪が実線になったら「つかむ／放す」・クリック・Enter・ゲームパッドAでつかみ、同じ文字と色のドックへ運ぶ",
       "ドック内でもう一度押して放し、6個の仕分けを完了する",
     ],
     exercise:

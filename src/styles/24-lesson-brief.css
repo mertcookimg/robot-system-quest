@@ -116,6 +116,179 @@
 .learning-details[open] > summary {
   color: var(--accent);
 }
+#lesson-star-target {
+  margin-top: 6px;
+  padding-inline: 12px;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.lesson-star-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.lesson-star-line strong {
+  flex: none;
+  color: var(--warn);
+}
+#lesson-star-tip {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--fg-mid);
+}
+/* The expanded instructions already contain the highlighted three-star row. */
+#lesson-instructions[open] + #lesson-star-target {
+  background: none;
+  box-shadow: none;
+  margin: 0;
+  padding: 0;
+}
+#lesson-instructions[open] + #lesson-star-target .lesson-star-line {
+  display: none;
+}
+/* The quiz is above the sticky board. Do not reserve the board's height
+   when bringing a question into view with Tab or the gamepad. */
+html:has(.lesson-brief:focus-within),
+html:has(#lesson-star-target details[open]) {
+  scroll-padding-top: 12px;
+}
+/* Opening an answer above the board should keep the question in place
+   even when a touch or gamepad activation leaves focus on the page. */
+html:has(#lesson-star-target details[open]) {
+  overflow-anchor: none;
+}
+.lesson-progress {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.lesson-progress span {
+  color: var(--accent);
+  padding: 3px 8px;
+  background: var(--panel);
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.lesson-progress p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.lesson-progress p:empty,
+#guided-quiz summary strong:empty {
+  display: none;
+}
+#lesson-star-target details {
+  margin: 7px 0 0;
+}
+#lesson-star-target summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--fg-mid);
+  font-variant-numeric: tabular-nums;
+}
+#lesson-star-target summary::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: solid var(--accent);
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+#lesson-star-target details[open] summary::before {
+  transform: rotate(45deg);
+}
+#lesson-star-target summary > span:not(.quiz-hint):first-child,
+#lesson-question-details summary > span {
+  color: var(--accent);
+  font-weight: 700;
+}
+#guided-quiz summary > :not(.quiz-hint) {
+  white-space: nowrap;
+}
+#guided-quiz summary strong {
+  margin-left: auto;
+  color: var(--warn);
+}
+#guided-quiz .quiz-hint {
+  flex-basis: 100%;
+  color: var(--fg);
+}
+#guided-quiz :is(.quiz-hint, p):empty {
+  display: none;
+}
+#lesson-star-target summary:hover,
+#lesson-star-target details[open] summary {
+  border-color: var(--accent);
+}
+#lesson-question-details summary small {
+  margin-left: auto;
+  font-size: 14px;
+  color: var(--fg-mid);
+}
+#lesson-question-details[open] > summary {
+  margin-bottom: 10px;
+}
+#guided-quiz.lab-quiz .lesson-brief-steps {
+  grid-template-columns: minmax(0, 1fr);
+}
+[data-open-quiz]:not([hidden]) {
+  border-color: var(--warn);
+  color: var(--warn);
+  background: rgba(var(--warn-rgb), 0.08);
+}
+#guided-quiz [role="group"] {
+  padding: 12px;
+  background: var(--panel);
+  border-radius: 8px;
+}
+#guided-quiz [role="group"] > p:first-child {
+  margin: 0 0 10px;
+  font-weight: 600;
+}
+#guided-quiz [data-result="correct"] {
+  --answer-color: var(--ok);
+  --answer-rgb: var(--ok-rgb);
+}
+#guided-quiz [data-result="incorrect"] {
+  --answer-color: var(--danger);
+  --answer-rgb: var(--danger-rgb);
+}
+#guided-quiz button[aria-disabled="true"] {
+  cursor: default;
+  background: transparent;
+  border-color: var(--line-soft);
+  color: var(--fg-dim);
+}
+#guided-quiz button[aria-pressed="true"] {
+  background: rgba(var(--answer-rgb), 0.08);
+  border-color: var(--answer-color);
+  color: var(--answer-color);
+}
+#guided-quiz .quiz-actions {
+  margin-top: 10px;
+  justify-content: flex-end;
+}
+#quiz-return,
+#lesson-check-return {
+  color: var(--on-accent);
+  border-color: var(--accent);
+  background: var(--accent);
+}
+#quiz-return:hover,
+#lesson-check-return:hover {
+  background: var(--accent-deep);
+}
 #lesson-deepening > summary {
   min-height: 44px;
   align-content: center;
@@ -205,6 +378,12 @@
   margin-top: 0;
 }
 @media (max-width: 680px) {
+  .lesson-star-line {
+    display: block;
+  }
+  .lesson-star-line strong {
+    margin-right: 8px;
+  }
   .lesson-brief {
     padding: 12px;
   }

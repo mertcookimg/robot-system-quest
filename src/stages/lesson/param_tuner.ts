@@ -141,6 +141,22 @@ export function makeParamTuner(): Stage {
 
     bp = setupBlockProgram<Block>({
       program,
+      operationHint: () => {
+        if (isRunning)
+          return tx(
+            "走行中も max_speed を変更できます。STOP で停止。",
+            "Change max_speed as the robot moves. Press STOP to halt.",
+          );
+        return runCount === 0
+          ? tx(
+              "まず RUN で走らせ、曲がり方を見ましょう。",
+              "Press RUN and watch how the robot turns.",
+            )
+          : tx(
+              "最高速度 max_speed を少し変えて、もう一度 RUN。",
+              "Change the speed limit (max_speed) slightly, then press RUN again.",
+            );
+      },
       paletteHint: t("param_tuner.palette_hint"),
       blockKinds: [
         {
@@ -456,7 +472,7 @@ export function makeParamTuner(): Stage {
     drawRobotLabel(c);
     c.restore();
 
-    drawTimer(c, elapsed, g.getBestTime());
+    drawTimer(c, isRunning || cleared ? elapsed : 0, g.getBestTime());
     drawHint(c, t("param_tuner.hint"));
   }
 
@@ -657,7 +673,8 @@ export default defineStage({
     ja: {
       collision: "コーンに衝突 — max_speed を下げるか turn_gain を上げて再 RUN",
       hint: "実行中もブロックの値を変更できます / STOPで停止",
-      palette_hint: "走行中もブロックの値を編集できます（端末は観察用）",
+      palette_hint:
+        "下の ＋ / − で値を調整。max_speed は最高速度、turn_gain は曲がる強さ、accel は加速度です。",
       running: "waypoint_driver 実行中 — パラメータは今すぐ変更できます",
       single_block: "drive_params は 1 つだけ — 値は既存ブロックで調整して",
       stop: "停止 — パラメータを調整して再 RUN",
@@ -666,7 +683,8 @@ export default defineStage({
     en: {
       collision: "Hit a cone — lower max_speed or raise turn_gain, then RUN again",
       hint: "Edit the block's values while running / STOP to halt",
-      palette_hint: "Edit block values mid-run (the terminal is read-only)",
+      palette_hint:
+        "Use + / − below. max_speed limits speed, turn_gain sets how sharply the robot turns, and accel sets acceleration.",
       running: "waypoint_driver running — parameters can be changed right now",
       single_block: "Only one drive_params block — tune the existing one instead",
       stop: "Stopped — adjust parameters and RUN again",

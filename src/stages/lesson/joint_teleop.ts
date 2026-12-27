@@ -4,21 +4,6 @@
 import { timedLessonStars } from "../../lib/lesson_stars";
 import { lessonFlow } from "../../learning/lesson_flow";
 import { stageColor } from "../../lib/stage_colors";
-
-// joint_teleop — "Joint Teleop". The first robot-ARM lesson: you drive each
-// joint DIRECTLY (shoulder + elbow) to touch a course of targets. The point is
-// visceral: reaching a Cartesian point by hand-jogging joint angles is
-// genuinely fiddly — the base joint drags the whole arm, and every joint has
-// hard limits. That frustration is the lesson, and the motivation for ik_reach
-// (A2), which lets you command the tip directly instead.
-//
-// Controls
-//   shoulder q1 : W / S      (or pad LEFT stick up/down)
-//   elbow    q2 : I / K      (or pad RIGHT stick up/down)
-//   precision   : Shift      (or pad LB/RB/triggers) — 0.35× jog speed
-//
-// Real ROS 2: this is sensor_msgs/JointState teleop — exactly what
-// joint_state_publisher_gui does when you drag its sliders.
 import { type Stage, type GameContext } from "../../types";
 import { defineStage } from "../../core/stage_def";
 import { clearBackground, drawGrid, drawTimer, drawHint } from "../../lib/draw";
@@ -36,11 +21,14 @@ import {
   REACH_DWELL,
 } from "../../lib/arm";
 import * as armpad from "../../lib/armpad";
+import { drawJointGuide } from "../../lib/arm_guidance";
+import { JOINT_KEYS, jointDirection } from "../../lib/joint_keys";
+import { showJointInput } from "../../lib/touchpad";
 import { withA, theme, themeColor } from "../../core/theme";
 import { t, tx } from "../../i18n";
 
 const DEG = Math.PI / 180;
-const ORB_R = 13;
+const ORB_R = 16;
 
 export function makeJointTeleop(): Stage {
   let g!: GameContext;
@@ -50,6 +38,9 @@ export function makeJointTeleop(): Stage {
     q2 = 0; // joint angles (rad)
   let v1 = 0,
     v2 = 0; // last applied joint velocities (rad/s) — for HUD
+  let dq1 = 0,
+    dq2 = 0;
+  let precise = false;
   let activeIdx = 0;
   let dwell = 0;
   let elapsed = 0;
@@ -65,6 +56,9 @@ export function makeJointTeleop(): Stage {
     q2 = -90 * DEG;
     v1 = 0;
     v2 = 0;
+    dq1 = dq2 = 0;
+    precise = false;
+    showJointInput(0, 0, false);
     activeIdx = 0;
     dwell = 0;
     elapsed = 0;
@@ -83,6 +77,7 @@ export function makeJointTeleop(): Stage {
   }
 
   function dispose() {
+    g.canvas.style.cursor = "";
     armpad.reset();
   }
 
@@ -94,20 +89,14 @@ export function makeJointTeleop(): Stage {
 
     armpad.poll();
 
-    // ── Read joint-velocity commands ──
     const k = g.keys;
-    let dq1 = 0,
-      dq2 = 0;
-    if (k.has("w") || k.has("arrowup")) dq1 += 1;
-    if (k.has("s") || k.has("arrowdown")) dq1 -= 1;
-    if (k.has("i")) dq2 += 1;
-    if (k.has("k")) dq2 -= 1;
-    dq2 += -armpad.rightStickY(); // stick up (negative) → elbow +
-    dq1 = Math.max(-1, Math.min(1, dq1));
+    dq1 = jointDirection(k, JOINT_KEYS[0]);
+    dq2 = jointDirection(k, JOINT_KEYS[1]) - armpad.rightStickY();
     dq2 = Math.max(-1, Math.min(1, dq2));
 
     if (elapsed > 0 || dq1 || dq2) elapsed += dt;
-    const precise = k.has("shift") || k.has("x");
+    precise = k.has("shift") || k.has("x");
+    showJointInput(dq1, dq2, precise);
     const speed = ARM.maxJointSpeed * (precise ? 0.35 : 1);
 
     const q1raw = q1 + dq1 * speed * dt;
@@ -176,6 +165,8 @@ export function makeJointTeleop(): Stage {
 
   function finish() {
     cleared = true;
+    dq1 = dq2 = 0;
+    showJointInput(0, 0, false);
     const stars = timedLessonStars("joint_teleop", elapsed);
     g.setStatus(t("joint_teleop.status.clear"), "var(--ok)");
     g.awardStars(
@@ -204,7 +195,7 @@ export function makeJointTeleop(): Stage {
         c.arc(p.x, p.y, ORB_R, 0, Math.PI * 2);
         c.stroke();
         c.fillStyle = stageColor("#087764");
-        c.font = "700 12px ui-monospace, monospace";
+        c.font = "700 19px ui-monospace, monospace";
         c.textAlign = "center";
         c.textBaseline = "middle";
         c.fillText("✓", p.x, p.y);
@@ -219,7 +210,7 @@ export function makeJointTeleop(): Stage {
         c.arc(p.x, p.y, ORB_R, 0, Math.PI * 2);
         c.fill();
         c.fillStyle = theme.panel;
-        c.font = "700 12px ui-monospace, monospace";
+        c.font = "700 19px ui-monospace, monospace";
         c.textAlign = "center";
         c.textBaseline = "middle";
         c.fillText(String(i + 1), p.x, p.y);
@@ -244,7 +235,7 @@ export function makeJointTeleop(): Stage {
         c.arc(p.x, p.y, ORB_R, 0, Math.PI * 2);
         c.stroke();
         c.fillStyle = stageColor("#586a82");
-        c.font = "600 11px ui-monospace, monospace";
+        c.font = "600 16px ui-monospace, monospace";
         c.textAlign = "center";
         c.textBaseline = "middle";
         c.fillText(String(i + 1), p.x, p.y);
@@ -257,8 +248,24 @@ export function makeJointTeleop(): Stage {
       limitHot: { q1: flash1 > 0, q2: flash2 > 0 },
     });
 
+    drawJointGuide(c, q1, q2, dq1, dq2);
     drawTimer(c, elapsed, g.getBestTime());
-    drawHint(c, t("joint_teleop.hint"));
+    drawHint(
+      c,
+      dwell > 0
+        ? tx("そのまま止めて、輪が一周するまで待とう。", "Stay still until the ring fills.")
+        : wasLim1 || wasLim2
+          ? tx(
+              "関節の限界です。逆向きのキーで戻しましょう。",
+              "Joint limit. Use the opposite key to turn back.",
+            )
+          : precise
+            ? tx(
+                "ゆっくり動きます。キーを離すと止まります。",
+                "Slow mode. Release the movement keys to stop.",
+              )
+            : t("joint_teleop.hint"),
+    );
   }
 
   return {
@@ -383,8 +390,8 @@ export default defineStage({
       en: "Hold the tip on each target, ①–⑥ in order, for 0.3 seconds to clear.",
     },
     first: {
-      ja: "画面の肩・肘の＋/−、またはW/S・I/Kで手先を①へ動かします。「ゆっくり」またはShiftを押すと微調整できます。",
-      en: "Use the shoulder/elbow +/− buttons, or W/S and I/K, to guide the tip to ①. Hold SLOW or Shift for smaller movements.",
+      ja: "← → で肩、↑ ↓ で肘を回します。まず ← で肩を少し回し、↑ で肘を伸ばして①へ。画面の矢印でも操作できます。",
+      en: "Use ← → for the shoulder and ↑ ↓ for the elbow. Tap ←, then hold ↑ to extend the arm toward ①. You can also use the on-screen arrows.",
     },
     details: {
       ja: "腕の棒状の部分をリンクと呼びます。この2関節アームでは、リンクの長さと肩・肘の角度から手先の位置が決まります。根元側の関節を動かすと、その先のリンクも動きます。各関節には動かせる範囲の制限があります。ROS 2のJointStateは、関節の位置・速度などの状態を表すメッセージです。",
@@ -393,17 +400,16 @@ export default defineStage({
   },
   strings: {
     ja: {
-      "status.start": "肩と肘を操作して手先をターゲット①へ（スマホは2組を同時押し可能）",
+      "status.start": "肩は ← →、肘は ↑ ↓。手先を①に合わせて止めよう。",
       "status.next": "取得! 次はターゲット {n}/{total}",
       "status.clear": "全ターゲット制覇! 関節空間で手先を運びきった",
-      hint: "タッチ: 肩/肘 ＋− ・ W/S 肩 ・ I/K/右スティック 肘 ・ Shift 精密",
+      hint: "← → で肩、↑ ↓ で肘。離すと停止。Shift でゆっくり。",
     },
     en: {
-      "status.start":
-        "Move shoulder and elbow to bring the tip to target ① (touch supports both at once)",
+      "status.start": "Shoulder ← →, elbow ↑ ↓. Hold the tip on target ①.",
       "status.next": "Got it! Next: target {n}/{total}",
       "status.clear": "All targets cleared — you carried the tip through joint space!",
-      hint: "Touch: shoulder/elbow +− · W/S shoulder · I/K/right stick elbow · Shift precise",
+      hint: "← → shoulder · ↑ ↓ elbow. Release to stop. Hold Shift to slow down.",
     },
   },
   build: makeJointTeleop,

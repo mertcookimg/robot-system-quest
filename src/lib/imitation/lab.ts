@@ -7,9 +7,6 @@ import { Experiment, MIN_TRAINING_SAMPLES, startFit, type Model } from "./experi
 
 export type Action =
   | `toggle-${Source}`
-  | "answer-a"
-  | "answer-b"
-  | "answer-c"
   | "toggle-details"
   | "toggle-results"
   | "toggle-test-options"
@@ -143,9 +140,6 @@ export class ImitationLab {
       case "undo-reset":
         return this.canUndo && !this.active;
       case "view-results":
-      case "answer-a":
-      case "answer-b":
-      case "answer-c":
         return !!result && !this.active;
       case "view-learning":
         return !!current && !dirty && !this.active;

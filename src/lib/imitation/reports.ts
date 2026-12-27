@@ -12,9 +12,9 @@ import {
   type CloningReport,
 } from "../imitation_model";
 import { laneDelta, successes, timeInLane } from "./drive";
-import type { Comparison, Experiment, Fit } from "./experiment";
+import type { Comparison, Fit } from "./experiment";
 import type { ImitationLab } from "./lab";
-import { button, element, section } from "./panel";
+import { button, element } from "./panel";
 import { caseName, conditionDetails, entrantName } from "./prompts";
 
 function stat(label: string, value: string): HTMLElement {
@@ -408,44 +408,6 @@ function coursesTable(result: Comparison) {
   return wrap;
 }
 
-function buildReflection({ milestones }: Experiment) {
-  const { reflection } = milestones;
-  const reflectionBox = section(
-    tx("最後に、1つ考えてみよう", "One question to reflect on"),
-    tx(
-      "水平な帯の上側に外れ、上下の速度は0です。ここから帯へ戻る操作を直接教える実演は？",
-      "The robot is above a level stretch of lane with zero vertical speed. Which example directly teaches it to return?",
-    ),
-  );
-  reflectionBox.classList.add("il-reflection");
-  const answers = element("div", "il-actions");
-  answers.append(
-    button("answer-a", tx("帯の中央で下へ", "In the center, steer down")),
-    button("answer-b", tx("帯の上側で下へ", "Above the lane, steer down")),
-    button("answer-c", tx("帯の上側で上へ", "Above the lane, steer up")),
-  );
-  for (const button of answers.querySelectorAll("button"))
-    button.setAttribute("aria-disabled", String(reflection === true));
-  const feedback = element("p", "il-reflection-feedback");
-  feedback.setAttribute("role", "status");
-  if (reflection !== undefined)
-    feedback.textContent = reflection
-      ? tx(
-          "正解。上側に外れた観測と下向きの操作を対にします。その後、実際に戻れるかを走行で確認します。",
-          "Correct. Pair the observation above the lane with downward steering. Then test whether the trained model can recover.",
-        )
-      : tx(
-          "もう一度。帯から外れた位置と、中央へ戻るための操作を組み合わせましょう。",
-          "Try again. Match the observed position outside the lane with the action that moves toward the center.",
-        );
-  const hint = element("p", "il-result-caption");
-  hint.textContent = milestones.reflectionHint();
-  hint.hidden = !hint.textContent;
-  reflectionBox.append(hint, answers, feedback);
-
-  return reflectionBox;
-}
-
 export function renderResults(root: HTMLElement, lab: ImitationLab) {
   const host = root.querySelector<HTMLElement>(".il-results")!;
   host.replaceChildren();
@@ -492,12 +454,8 @@ export function renderResults(root: HTMLElement, lab: ImitationLab) {
     coursesTable(result),
     rule,
     button("view-learning", tx("学習の中身を見返す", "Review learning evidence")),
-    buildReflection(lab.experiment),
   );
-  const toggle = button(
-    "toggle-results",
-    tx("コース別の結果・振り返りを見る", "Show course results and reflection"),
-  );
+  const toggle = button("toggle-results", tx("コース別の結果を見る", "Show course results"));
   toggle.setAttribute("aria-expanded", String(showResultDetails));
   toggle.setAttribute("aria-controls", details.id);
   host.append(

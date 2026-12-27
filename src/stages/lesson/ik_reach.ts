@@ -35,10 +35,11 @@ import {
   PX_PER_M,
 } from "../../lib/arm";
 import * as armpad from "../../lib/armpad";
+import { drawTipCursor, drawTipPrompt } from "../../lib/arm_guidance";
 import { withA, theme, themeColor } from "../../core/theme";
 import { t, tx } from "../../i18n";
 
-const ORB_R = 13;
+const ORB_R = 16;
 const CURSOR_SPEED = 280; // px/s for keyboard / stick cursor motion
 
 // Neutral rest pose for the cursor: above the base, clear of every target so
@@ -61,6 +62,8 @@ export function makeIkReach(): Stage {
   let edgeFlash = 0;
   let manip = 1; // |sin(q2)| — manipulability; →0 at a singularity
   let prevE = false;
+  let limited = false;
+  let outside = false;
 
   function canvasCoords(e: MouseEvent) {
     const rect = g.canvas.getBoundingClientRect();
@@ -89,6 +92,7 @@ export function makeIkReach(): Stage {
     edgeFlash = 0;
     manip = 1;
     prevE = false;
+    limited = outside = false;
     particles.reset();
     armpad.reset();
     g.setStatus(t("ik_reach.status.start"), "");
@@ -138,6 +142,8 @@ export function makeIkReach(): Stage {
 
     // ── Solve IK for the cursor, slew the arm toward it ──
     const sol = ik(cursor.x, cursor.y, positiveBend);
+    limited = sol.limited;
+    outside = !sol.reachable || (sol.limited && ik(cursor.x, cursor.y, !positiveBend).limited);
     if (!sol.reachable || sol.limited) edgeFlash = 1;
     const step = ARM.maxJointSpeed * dt;
     q1 = slew(q1, sol.q1, step);
@@ -226,7 +232,7 @@ export function makeIkReach(): Stage {
         c.arc(p.x, p.y, ORB_R, 0, Math.PI * 2);
         c.stroke();
         c.fillStyle = stageColor("#087764");
-        c.font = "700 12px ui-monospace, monospace";
+        c.font = "700 19px ui-monospace, monospace";
         c.textAlign = "center";
         c.textBaseline = "middle";
         c.fillText("✓", p.x, p.y);
@@ -241,7 +247,7 @@ export function makeIkReach(): Stage {
         c.arc(p.x, p.y, ORB_R, 0, Math.PI * 2);
         c.fill();
         c.fillStyle = theme.panel;
-        c.font = "700 12px ui-monospace, monospace";
+        c.font = "700 19px ui-monospace, monospace";
         c.textAlign = "center";
         c.textBaseline = "middle";
         c.fillText(String(i + 1), p.x, p.y);
@@ -265,7 +271,7 @@ export function makeIkReach(): Stage {
         c.arc(p.x, p.y, ORB_R, 0, Math.PI * 2);
         c.stroke();
         c.fillStyle = stageColor("#586a82");
-        c.font = "600 11px ui-monospace, monospace";
+        c.font = "600 16px ui-monospace, monospace";
         c.textAlign = "center";
         c.textBaseline = "middle";
         c.fillText(String(i + 1), p.x, p.y);
@@ -280,27 +286,39 @@ export function makeIkReach(): Stage {
     drawArm(c, q1, q2);
 
     // Cursor crosshair (the commanded tip position).
-    drawCursor(c);
+    drawTipCursor(c, cursor, edgeFlash > 0);
 
+    const target = COURSE_TARGETS[activeIdx];
+    if (target) {
+      const aimed = Math.hypot(target.x - cursor.x, target.y - cursor.y) <= REACH_RADIUS;
+      const n = activeIdx + 1;
+      if (outside)
+        drawTipPrompt(
+          c,
+          tx("届く範囲に十字を戻そう", "Move the crosshair back within reach"),
+          theme.danger,
+        );
+      else if (limited)
+        drawTipPrompt(
+          c,
+          tx("関節の限界です。E で肘を反転", "Joint limit. Try E to flip the elbow"),
+          theme.warn,
+        );
+      else if (aimed || dwell > 0)
+        drawTipPrompt(
+          c,
+          tx("そのまま！手先が止まるまで待とう", "Hold still while the tip catches up"),
+          theme.ok,
+        );
+      else
+        drawTipPrompt(
+          c,
+          tx(`十字を目標 ${n} に合わせよう`, `Aim the crosshair at target ${n}`),
+          theme.accent,
+        );
+    }
     drawTimer(c, elapsed, g.getBestTime());
     drawHint(c, t("ik_reach.hint"));
-  }
-
-  function drawCursor(c: CanvasRenderingContext2D) {
-    const reachHot = edgeFlash > 0.01;
-    c.strokeStyle = stageColor(reachHot ? "#be2949" : "#925b00");
-    c.lineWidth = 1.5;
-    c.beginPath();
-    c.arc(cursor.x, cursor.y, 8, 0, Math.PI * 2);
-    c.moveTo(cursor.x - 13, cursor.y);
-    c.lineTo(cursor.x - 4, cursor.y);
-    c.moveTo(cursor.x + 4, cursor.y);
-    c.lineTo(cursor.x + 13, cursor.y);
-    c.moveTo(cursor.x, cursor.y - 13);
-    c.lineTo(cursor.x, cursor.y - 4);
-    c.moveTo(cursor.x, cursor.y + 4);
-    c.lineTo(cursor.x, cursor.y + 13);
-    c.stroke();
   }
 
   return {
@@ -440,14 +458,14 @@ export default defineStage({
       "status.start": "カーソルで手先目標を動かす。IK が関節角を解いて追従 (E で肘反転)",
       "status.next": "取得! 次はターゲット {n}/{total}",
       "status.clear": "IKで全ターゲット達成! Joint Teleopの記録があれば結果で比較できます",
-      hint: "マウス / 矢印で手先 ・ E or RB で肘反転 ・ 境界赤=到達不可 ・ R リセット",
+      hint: "矢印・マウス・タップで十字を移動。E / RB で肘を反転。R でリセット。",
     },
     en: {
       "status.start": "Move the tip target; IK solves the joints to follow (E flips elbow)",
       "status.next": "Got it! Next: target {n}/{total}",
       "status.clear":
         "All targets reached via IK! Compare with Joint Teleop in the results if you have a record",
-      hint: "mouse / arrows = tip · E or RB flips elbow · red edge = unreachable · R reset",
+      hint: "Move the crosshair with arrows, mouse or touch. E / RB flips the elbow. R resets.",
     },
   },
   build: makeIkReach,

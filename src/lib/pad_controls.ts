@@ -3,9 +3,9 @@
 
 /** Digital directions for the standard gamepad layout. Menu navigation uses
  * a 0.4 dead zone. Driving has a separate, slightly more sensitive threshold. */
-export function padDirections(pad: Gamepad, deadZone = 0.4) {
-  const x = pad.axes[0] ?? 0;
-  const y = pad.axes[1] ?? 0;
+export function padDirections(pad: Gamepad, deadZone = 0.4, axes = pad.axes) {
+  const x = axes[0] ?? 0;
+  const y = axes[1] ?? 0;
   return {
     up: !!pad.buttons[12]?.pressed || y < -deadZone,
     down: !!pad.buttons[13]?.pressed || y > deadZone,

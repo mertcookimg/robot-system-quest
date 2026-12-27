@@ -208,27 +208,27 @@ export class CommunicationBuilder {
   }
 
   showPorts(task: string) {
-    if (this.kind === "Service") {
-      this.show(
-        this.selecting
-          ? tx("反対側の丸を選ぼう", "Select the other circle")
-          : tx("下の丸をつないでServiceを追加", "Connect the lower circles"),
-        tx("上の青い線はL1のTopicです", "The blue line is the topic from L1"),
-        this.selecting
-          ? tx("下の線で距離を聞けるようにします。", "The lower link lets you ask for distance.")
-          : task,
-      );
-      return;
-    }
+    const service = this.kind === "Service";
+    // Either endpoint can be picked first. Keep both lines short enough to fit
+    // between the nodes and the track when the canvas shrinks on a phone.
+    const target =
+      this.selected === 0
+        ? tx("右の丸で接続 →", "Connect to the right circle →")
+        : tx("← 左の丸で接続", "← Connect to the left circle");
     this.show(
       this.selecting
-        ? tx("反対側の丸を選ぼう", "Select the other circle")
-        : tx("左右の丸をつなごう", "Connect the two circles"),
+        ? target
+        : service
+          ? tx("下の丸を順に押すかドラッグ", "Tap the lower circles or drag")
+          : tx("左右の丸を順に押すかドラッグ", "Tap both circles or drag"),
+      tx("← → で選択、Enter で決定", "← → to move · Enter to select"),
       this.selecting
-        ? tx("左右の四角が2つのNodeです", "Each box represents one node")
-        : tx("丸を順に押すか、ドラッグします", "Tap each circle or drag between them"),
-      this.selecting
-        ? tx("もう片方を押すと接続できます。", "Tap the other circle to connect.")
+        ? service
+          ? tx(
+              "上の青い線はL1のTopicです。下の線で距離を聞きます。",
+              "The blue line is the topic from L1. Use the lower link to ask for distance.",
+            )
+          : tx("左右の四角が2つのNodeです。", "Each box represents one node.")
         : task,
     );
   }

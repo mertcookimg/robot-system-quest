@@ -40,14 +40,11 @@ function updateData(root: HTMLElement, lab: ImitationLab) {
     recordingNote.textContent =
       actions.neutral === counts.manual
         ? tx(
-            "入力なしだけの記録です。このまま学習できます。★3を目指すなら上下の両方を記録しましょう。",
-            "Only no-input actions were recorded. You can train on these. For ★3, record both up and down.",
+            "上下の操作がありません。このままでも学習できます。",
+            "No steering was recorded. You can still train on this data.",
           )
         : !actions.up || !actions.down
-          ? tx(
-              "操作は一方向のみです。★3には上下両方の操作が必要です。",
-              "Only one direction was recorded. For ★3, include both up and down.",
-            )
+          ? tx("上下のうち、一方向だけを記録しました。", "Only one direction was recorded.")
           : "";
     recordingNote.hidden = !recordingNote.textContent;
   }
@@ -145,29 +142,42 @@ function updateLive(root: HTMLElement, lab: ImitationLab) {
   const live = root.querySelector<HTMLElement>(".il-live")!;
   live.hidden = !running;
   live.querySelector("span")!.textContent =
-    view === "compare"
-      ? `${tx("テスト", "Test")} ${testIndex + 1} / ${IMITATION_TESTS.length}`
-      : mode === "countdown"
-        ? `${tx("開始まで", "Starting in")} ${Math.ceil(countdown)}`
-        : tx("操作を記録中", "Recording your demonstration");
+    mode === "paused"
+      ? tx("一時停止中", "Paused")
+      : view === "compare"
+        ? `${tx("テスト", "Test")} ${testIndex + 1} / ${IMITATION_TESTS.length}`
+        : mode === "countdown"
+          ? `${tx("開始まで", "Starting in")} ${Math.ceil(countdown)}`
+          : tx("操作を記録中", "Recording");
 
   live.querySelector("progress")!.value = Math.min(100, progress * 100);
 }
 
-function updateButtons(root: HTMLElement, lab: ImitationLab) {
+function updateButtons(root: HTMLElement, lab: ImitationLab, recordAgain: string) {
   const { cleared, active, inspector, running, mode, panel, currentResult } = lab;
   const { counts } = lab.experiment.data;
-  const next = primary(lab),
-    nextButton = root.querySelector<HTMLButtonElement>(".il-next button")!;
+  const next = primary(lab);
+  const nextButton = root.querySelector<HTMLButtonElement>(".il-flow")!;
+  const again = root.querySelector<HTMLButtonElement>(".il-record-again")!;
+  const secondary = root.querySelector<HTMLElement>(".il-secondary")!;
+  // Keep keyboard and gamepad order aligned with the recommended action.
+  if (recordAgain && again.parentElement === secondary) {
+    nextButton.before(again);
+    again.hidden = false;
+  } else if (!recordAgain && again.parentElement !== secondary) {
+    secondary.prepend(again);
+  }
+  again.classList.toggle("il-primary", !!recordAgain);
+  nextButton.classList.toggle("il-primary", !recordAgain);
   nextButton.dataset.action = next.action;
   nextButton.textContent = next.label;
-  root.querySelector<HTMLElement>("[data-next-hint]")!.textContent = next.hint;
+  root.querySelector<HTMLElement>("[data-next-hint]")!.textContent = recordAgain || next.hint;
   root.querySelector<HTMLElement>(".il-undo")!.hidden = !lab.canUndo;
   root.querySelector<HTMLElement>(".il-utilities")!.hidden = active;
   root.querySelectorAll<HTMLButtonElement>(".il-utilities button").forEach((button) => {
     button.hidden = cleared && button.dataset.action !== "toggle-help";
   });
-  root.querySelector<HTMLElement>(".il-secondary")!.hidden = !!inspector || cleared;
+  secondary.hidden = !!inspector || cleared;
 
   const visible: Partial<Record<Action, boolean>> = {
     manual: mode === "idle" && panel === "data" && !!counts.manual && next.action !== "manual",
@@ -188,7 +198,7 @@ function updateButtons(root: HTMLElement, lab: ImitationLab) {
   });
 }
 
-export function refreshPanel(root: HTMLElement, lab: ImitationLab) {
+export function refreshPanel(root: HTMLElement, lab: ImitationLab, recordAgain: string) {
   const { mode, active, cleared, running, currentResult, inspector, panel, showDetails } = lab;
   const { current, data } = lab.experiment;
   const step = lab.workflowStep;
@@ -218,7 +228,7 @@ export function refreshPanel(root: HTMLElement, lab: ImitationLab) {
   root.dataset.mode = mode;
   root.dataset.cleared = String(cleared);
 
-  updateButtons(root, lab);
+  updateButtons(root, lab, recordAgain);
   updateData(root, lab);
   updateSettings(root, lab);
   updateLive(root, lab);

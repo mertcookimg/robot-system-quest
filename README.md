@@ -97,17 +97,29 @@ Edit the stage manifests rather than the generated JSON.
 
 ## Earning stars
 
-One star clears a stage. The opening instructions, Stage guide and Learning guide list
-the three goals for each stage. After earning one or two stars, check the results for
-the next goal. Your best rating stays saved across retries and scoring updates.
-Local two-player matches do not affect single-player records.
+One star clears a stage. The opening instructions and Learning guide list all three
+goals. Each Lesson also shows the three-star goal above the activity. Open
+**Controls and star goals** to review all three. After a Lesson, the results show the
+goals you can still reach on a retry. Your best rating stays saved across retries and
+scoring updates. Local two-player matches do not affect single-player records.
 
 Three stars are an expert challenge. Some games require a fast finish and a high
 score or a decisive win. Lessons reward precision, efficient programs and controlled
-experiments. In L1–L3 and L14–L15, answer both optional predictions correctly on your
-first try. In L21–L22, compare the two settings and answer the reflection correctly
-on your first try. Correcting an answer can still earn two stars. Reset the stage for
-a fresh attempt. L23–L24 ask you to compare outcomes across all three setups.
+experiments. In L1–L3 and L14–L15, choose **Open quiz** in the introduction or open
+the optional quiz above the activity. Get both questions right on your first try
+before finishing the Lesson. **Back to lesson** keeps your answers.
+**Reset lesson and retry** restarts the whole activity.
+
+In L21–L22, open **Reflection quiz** above the activity to preview the question.
+The first comparison unlocks the answers. Compare both settings and answer correctly
+on your first try before completing the lesson. Correcting an answer can still earn
+two stars. In L21, keep the same recording with both up and down inputs when adding
+recovery data. In L22, try both reward rules.
+
+The other lessons offer an ungraded **Quick check** above the activity. In L20 the
+clock starts immediately, so you can restart sorting after reading the explanation.
+In L23 and L24, the counters above the activity show which comparisons still count
+toward three stars.
 
 ## Controls
 
@@ -130,8 +142,8 @@ start pose and motion type. The optional table distinguishes commanded values fr
 path length, signed turn and motion time. Interrupted or edited incomplete samples are
 excluded. Retry keeps completed samples; CLEAR or leaving the lesson removes them.
 
-Help and self-checks are optional and do not determine mastery. Questions have explanations,
-not scores. Inline support captures manual input without pausing an automatic program.
+Help and self-checks are optional. Quizzes that affect the star rating show the
+current rating above the activity. Inline support captures manual input without pausing an automatic program.
 Keyboard users use Tab/Enter and Escape. Gamepad users open Help with R3, use Left/Right
 and A to open lesson support, then D-pad Up/Down and A to select controls, the left stick
 to scroll, and B to return to the scene.
@@ -160,9 +172,15 @@ Standard gamepad directions select, `A` adds/edits/confirms, and `B` leaves edit
 DRIVE / TUNE instead. **Gamepad `Start` clears the entire program (CLEAR).**
 In the triangle lessons, `RT` switches between the challenge and practice modes.
 
-On touch devices, use the displayed D-PAD / JOY or dedicated arm controls. The generic
-BOOST / OK / ✕ / R buttons send `Shift` / `Space` / `Esc` / `R`, so their roles depend on the
-stage. Tap puzzle ports, blocks and parameter controls directly to edit them.
+On touch devices, use D-PAD / JOY or the controls for the current lesson. Tap ports,
+blocks and parameter controls to edit them. Press `Esc` to leave a slider and use
+the arrow keys for movement again.
+
+| Arm lesson | How to move | What to watch |
+|---|---|---|
+| L18 Joint Teleop | Hold `←` / `→` for the shoulder and `↑` / `↓` for the elbow. The on-screen arrows and D-pad work too. Hold `Shift` to slow down. | The blue joint turns the whole arm. The purple joint turns the forearm. Release the keys with the tip on the target. |
+| L19 IK Reach | Move the crosshair with the arrows, mouse or touch. `E` flips the elbow. | Wait for the tip to catch up and stay on the target for 0.3 seconds. |
+| L20 Pick & Place | Aim as in L19. Use `Enter`, a click, gamepad `A` or **Grab / drop** to pick up and release. | The ring turns solid when the tip is close enough. Match the parcel and dock letters. |
 
 Menus, help and completion dialogs pause the simulation. Terminal controls and the command
 palette keep the simulation, timers and topic messages running while capturing player input.

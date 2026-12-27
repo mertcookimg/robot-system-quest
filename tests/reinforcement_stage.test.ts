@@ -35,7 +35,7 @@ before(async () => {
 
 beforeEach(() => {
   document.body.innerHTML =
-    '<div id="scene"><canvas id="game" width="800" height="500"></canvas><div id="clear-overlay"></div></div><div id="overlay"></div><div id="stage-controls-dock" hidden></div>';
+    '<aside id="lesson-brief"><div id="lesson-star-target"></div></aside><div id="scene"><canvas id="game" width="800" height="500"></canvas><div id="clear-overlay"></div></div><div id="overlay"></div><div id="stage-controls-dock" hidden></div>';
   setLang("en");
   awardCalls = [];
   statuses = [];
@@ -87,9 +87,17 @@ after(async () => {
 const panel = () => document.querySelector<HTMLElement>(".reinforcement-lab")!;
 const element = <T extends HTMLElement = HTMLElement>(name: string): T =>
   panel().querySelector<T>(`[data-rl="${name}"]`)!;
+const quiz = () => document.querySelector<HTMLDetailsElement>("#lesson-star-target #guided-quiz")!;
 const button = (action: string) =>
-  panel().querySelector<HTMLButtonElement>(`button[data-action="${action}"]`)!;
+  action.startsWith("answer-")
+    ? quiz().querySelector<HTMLButtonElement>("#guided-quiz-1-" + action.at(-1))!
+    : panel().querySelector<HTMLButtonElement>(`button[data-action="${action}"]`)!;
 const visible = (node: HTMLElement) => !node.closest("[hidden]");
+function assertNextStep(expected: RegExp): void {
+  const hint = document.querySelector("#lesson-star-target .lesson-progress p")!.textContent!;
+  assert.match(hint, expected);
+  if (visible(element("results"))) assert.equal(element("next-goal").textContent, hint);
+}
 function click(action: string): void {
   const target = button(action);
   assert.ok(target, `Missing action ${action}`);
@@ -256,7 +264,7 @@ test("600 trials finish within 2.1 simulated seconds and all three results appea
   assert.equal(visible(element("details")), false);
   click("details");
   click("answer-a");
-  assert.match(element("reflection").textContent!, /Try again/);
+  assert.match(quiz().textContent!, /Try again/);
   click("finish");
   assert.equal(awardCalls.length, 1);
   assert.equal(awardCalls[0].stars, 1);
@@ -443,18 +451,42 @@ test("changing rewards and retraining remove stale comparison details and compar
   );
 });
 
+test("reinforcement previews the quiz and opens it from results without opening More details", () => {
+  assert.match(quiz().textContent!, /After comparison/);
+  assert.equal(button("answer-c").getAttribute("aria-disabled"), "true");
+  click("answer-a");
+  assert.equal(document.getElementById("quiz-retry")!.hidden, true);
+  completedExperiment();
+  const shortcut = panel().querySelector<HTMLButtonElement>("[data-open-quiz]")!;
+  assert.equal(visible(shortcut), true);
+  shortcut.click();
+  assert.equal(quiz().open, true);
+  assert.equal(visible(element("details")), false);
+  assert.equal(button("answer-c").getAttribute("aria-disabled"), "false");
+  click("answer-c");
+  setLang("ja");
+  assert.match(quiz().textContent!, /正解/);
+  assert.match(quiz().textContent!, /クリアで★2/);
+  click("change");
+  completedExperiment();
+  assert.match(quiz().textContent!, /クリアで★3/);
+  click("finish");
+  assert.match(quiz().textContent!, /結果 ★3/);
+  assert.equal(button("answer-a").getAttribute("aria-disabled"), "true");
+});
+
 test("repeated reflections add only one star and a comparison of reward rules adds another", () => {
   completedExperiment();
   click("details");
   click("answer-c");
-  assert.match(element("reflection").textContent!, /Correct/);
+  assert.match(quiz().textContent!, /Correct/);
   assert.equal(button("answer-b").getAttribute("aria-disabled"), "true");
   click("answer-b");
-  assert.match(element("reflection").textContent!, /Correct/);
+  assert.match(quiz().textContent!, /Correct/);
   assert.match(button("finish").textContent!, /★2/);
   click("change");
   completedExperiment();
-  assert.match(element("reflection").textContent!, /Correct/);
+  assert.match(quiz().textContent!, /Correct/);
   assert.match(button("finish").textContent!, /★3/);
   click("reset");
   click("undo");
@@ -469,11 +501,14 @@ test("correcting a wrong reflection keeps two stars until a new attempt", () => 
   completedExperiment();
   click("details");
   click("answer-a");
+  assertNextStep(/★2.*quiz correctly or.*other reward.*compare/);
   click("answer-c");
+  assertNextStep(/★2.*★3.*Reset lesson and retry/);
   assert.match(button("finish").textContent!, /★2/);
   click("change");
   completedExperiment();
-  assert.match(element("reflection").textContent!, /Reset/);
+  assertNextStep(/★2.*★3.*Reset lesson and retry/);
+  assert.match(quiz().textContent!, /Reset/);
   assert.match(button("finish").textContent!, /★2/);
   click("reset");
   click("undo");
@@ -489,6 +524,50 @@ test("correcting a wrong reflection keeps two stars until a new attempt", () => 
     awardCalls.map((entry) => entry.stars),
     [3],
   );
+});
+
+test("a missed quiz can still earn a second star by comparing rewards during playback", () => {
+  setLang("ja");
+  train();
+  click("compare");
+  panel().querySelector<HTMLButtonElement>("[data-open-quiz]")!.click();
+  click("answer-a");
+  assert.match(button("finish").textContent!, /★1/);
+  assertNextStep(/クイズに正解するか.*発展.*比べると★2/);
+  click("change");
+  train();
+  click("compare");
+  assert.match(button("finish").textContent!, /★2/);
+  assertNextStep(/★2.*★3.*実習をリセットして再挑戦/);
+  assert.equal(document.getElementById("quiz-retry")!.hidden, false);
+});
+
+test("changing rewards again guides retraining and comparison while keeping earned stars", () => {
+  completedExperiment();
+  click("answer-c");
+  click("change");
+  completedExperiment();
+  assert.match(button("finish").textContent!, /★3/);
+  click("change");
+  assertNextStep(/Learn.*new reward/);
+  assert.match(quiz().textContent!, /✓ Correct/);
+  assert.doesNotMatch(quiz().textContent!, /unlock the choices|Ready for ★3/);
+  click("train");
+  assertNextStep(/Wait for training/);
+  click("pause");
+  assertNextStep(/Resume/);
+  setLang("ja");
+  assertNextStep(/再開する/);
+  click("pause");
+  assertNextStep(/終わるまで待ち/);
+  until(() => visible(button("compare")));
+  assertNextStep(/動きを見る.*3地点/);
+  assert.doesNotMatch(quiz().textContent!, /選択肢を押せます|「Lessonを完了」/);
+  compare();
+  assert.match(quiz().textContent!, /「Lessonを完了」で★3/);
+  assert.match(button("finish").textContent!, /★3/);
+  click("change");
+  assertNextStep(/変更した報酬.*学習する/);
 });
 
 test("stopping a fresh training run retains the last completed model", () => {
@@ -518,7 +597,7 @@ test("reset and undo restore the completed comparison, reflection, details, and 
   click("answer-c");
   const cards = element("cards").textContent;
   const records = element("run-details").textContent;
-  const reflection = element("reflection").textContent;
+  const reflection = quiz().textContent;
   click("reset");
   assert.equal(visible(element("results")), false);
   assert.equal(visible(element("learning")), false);
@@ -529,7 +608,7 @@ test("reset and undo restore the completed comparison, reflection, details, and 
   assert.equal(visible(element("details")), true);
   assert.equal(element("cards").textContent, cards);
   assert.equal(element("run-details").textContent, records);
-  assert.equal(element("reflection").textContent, reflection);
+  assert.equal(quiz().textContent, reflection);
   canvasText = [];
   stage.draw();
   assert.ok(canvasText.includes("Same start 3 / 3"));

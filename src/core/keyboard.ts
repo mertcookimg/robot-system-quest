@@ -166,6 +166,13 @@ export function setupKeyboard(deps: Deps): void {
       return;
     }
 
+    // A slider owns the arrow keys until the learner returns to driving.
+    const target = e.target as HTMLElement | null;
+    if (e.key === "Escape" && target?.matches?.('input[type="range"]')) {
+      e.preventDefault();
+      target.blur();
+      return;
+    }
     // Native buttons/links keep Enter and Space; text controls keep their keys.
     if (ownsNativeKey(e)) return;
 

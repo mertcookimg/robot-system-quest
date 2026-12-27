@@ -641,6 +641,49 @@ test("all three experiments are required, with separate records for stationary a
   assert.equal(awards[0].stars, 1);
 });
 
+test("the comparison shortcut prepares missing actions, including an earlier skipped trial", () => {
+  const target = document.createElement("div");
+  target.id = "lesson-star-target";
+  document.body.prepend(target);
+  stage.reset();
+  assert.match(target.textContent!, /0\/3.*0\/3.*See predictions/);
+  plan("weak");
+  run();
+  assert.match(target.textContent!, /1\/3.*0\/3.*Do not push.*trial 1/);
+  advance("next");
+  manual("none");
+  run();
+  assert.match(button("compare").textContent!, /Push gently.*trial 2/);
+  click("compare");
+  assert.equal(published.length, 2, "Selecting a comparison must not start a run");
+  assertSelected("weak");
+  run();
+  assert.equal(visible(button("compare")), false);
+  assert.match(target.textContent!, /2\/3.*1\/3.*Try the next setup/);
+  advance("next");
+  plan("weak");
+  run();
+  setLang("ja");
+  assert.match(target.textContent!, /3\/3.*1\/3.*実験3.*押さない/);
+  click("compare");
+  run();
+  assert.match(target.textContent!, /3\/3.*2\/3.*実験1.*押さない/);
+  click("compare");
+  assert.equal(currentExperiment(), "near");
+  assertSelected("none");
+  run();
+  assert.match(target.textContent!, /3\/3.*3\/3.*Lessonを完了.*★3/);
+  assert.equal(visible(button("compare")), false);
+  assert.equal(visible(element("details")), false);
+  assert.equal(awards.length, 0);
+  advance("finish");
+  assert.equal(awards[0].stars, 3);
+  stage.reset();
+  assert.match(target.textContent!, /0\/3.*0\/3/);
+  stage.dispose();
+  assert.equal(target.textContent, "");
+});
+
 test("each trial keeps the last completed result per action for direct comparison", () => {
   plan("weak");
   run();

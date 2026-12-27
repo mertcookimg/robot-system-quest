@@ -527,16 +527,8 @@
 .il-warn {
   color: var(--warn);
 }
-.il-reflection,
 .il-concept {
   background: transparent;
-}
-.il-reflection {
-  margin-top: 14px;
-}
-.il-reflection-feedback {
-  margin-top: 12px !important;
-  color: var(--ok) !important;
 }
 .il-concept > p + p,
 .il-data-help {
@@ -637,15 +629,34 @@
 }
 .il-steering .il-button {
   flex: 1;
+  flex-direction: column;
   min-height: 56px;
+  padding: 6px;
   touch-action: none;
   user-select: none;
   font-size: 16px;
   font-weight: 700;
 }
-.il-steering .is-held {
+.il-steering .il-button span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.il-steering kbd {
+  padding: 2px 5px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  font: 600 14px/1 var(--mono);
+}
+.il-steering small {
+  font: 500 14px/1.4 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.il-steering .il-button[aria-pressed="true"] {
   border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 .imitation-lab:not([data-recording="true"]) .il-steering {
   display: none;

@@ -146,6 +146,30 @@ test("the map clock waits for input and a retry restores the reading period", ()
   assert.ok(hud.some((s) => s.startsWith("time:    0.0s")));
 });
 
+test("map progress counts only explorable cells and restores the count on reset", () => {
+  const current = load("mapping_mission");
+  const labels: string[] = [];
+  context.ctx.fillText = (text) => {
+    labels.push(text);
+  };
+  current.update(0.1);
+  const total = Number(hud.join(" ").match(/0 \/ (\d+) cells/)?.[1]);
+  assert.ok(total > 0);
+  assert.ok(hud.join(" ").includes(`${total} cells left`));
+  context.keys.add("w");
+  for (let i = 0; i < 10; i++) current.update(0.05);
+  context.keys.clear();
+  const seen = Number(hud.join(" ").match(/\((\d+) \/ \d+ cells/)?.[1]);
+  assert.ok(seen > 0 && seen < total);
+  current.draw();
+  assert.ok(labels.includes(`${total - seen} cells left`));
+  assert.ok(!labels.includes("100%"));
+  setLang("ja");
+  current.reset();
+  current.update(0.1);
+  assert.ok(hud.join(" ").includes(`残り${total}マス`));
+});
+
 test("localization needs a discriminating scan, and grades the whole hold", () => {
   const current = load("localization_mission");
   context.awardStars = (stars, text) => {
@@ -698,6 +722,46 @@ test("TF controls retain labels, update values and localize their instructions",
   assert.match(panel.querySelector(".tf-puzzle-reminder")!.textContent!, /壁から5px以内/);
   current.reset();
   assert.equal(sliders[0].value, "0");
+});
+
+test("TF explains partial matches before auto-clear and locks a perfect match immediately", () => {
+  const current = load("tf_puzzle");
+  const sliders = document.querySelectorAll<HTMLInputElement>("#tf-puzzle-panel input");
+  const progress = document.querySelector<HTMLElement>("#lesson-star-target .lesson-progress")!;
+  const adjust = (i: number, value: number) => {
+    sliders[i].value = String(value);
+    sliders[i].dispatchEvent(new Event("input"));
+  };
+  assert.match(progress.textContent!, /95%.*1 s/);
+  adjust(0, 11);
+  adjust(1, 8);
+  adjust(2, -24);
+  current.update(0.75);
+  assert.match(progress.textContent!, /95\.5%.*Unmatched 3\/67.*★1/);
+  adjust(0, 12);
+  current.update(0.75);
+  assert.equal(scheduled.length, 0, "a slider edit restarts the one-second hold");
+  assert.match(progress.textContent!, /97\.0%.*Unmatched 2\/67.*★2/);
+  setLang("ja");
+  assert.match(progress.textContent!, /あと2点で★3.*1秒.*★2で確定/);
+  current.update(0.25);
+  scheduled.shift()!();
+  assert.equal(clears[0].stars, 2);
+  assert.match(progress.textContent!, /★2でクリア/);
+
+  current.reset();
+  assert.match(progress.textContent!, /95%以上.*1秒/);
+  adjust(0, 14);
+  adjust(1, 8);
+  adjust(2, -22);
+  current.update(0.01);
+  scheduled.shift()!();
+  assert.equal(clears[1].stars, 3);
+  assert.match(progress.textContent!, /100\.0%.*★3でクリア/);
+  assert.ok(hud.some((line) => line.includes("100.0%") && line.includes("★3 100%")));
+  current.dispose();
+  stage = undefined;
+  assert.equal(progress.isConnected, false);
 });
 
 function imagePanel(): HTMLElement {

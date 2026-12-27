@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import test, { after, before, beforeEach } from "node:test";
 import { TestBrowser, SHELL_GLOBALS, loadPageBody } from "./helpers/browser";
 import { createTestServer, type ViteDevServer } from "./helpers/vite";
+import type { GameContext, Stage } from "../src/types";
 
 let browser: TestBrowser;
 let server: ViteDevServer;
@@ -78,7 +79,7 @@ function assertForward(expected: boolean) {
 }
 
 test("a held drive key cannot restart movement after Space until pressed again", () => {
-  for (const key of ["w", "ArrowUp", "Shift", "i", "k"]) {
+  for (const key of ["w", "ArrowUp", "ArrowLeft", "Shift"]) {
     const held = () => {
       input.syncKeys();
       return input.getKeys().has(key.toLowerCase());
@@ -119,6 +120,232 @@ test("layout switches release only touch inputs, preserving hardware movement", 
   assertForward(false);
 });
 
+test("Escape lets a learner drive again after adjusting a range", () => {
+  const slider = document.createElement("input");
+  slider.type = "range";
+  document.body.append(slider);
+  slider.focus();
+  const arrow = new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true });
+  slider.dispatchEvent(arrow);
+  assert.equal(arrow.defaultPrevented, false);
+  input.syncKeys();
+  assert.equal(input.getKeys().has("arrowup"), false);
+  slider.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  assert.notEqual(document.activeElement, slider);
+  hardware("keydown", "ArrowUp");
+  input.syncKeys();
+  assert.ok(input.getKeys().has("arrowup"));
+  hardware("keyup", "ArrowUp");
+  slider.remove();
+});
+
+test("losing focus cancels a keyboard-held Navigation control without sending the goal", () => {
+  touchpad.setTouchpadStage("navigation");
+  nav.activateNavpad();
+  nav.pollNavpad(null, 1 / 60);
+  events.length = 0;
+  const send = document.querySelector<HTMLButtonElement>(".touch-ok")!;
+  send.focus();
+  const start = () =>
+    send.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }));
+  start();
+  nav.pollNavpad(null, 1 / 60);
+  send.blur();
+  nav.pollNavpad(null, 1 / 60);
+  assert.deepEqual(events, ["mousedown", "mouseleave"]);
+  assert.ok(!send.classList.contains("pressed"));
+  send.focus();
+  start();
+  window.dispatchEvent(new Event("blur"));
+  assert.ok(!send.classList.contains("pressed"));
+  send.blur();
+});
+
+test("touch controls offer only the actions available in each Lesson", () => {
+  const pad = document.getElementById("touchpad")!;
+  for (const id of ["tf_puzzle", "behavior_tree", "image_processing"]) {
+    touchpad.setTouchpadStage(id);
+    assert.equal(pad.style.display, "none", id);
+  }
+  for (const [id, actions] of [
+    ["mapping_mission", ["reset"]],
+    ["localization_mission", ["reset"]],
+    ["navigation", ["ok", "cancel", "reset"]],
+    ["edge_detection", ["boost", "reset"]],
+    ["object_detection", ["boost", "reset"]],
+    ["ik_reach", ["boost", "reset"]],
+    ["pick_place", ["boost", "ok", "reset"]],
+    ["delivery", ["boost", "ok", "cancel", "reset"]],
+  ] as const) {
+    touchpad.setTouchpadStage(id);
+    assert.equal(pad.style.display, "", id);
+    assert.deepEqual(
+      [...pad.querySelectorAll(".touch-actions button:not([hidden])")].map((b) =>
+        b.classList[1].slice(6),
+      ),
+      actions,
+      id,
+    );
+  }
+});
+
+test("joint keycaps and larger buttons can be held together and released independently", () => {
+  touchpad.setTouchpadStage("joint_teleop");
+  const press = (x: number, pointerId: number, type = "pointerdown") =>
+    canvas.dispatchEvent(
+      new browser.PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        pointerType: "touch",
+        button: 0,
+        clientX: x,
+        clientY: 135,
+        pointerId,
+      }),
+    );
+  const held = (expected: string[]) => {
+    input.syncKeys();
+    assert.deepEqual([...input.getKeys()].sort(), expected);
+  };
+  press(120, 1);
+  press(530, 2);
+  held(["arrowleft", "arrowup"]);
+  touch(".touch-joint-shoulder button", "pointerdown", 3);
+  press(120, 1, "pointerup");
+  held(["arrowleft", "arrowup"]);
+  press(530, 2, "pointercancel");
+  held(["arrowleft"]);
+  touch(".touch-joint-shoulder button", "pointerup", 3);
+  held([]);
+  press(270, 4);
+  press(680, 5);
+  held(["arrowdown", "arrowright"]);
+  touchpad.setTouchpadStage("delivery");
+  held([]);
+  press(120, 6);
+  held([]);
+  press(120, 6, "pointerup");
+});
+
+function armScene(stage: Stage) {
+  const labels: string[] = [];
+  const keys = new Set<string>();
+  const noop = () => {};
+  const ctx = new Proxy(
+    {
+      canvas,
+      fillText: (text: string) => labels.push(text),
+      measureText: (text: string) => ({ width: text.length * 8 }),
+    },
+    { get: (object, prop) => Reflect.get(object, prop) ?? noop },
+  );
+  stage.init({
+    canvas,
+    ctx,
+    keys,
+    setStatus: noop,
+    setHud: noop,
+    awardStars: noop,
+    publish: noop,
+    shake: noop,
+    getBestTime: noop,
+    sfx: new Proxy({}, { get: () => noop }),
+  } as unknown as GameContext);
+  const draw = () => {
+    labels.length = 0;
+    stage.draw();
+    return labels.join(" ");
+  };
+  const move = (x: number, y: number) =>
+    canvas.dispatchEvent(new MouseEvent("mousemove", { clientX: x, clientY: y }));
+  return { keys, draw, move };
+}
+
+test("the two joint indicators follow physical movement, precision mode and reset", async (t) => {
+  const { makeJointTeleop } = await server.ssrLoadModule("/src/stages/lesson/joint_teleop.ts");
+  const stage: Stage = makeJointTeleop();
+  touchpad.setTouchpadStage(stage.id);
+  const { keys, draw } = armScene(stage);
+  t.after(() => stage.dispose());
+  assert.match(draw(), /100°.*-90°/);
+  keys.add("arrowleft");
+  keys.add("arrowdown");
+  stage.update(0.1);
+  assert.match(draw(), /111°.*-101°/);
+  const active = () =>
+    [...document.querySelectorAll(".touch-joint-button.engaged kbd")].map((el) => el.textContent);
+  assert.deepEqual(active(), ["←", "↓"]);
+  keys.clear();
+  keys.add("arrowright");
+  keys.add("arrowup");
+  keys.add("shift");
+  stage.update(0.1);
+  assert.match(draw(), /107°.*-97°/);
+  assert.deepEqual(active(), ["→", "↑"]);
+  keys.clear();
+  stage.update(0.1);
+  assert.deepEqual(active(), []);
+  assert.match(draw(), /107°.*-97°/);
+  stage.reset();
+  assert.match(draw(), /100°.*-90°/);
+});
+
+test("the first joint tip gives a reachable example using ← and ↑, releasing ← first", async (t) => {
+  const { lessonStarTip } = await server.ssrLoadModule("/src/lib/lesson_stars.ts");
+  const { fk, COURSE_TARGETS, REACH_RADIUS } = await server.ssrLoadModule("/src/lib/arm.ts");
+  const { getLang, setLang } = await server.ssrLoadModule("/src/i18n/index.ts");
+  const previous = getLang();
+  t.after(() => setLang(previous));
+  for (const lang of ["ja", "en"]) {
+    setLang(lang);
+    const tip: string = lessonStarTip("joint_teleop").replaceAll("−", "-");
+    assert.match(tip, /←.*↑.*←/);
+    const [shoulder, elbow] = Array.from(tip.matchAll(/(-?\d+)°/g), (m) => Number(m[1]));
+    // Both keys increase the angle at the same rate from the starting pose.
+    assert.ok(shoulder > 100 && shoulder - 100 < elbow + 90);
+    const { ee } = fk((shoulder * Math.PI) / 180, (elbow * Math.PI) / 180);
+    const first = COURSE_TARGETS[0];
+    assert.ok(Math.hypot(ee.x - first.x, ee.y - first.y) <= REACH_RADIUS);
+  }
+});
+
+test("IK only suggests an elbow flip when the other solution can reach the cursor", async (t) => {
+  const { makeIkReach } = await server.ssrLoadModule("/src/stages/lesson/ik_reach.ts");
+  const stage: Stage = makeIkReach();
+  const { move, draw } = armScene(stage);
+  t.after(() => stage.dispose());
+  move(400, 380);
+  stage.update(0.05);
+  assert.match(draw(), /届く範囲|within reach/);
+  move(400, 190);
+  stage.update(0.05);
+  assert.match(draw(), /そのまま|Hold still/);
+  for (let i = 0; i < 30; i++) stage.update(0.05);
+  assert.match(draw(), /目標 2|target 2/);
+});
+
+test("sorting cues follow the real tip through grab, carry and drop", async (t) => {
+  const { makePickPlace } = await server.ssrLoadModule("/src/stages/lesson/pick_place.ts");
+  const stage: Stage = makePickPlace();
+  const { move, keys, draw } = armScene(stage);
+  t.after(() => stage.dispose());
+  move(193, 346);
+  stage.update(1);
+  assert.match(draw(), /今、A をつかもう|Grab A now/);
+  keys.add("enter");
+  stage.update(0.01);
+  assert.match(draw(), /ドック A|dock A/);
+  move(245, 235);
+  keys.clear();
+  stage.update(0.01);
+  assert.doesNotMatch(draw(), /今、A で放そう|Release at A/);
+  stage.update(1);
+  assert.match(draw(), /今、A で放そう|Release at A/);
+  keys.add("enter");
+  stage.update(0.01);
+  assert.doesNotMatch(draw(), /今、A で放そう|Release at A/);
+});
+
 test("changing stage or language updates the touch labels without replacing controls", async (t) => {
   const language = await server.ssrLoadModule("/src/i18n/index.ts");
   const previous = language.getLang();
@@ -137,13 +364,17 @@ test("changing stage or language updates the touch labels without replacing cont
   touchpad.setTouchpadStage("joint_teleop");
   assert.equal(action.textContent, "OK");
   const elbow = ".touch-joint-elbow .touch-joint-button";
-  assert.equal(pad.querySelector(elbow)!.getAttribute("aria-label"), "肘を正方向へ動かす");
+  assert.equal(
+    pad.querySelector(elbow)!.getAttribute("aria-label"),
+    "上矢印で肘を反時計回りに回す",
+  );
+  assert.equal(pad.querySelector(elbow)!.getAttribute("aria-keyshortcuts"), "ArrowUp");
   touch(elbow, "pointerdown");
   input.syncKeys();
-  assert.ok(input.getKeys().has("i"));
+  assert.ok(input.getKeys().has("arrowup"));
   touchpad.setTouchpadStage("delivery");
   input.syncKeys();
-  assert.equal(input.getKeys().has("i"), false);
+  assert.equal(input.getKeys().has("arrowup"), false);
   assert.equal(joystick.isConnected, true);
   assert.equal(joystick.getAttribute("aria-pressed"), "true");
   assert.equal(dpad.getAttribute("aria-pressed"), "false");

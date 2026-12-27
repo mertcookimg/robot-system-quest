@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { calibrationStars, MIN_SCAN_MATCH } from "../../lib/lesson_stars";
+import { setLessonProgress } from "../../lib/lesson_progress";
 import { cssStageColor, stageColor } from "../../lib/stage_colors";
 
 // tf_puzzle: TF Frame Puzzle
@@ -82,6 +83,8 @@ function formatTfStatic(tf: TFParams): string {
 }
 
 const TARGET_MATCH = MIN_SCAN_MATCH;
+const CLEAR_PERCENT = TARGET_MATCH * 100;
+const HOLD_SECONDS = 1;
 const MATCH_TOL_PX = 5;
 
 interface TFParams {
@@ -113,6 +116,7 @@ export function makeTfPuzzle(): Stage {
     playerTF.tx = 0;
     playerTF.ty = 0;
     playerTF.yaw = 0;
+    refreshScan();
     // The mount is static. Each slider edit replaces the calibration for this attempt.
     g.publish("/tf_static", formatTfStatic(playerTF));
     if (overlayPanel) {
@@ -137,6 +141,7 @@ export function makeTfPuzzle(): Stage {
 
   function dispose() {
     offPanelLanguage();
+    setLessonProgress([], "");
     unregisterOverlayPad();
     if (overlayPanel?.parentNode) overlayPanel.parentNode.removeChild(overlayPanel);
     overlayPanel = null;
@@ -158,7 +163,7 @@ export function makeTfPuzzle(): Stage {
 
     const make = (
       key: keyof TFParams,
-      label: string,
+      direction: string,
       unit: string,
       min: number,
       max: number,
@@ -170,7 +175,9 @@ export function makeTfPuzzle(): Stage {
       wrap.style.cssText =
         "display:flex; align-items:center; gap:6px; color:light-dark(#425570, #c2cfe3); padding:4px 6px;";
       const txt = document.createElement("span");
-      txt.textContent = label;
+      txt.textContent = `${key}\n${direction}`;
+      txt.style.whiteSpace = "pre-line";
+      txt.style.textAlign = "center";
       txt.style.color = cssStageColor("#075f93");
       txt.style.fontWeight = "700";
       const inp = document.createElement("input");
@@ -195,6 +202,7 @@ export function makeTfPuzzle(): Stage {
         if (playerTF[key] === value) return;
         playerTF[key] = value;
         stableFor = 0;
+        refreshScan();
         val.textContent = `${playerTF[key]} ${unit}`;
         g.publish("/tf_static", formatTfStatic(playerTF));
       });
@@ -203,22 +211,33 @@ export function makeTfPuzzle(): Stage {
       wrap.appendChild(val);
       return wrap;
     };
-    panel.appendChild(make("tx", "tx", "px", -30, 30, 1));
-    panel.appendChild(make("ty", "ty", "px", -30, 30, 1));
-    panel.appendChild(make("yaw", "yaw", "°", -90, 90, 1));
+    panel.appendChild(make("tx", "↔", "px", -30, 30, 1));
+    panel.appendChild(make("ty", "↕", "px", -30, 30, 1));
+    panel.appendChild(make("yaw", "↻", "°", -90, 90, 1));
 
     const reminder = document.createElement("span");
     reminder.className = "tf-puzzle-reminder";
     reminder.style.cssText =
       "color:light-dark(#425570, #c2cfe3); font-size:14px; line-height:1.5; flex-basis:100%;";
     const localize = () => {
+      const labels = [
+        tx("tx 左右の位置（＋で右）", "tx Horizontal position (+ right)"),
+        tx("ty 上下の位置（＋で下）", "ty Vertical position (+ down)"),
+        tx("yaw 回転角（＋で時計回り）", "yaw Rotation (+ clockwise)"),
+      ];
+      panel
+        .querySelectorAll("input")
+        .forEach((input, i) => input.setAttribute("aria-label", labels[i]));
       reminder.textContent = tx(
-        `壁から${MATCH_TOL_PX}px以内の点が一致 / R リセット。🎮 方向キーで選択 · Aで編集 · 編集中は方向キーで調整`,
-        `Points within ${MATCH_TOL_PX}px of a wall match / R Reset. 🎮 D-pad selects · A edits · D-pad adjusts while editing`,
+        `壁から${MATCH_TOL_PX}px以内の点が一致。Tabで選択、← →で微調整。🎮 十字キーで選択、Aで編集。`,
+        `Points within ${MATCH_TOL_PX}px of a wall match. Tab to select, ← → to fine-tune. 🎮 D-pad to select, A to edit.`,
       );
     };
     localize();
-    offPanelLanguage = onLangChange(localize);
+    offPanelLanguage = onLangChange(() => {
+      localize();
+      renderProgress();
+    });
     panel.appendChild(reminder);
 
     const canvasWrap = document.getElementById("canvas-wrap");
@@ -315,15 +334,52 @@ export function makeTfPuzzle(): Stage {
   }
 
   let lastScan: RayResult[] = [];
+  let matchedCount = 0;
+  let score = 0;
+
+  // Only the sliders change this fixed scene. The readout, drawn points
+  // and scoring all use the same scan, including immediately after reset.
+  function refreshScan() {
+    lastScan = runScan();
+    matchedCount = lastScan.filter((r) => r.matched).length;
+    score = lastScan.length > 0 ? matchedCount / lastScan.length : 0;
+    renderProgress();
+  }
+
+  function renderProgress() {
+    const percent = (score * 100).toFixed(1);
+    const remaining = lastScan.length - matchedCount;
+    const stars = calibrationStars(score);
+    const next = stars
+      ? tx(
+          `${HOLD_SECONDS}秒間スライダーを動かさないと★${stars}で確定します。`,
+          `Leave the sliders still for ${HOLD_SECONDS} s to finish with ★${stars}.`,
+        )
+      : tx(
+          `${CLEAR_PERCENT}%以上で${HOLD_SECONDS}秒間スライダーを動かさないと自動でクリアします。`,
+          `At ${CLEAR_PERCENT}% or more, the lesson finishes after ${HOLD_SECONDS} s without a slider change.`,
+        );
+    setLessonProgress(
+      [
+        tx(`一致率 ${percent}%`, `Match ${percent}%`),
+        cleared
+          ? tx(`★${stars}でクリア`, `Cleared with ★${stars}`)
+          : tx(`あと${remaining}点で★3`, `Unmatched ${remaining}/${lastScan.length}`),
+      ],
+      cleared || stars === 3 ? "" : next,
+    );
+    g.setHud([
+      `mode:    TF puzzle (base_link → laser)`,
+      `tf:      tx=${playerTF.tx}  ty=${playerTF.ty}  yaw=${playerTF.yaw}°`,
+      `match:   ${percent}%  (${matchedCount}/${lastScan.length} rays)  ★1 ${CLEAR_PERCENT}% · ★3 100%`,
+      `hint:    ${tx("ロボに描かれた青いLiDARの位置と向きを合わせる", "Match the position and orientation of the blue LiDAR on the robot")}`,
+    ]);
+  }
 
   function update(dt: number) {
     particles.update(dt);
     if (cleared) return;
     elapsed += dt;
-
-    lastScan = runScan();
-    const matchedCount = lastScan.filter((r) => r.matched).length;
-    const score = lastScan.length > 0 ? matchedCount / lastScan.length : 0;
 
     // Keep the final scan visible too; completion stops later updates.
     scanAcc += dt;
@@ -338,8 +394,9 @@ export function makeTfPuzzle(): Stage {
     // Let a slider pass through a partial match on its way to a better estimate.
     const stars = calibrationStars(score);
     stableFor = stars ? stableFor + dt : 0;
-    if (stars && (stars === 3 || stableFor >= 1)) {
+    if (stars && (stars === 3 || stableFor >= HOLD_SECONDS)) {
       cleared = true;
+      renderProgress();
       particles.burst(ROBOT_POS.x, ROBOT_POS.y, "#087764", 36, 240);
       g.shake(0.5);
       g.setStatus(t("tf_puzzle.status.complete"), "var(--ok)");
@@ -354,15 +411,7 @@ export function makeTfPuzzle(): Stage {
         g.sfx.clear();
         g.showClear(stars, stats, { timeSeconds });
       }, 700);
-      return;
     }
-
-    g.setHud([
-      `mode:    TF puzzle (base_link → laser)`,
-      `tf:      tx=${playerTF.tx}  ty=${playerTF.ty}  yaw=${playerTF.yaw}°`,
-      `match:   ${(score * 100).toFixed(1)}% / ${(TARGET_MATCH * 100).toFixed(0)}%  (${matchedCount}/${lastScan.length} rays)`,
-      `hint:    ${tx("ロボに描かれた青いLiDARの位置と向きを合わせる", "Match the position and orientation of the blue LiDAR on the robot")}`,
-    ]);
   }
 
   // ── DRAW ──
@@ -397,7 +446,18 @@ export function makeTfPuzzle(): Stage {
     drawScorePanel(ctx);
 
     drawTimer(ctx, elapsed);
-    drawHint(ctx, t("tf_puzzle.hint"));
+    const percent = (score * 100).toFixed(1);
+    drawHint(
+      ctx,
+      cleared
+        ? tx(`一致率 ${percent}% で確定`, `Final match ${percent}%`)
+        : score >= TARGET_MATCH
+          ? t("tf_puzzle.hint", { min: CLEAR_PERCENT, seconds: HOLD_SECONDS })
+          : tx(
+              `一致率 ${percent}% · txで左右、tyで上下に移動。yawで点の傾きを壁に合わせよう。`,
+              `${percent}% match · Slide tx left/right and ty up/down. Turn the points with yaw to line up with the walls.`,
+            ),
+    );
 
     particles.draw(ctx);
   }
@@ -568,9 +628,6 @@ export function makeTfPuzzle(): Stage {
     ctx.textAlign = "left";
     ctx.fillText("SCAN ALIGNMENT", px, py - 6);
 
-    const matched = lastScan.filter((r) => r.matched).length;
-    const total = lastScan.length || 1;
-    const score = matched / total;
     // bar
     ctx.fillStyle = withA(theme.scrim, 0.85);
     ctx.fillRect(px, py + 6, pw - 12, 14);
@@ -585,11 +642,13 @@ export function makeTfPuzzle(): Stage {
     ctx.textAlign = "left";
     ctx.fillText(`${(score * 100).toFixed(1)}%`, px, py + 50);
     ctx.fillStyle = stageColor("#425570");
-    ctx.font = "9px ui-monospace, monospace";
-    ctx.fillText(`target: ${(TARGET_MATCH * 100).toFixed(0)}%`, px + 88, py + 50);
+    ctx.font = "700 11px ui-monospace, monospace";
+    ctx.fillText(`★1 ${CLEAR_PERCENT}%`, px + 100, py + 37);
+    ctx.fillStyle = theme.warn;
+    ctx.fillText("★3 100%", px + 100, py + 52);
     ctx.fillStyle = stageColor("#425570");
     ctx.font = "9px ui-monospace, monospace";
-    ctx.fillText(`${matched} / ${total} rays on wall`, px, py + 66);
+    ctx.fillText(`${matchedCount} / ${lastScan.length} rays on wall`, px, py + 66);
 
     // legend
     ctx.fillStyle = stageColor("#087764");
@@ -756,12 +815,12 @@ export default defineStage({
   },
   strings: {
     ja: {
-      hint: "下のスライダーで tx / ty / yaw を調整 / 95% 一致でクリア",
+      hint: "★3は100%で即確定。{min}%以上でスライダーを{seconds}秒止めると、その時点で確定します。",
       "status.complete": "TF LOCKED — base_link → laser が一致",
       tip: "ロボに付いている青い LiDAR の位置を tx / ty / yaw スライダーで当てよう — base_link → laser を当てれば壁にスキャンが張り付く",
     },
     en: {
-      hint: "Tune tx / ty / yaw with the sliders below / 95% match to clear",
+      hint: "100% earns ★3 instantly. At {min}% or more, holding still for {seconds} s ends the lesson.",
       "status.complete": "TF LOCKED — base_link → laser is correct",
       tip: "Match the LiDAR's mount on the robot using the tx / ty / yaw sliders — get base_link → laser right and the scan snaps onto the walls",
     },

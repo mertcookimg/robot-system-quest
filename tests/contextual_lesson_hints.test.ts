@@ -4,6 +4,7 @@ import test, { after, afterEach, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { TestBrowser, DOM_GLOBALS } from "./helpers/browser";
 import { getLang, setLang } from "../src/i18n/index.ts";
+import { createGuidedQuiz, guidedStarGoals } from "../src/lib/guided_stars";
 import type { GameContext, Stage } from "../src/types";
 
 let browser: TestBrowser;
@@ -22,7 +23,7 @@ before(async () => {
   };
 });
 beforeEach(() => {
-  document.body.innerHTML = `<aside id="lesson-brief"><p id="lesson-observe"></p></aside>
+  document.body.innerHTML = `<aside id="lesson-brief"><p id="lesson-observe"></p><div id="lesson-star-target"></div></aside>
     <canvas width="800" height="500"></canvas><div id="overlay"></div>
     <div id="block-editor"><div class="be-palette"><p id="be-palette-hint"></p></div><ol id="be-program"></ol>
     <p id="be-status"></p><p id="be-program-hint"></p><button id="be-run"></button><button id="be-stop"></button><button id="be-clear"></button></div>`;
@@ -84,6 +85,55 @@ function advance(seconds: number) {
   for (let i = 0; i < seconds / 0.05; i++) stage!.update(0.05);
 }
 
+test("the five quizzes explain their actual cutoff and show the matching activity tip in both languages", () => {
+  for (const [id, en, ja, tipEn, tipJa] of [
+    ["pubsub_builder", "finishing the run", "自動クリア前", "connect the circles", "丸をつなぐ"],
+    ["service_builder", "Finish L2", "「L2を完了」", "communication choice", "通信方法"],
+    ["action_builder", "final Result", "結果（Result）", "Send Goal", "移動を頼む"],
+    ["behavior_tree", "second scenario", "2つ目の場面", "without editing", "木を変えず"],
+    ["image_processing", "Finish comparing", "「比較を終える」", "smoothing", "平滑化"],
+  ] as const) {
+    const quiz = createGuidedQuiz(id);
+    quiz.mount();
+    try {
+      for (const lang of ["en", "ja"] as const) {
+        setLang(lang);
+        for (const goal of guidedStarGoals(id)!.slice(1)) {
+          assert.ok(goal.includes(lang === "ja" ? ja : en), goal);
+        }
+        const summary = document.querySelector("#guided-quiz summary")!;
+        assert.ok(summary.textContent!.includes(lang === "ja" ? tipJa : tipEn), id);
+      }
+    } finally {
+      quiz.dispose();
+    }
+  }
+});
+
+test("answers during the trip still count until the robot finishes", () => {
+  for (const [id, answers] of [
+    ["pubsub", ["a", "c"]],
+    ["action", ["c", "b"]],
+  ] as const) {
+    const awards: number[] = [];
+    context.setTimeout = (callback) => callback();
+    context.showClear = (stars) => awards.push(stars);
+    const current = load(id);
+    startConnect();
+    endConnect();
+    if (id === "action") builderAction("Send Goal").click();
+    advance(1);
+    document.querySelector<HTMLDetailsElement>("#guided-quiz")!.open = true;
+    answers.forEach((choice, i) =>
+      document.getElementById(`guided-quiz-${i + 1}-${choice}`)!.click(),
+    );
+    advance(15);
+    assert.deepEqual(awards, [3], id);
+    current.dispose();
+    stage = undefined;
+  }
+});
+
 for (const [lesson, answers] of Object.entries({
   pubsub: ["a", "c"],
   service: ["b", "a"],
@@ -131,6 +181,29 @@ for (const [lesson, answers] of Object.entries({
   );
 }
 
+test("the quiz beside the three-star goal shows progress and retry advice even when collapsed", () => {
+  const current = load("pubsub");
+  const quiz = document.querySelector<HTMLDetailsElement>("#lesson-star-target #guided-quiz")!;
+  const status = () => quiz.querySelector("summary")!.textContent!;
+  const answer = (id: string) => {
+    quiz.open = true;
+    document.getElementById(`guided-quiz-${id}`)!.click();
+    quiz.open = false;
+  };
+  answer("1-a");
+  assert.match(status(), /1\/2.*★2.*other one/);
+  answer("2-c");
+  assert.match(status(), /2\/2.*★3.*finish the lesson/);
+  assert.match(status(), /velocity topic/);
+  current.reset();
+  assert.match(status(), /0\/2.*★1/);
+  answer("1-b");
+  setLang("ja");
+  assert.match(status(), /今回は★2まで.*リセット/);
+  current.reset();
+  assert.doesNotMatch(status(), /リセット/);
+});
+
 test("wrong predictions can be retried and language switches preserve answers and focus", () => {
   const current = load("pubsub");
   const quiz = document.querySelector<HTMLDetailsElement>("#guided-quiz")!;
@@ -166,12 +239,15 @@ test("correcting a wrong prediction caps this run at two stars until stage reset
   for (const miss of [1, 2, 0]) {
     current.reset();
     panel.open = true;
-    assert.equal(panel.querySelectorAll("button").length, 6);
+    assert.equal(panel.querySelectorAll("button[aria-pressed]").length, 6);
     if (miss) document.getElementById(`guided-quiz-${miss}-b`)!.click();
     document.getElementById("guided-quiz-1-a")!.click();
     document.getElementById("guided-quiz-2-c")!.click();
     const expected = miss ? 2 : 3;
-    assert.ok(panel.querySelector("summary")!.textContent!.includes(`(2/2) · ★${expected}`));
+    assert.match(
+      panel.querySelector("summary")!.textContent!,
+      new RegExp(`2/2 correct.*★${expected}`),
+    );
     startConnect();
     endConnect();
     advance(15);
@@ -189,6 +265,9 @@ test("a prediction after reaching the goal cannot change a pending award", () =>
   endConnect();
   advance(15);
   const answer = document.getElementById("guided-quiz-1-a")!;
+  const summary = document.querySelector("#guided-quiz summary")!;
+  assert.match(summary.textContent!, /Result ★1.*Answers are now locked/);
+  assert.doesNotMatch(summary.textContent!, /on completion/);
   assert.equal(answer.getAttribute("aria-disabled"), "true");
   answer.click();
   assert.equal(answer.getAttribute("aria-pressed"), "false");

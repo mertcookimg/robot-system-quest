@@ -201,13 +201,19 @@ export function makeBtEditor(): Stage {
           )
         : outcome(lang);
     const event = s.trace.at(-1);
-    return event
-      ? describe(event, lang)
-      : copy(
-          "初期の木には見直す点があります。「1ステップ」で条件の結果が親に返る様子を追い、木の中の2つの選択欄を変えてみましょう。",
-          "The starting tree needs revision. Use Step to follow results back to the parent, then change the two selectors inside the tree.",
-          lang,
-        );
+    if (event) return describe(event, lang);
+    if (running) return copy("親から順に評価します。", "Evaluation starts at the root.", lang);
+    if (passed.open !== passed.blocked && !passed[scenario])
+      return copy(
+        "木はそのままです。「実行する」で、もう一方の場面でも目的どおりに動くか確かめましょう。",
+        "The tree is unchanged. Press Run to check how it handles the other scenario.",
+        lang,
+      );
+    return copy(
+      "「1ステップ」で親に返る結果を追えます。木の選択欄を変えたら、「実行する」で動きを確かめましょう。",
+      "Use Step to follow results back to the parent. After changing a selector in the tree, press Run to test it.",
+      lang,
+    );
   }
   function text(selector: string, value: string): void {
     const el = panel?.querySelector(selector);
@@ -277,7 +283,15 @@ export function makeBtEditor(): Stage {
       panel.querySelector<HTMLButtonElement>(`#${id}`)!.disabled = running;
     text(".bt-scene-title", tx("場面を切り替えて確かめる", "Test both scenarios"));
     text(".bt-tree-title", "Behavior Tree (BT)");
-    text(".bt-edit-hint", tx("親ノード2つを編集", "Edit the two parents"));
+    const onePassed = passed.open !== passed.blocked;
+    text(
+      ".bt-edit-hint",
+      running
+        ? tx("一時停止で編集", "Pause to edit")
+        : passed.open || passed.blocked
+          ? tx("編集すると両場面を再判定", "Edits reset both checks")
+          : tx("親ノード2つを編集", "Edit the two parents"),
+    );
     text(".bt-condition-kind", tx("条件", "Condition"));
     text(".bt-move-kind", tx("行動", "Action"));
     text(".bt-detour-kind", tx("行動", "Action"));
@@ -293,16 +307,32 @@ export function makeBtEditor(): Stage {
       );
       text(
         `#bt-scene-${scene} .bt-scene-result`,
-        passed[scene] ? tx("条件達成", "Passed") : tx("未確認", "Not yet passed"),
+        passed[scene]
+          ? tx("条件達成", "Passed")
+          : scene === scenario && s.done
+            ? tx("未達成", "Not met")
+            : onePassed && !running && scene !== scenario
+              ? tx("次に選択", "Select next")
+              : tx("未確認", "Not yet passed"),
       );
       button.dataset.passed = String(passed[scene]);
     }
     text(
       ".bt-task",
-      tx(
-        "空いていれば直進。塞がっていれば、直進を試さず迂回。同じ木で両方を達成しましょう。",
-        "Go direct when clear. When blocked, detour without trying the direct route. Make one tree work in both scenes.",
-      ),
+      onePassed && !running && passed[scenario]
+        ? passed.open
+          ? tx(
+              "木を変えずに「障害物がある」を選び、「実行する」で迂回を確かめましょう。",
+              "Keep the tree, select Blocked passage and press Run to test the detour.",
+            )
+          : tx(
+              "木を変えずに「通路が空いている」を選び、「実行する」で直進を確かめましょう。",
+              "Keep the tree, select Clear passage and press Run to test the direct route.",
+            )
+        : tx(
+            "空いていれば直進。塞がっていれば、直進を試さず迂回。同じ木で両方を達成しましょう。",
+            "Go direct when clear. When blocked, detour without trying the direct route. Make one tree work in both scenes.",
+          ),
     );
     text(
       ".bt-rule-key",

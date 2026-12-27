@@ -5,11 +5,13 @@ import { tx, onLangChange } from "../i18n";
 import { GAUSSIAN_SIGMA_MAX } from "./imgproc";
 import { registerOverlayPad, unregisterOverlayPad } from "./overlaypad";
 import { EDGE_PRESETS, type EdgeSettings } from "./edge_settings";
+import { updateText } from "./update_text";
 export type { EdgeSettings } from "./edge_settings";
 
 export function mountEdgeControls(options: {
   settings: EdgeSettings;
   frozen: () => boolean;
+  compared: () => boolean;
   onChange: () => void;
   onFreeze: () => void;
   canvas: HTMLCanvasElement;
@@ -62,8 +64,8 @@ export function mountEdgeControls(options: {
     el(`[data-edge-preset="${preset.id}"]`).addEventListener("click", () => {
       settings.low = preset.low;
       settings.high = preset.high;
-      refresh();
       options.onChange();
+      refresh();
     });
   }
   for (const key of ["sigma", "low", "high"] as const) {
@@ -74,8 +76,8 @@ export function mountEdgeControls(options: {
       else if (key === "low")
         settings.low = Math.max(1, Math.min(settings.high - 1, Math.round(value)));
       else settings.high = Math.max(settings.low + 1, Math.min(1000, Math.round(value)));
-      refresh();
       options.onChange();
+      refresh();
     });
   }
   function refresh() {
@@ -93,15 +95,29 @@ export function mountEdgeControls(options: {
       : tx("画像を固定して比べる", "Freeze image to compare");
     el("#edge-freeze").setAttribute("aria-pressed", String(frozen));
     el(".ec-preview").hidden = !frozen;
-    el("#edge-frame-state").textContent = frozen
-      ? tx(
-          "同じ画像で比較中 · 走行・捕捉・時間は停止しています。",
-          "Comparing the same frame · driving, capture and the timer are paused.",
-        )
-      : tx(
-          "標準のままで走行できます。設定の違いを比べたいときは、画像を固定しましょう。",
-          "You can drive with Standard settings. Freeze the image when you want to compare settings.",
-        );
+    const compared = options.compared();
+    updateText(
+      el("#edge-frame-state"),
+      frozen
+        ? compared
+          ? tx(
+              "✓ 固定画像での比較は完了。「走行に戻る」で再開できます。",
+              "✓ Comparison complete. Select Back to driving to resume.",
+            )
+          : tx(
+              "走行・捕捉・時間は停止中。下で別の基準を選び、右の輪郭を変えてみよう。",
+              "Driving, capture and the timer are paused. Choose another preset below to change the outlines on the right.",
+            )
+        : compared
+          ? tx(
+              "✓ 比較完了。輪郭が拾いにくいときは「標準」に戻そう。",
+              "✓ Comparison complete. Try Standard if outlines are hard to capture.",
+            )
+          : tx(
+              "まず「標準」で対象に近づき、「画像を固定して比べる」を押そう。",
+              "Approach a target on Standard, then select Freeze image to compare.",
+            ),
+    );
     el(".ec-criterion").textContent = tx(
       "どのくらいの変化を残す？",
       "Which brightness changes should remain?",

@@ -99,6 +99,15 @@ for (const hz of [30, 60, 144]) {
   }
 }
 
+test("keyboard and pad preview the point before any goal is submitted", () => {
+  nav.onNavpadKeyDown("ArrowLeft");
+  nav.pollNavpad(null, 1 / 60);
+  nav.onNavpadKeyUp("ArrowLeft");
+  nav.pollNavpad(pad([], [0, 1]), 1 / 60);
+  nav.pollNavpad(null, 1 / 60);
+  assert.deepEqual(mouseEvents, ["mousemove", "mousemove"]);
+});
+
 test("a cancelled OK press does not release a goal still held with controller A", () => {
   nav.onNavpadKeyDown(" ");
   nav.pollNavpad(pad([0]), 1 / 60);

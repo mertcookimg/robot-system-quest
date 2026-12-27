@@ -140,6 +140,54 @@ test("lesson context is compact; state hints run only when requested and stay cu
   assert.equal(resets, 0);
 });
 
+test("every Lesson shows its three-star goal without opening instructions or help", () => {
+  const target = el("lesson-star-text");
+  const lastRow = (id: string) => el(id).querySelector("dl > div:last-child dd")?.textContent;
+  for (const { id } of lessons) {
+    activeId = id;
+    lesson.renderBrief(id);
+    assert.equal(target.closest("details, [hidden]"), null, id);
+    assert.ok(target.textContent, id);
+    const japanese = target.textContent;
+    assert.equal(japanese, lastRow("brief-star-goals"), id);
+    setLang("en");
+    assert.notEqual(target.textContent, japanese, id);
+    assert.equal(target.textContent, lastRow("help-star-goals"), id);
+    setLang("ja");
+  }
+  activeId = "pubsub_builder";
+  lesson.renderBrief(activeId);
+  lesson.open(activeId);
+  assert.match(target.textContent!, /クリア前.*2問.*最初/);
+  assert.equal(target.textContent, lastRow("intro-star-goals"));
+  setLang("en");
+  assert.match(target.textContent!, /Before finishing.*both.*first try/);
+  assert.equal(target.textContent, lastRow("intro-star-goals"));
+  lesson.close();
+  activeId = "delivery";
+  lesson.renderBrief(activeId);
+  assert.equal(el("lesson-star-target").hidden, true);
+  assert.equal(target.textContent, "");
+});
+
+test("a long Lesson keeps the observation and goal together and returns to the activity after a quiz", (t) => {
+  const scroll = t.mock.method(browser, "scrollBy", () => {});
+  const measure = (id: string, top: number, height = 0) =>
+    t.mock.method(el(id), "getBoundingClientRect", () => new browser.DOMRect(0, top, 320, height));
+  measure("lesson-brief", 100);
+  measure("lesson-observe", window.innerHeight - 200);
+  const goal = measure("lesson-star-target", window.innerHeight + 50, 156);
+  support.revealLessonGoals();
+  assert.deepEqual(scroll.mock.calls[0].arguments, [0, window.innerHeight - 212]);
+
+  goal.mock.mockImplementation(() => new browser.DOMRect(0, 100, 320, 156));
+  support.revealLessonGoals();
+  assert.equal(scroll.mock.callCount(), 1);
+  goal.mock.mockImplementation(() => new browser.DOMRect(0, -250, 320, 156));
+  support.revealLessonGoals();
+  assert.deepEqual(scroll.mock.calls[1].arguments, [0, -262]);
+});
+
 test("every lesson opens its own ROS graph with each declared node and interface exactly once", () => {
   const toggle = el("lesson-graph-toggle");
   const panel = el("lesson-graph");

@@ -35,7 +35,8 @@ import {
 import { Particles } from "../../lib/particles";
 import { teleop } from "../../lib/teleop";
 import { makeOverlayPanel } from "../../lib/overlay_panel";
-import { t, tx } from "../../i18n";
+import { onLangChange, t, tx } from "../../i18n";
+import { isOverlayPadActive } from "../../lib/overlaypad";
 
 // ── Room grid (KNOWN map). TWO IDENTICAL ROOMS that are exact TRANSLATED copies
 //    of each other (left room cols 1-5, right room cols 7-11, shifted +6), joined
@@ -229,7 +230,8 @@ export function makeLocalizationMission(): Stage {
   let lastScan: Ray[] = [];
 
   let editorEl: HTMLElement | null = null;
-  let overlayHandle: { dispose(): void } | null = null;
+  let overlayHandle: ReturnType<typeof makeOverlayPanel> | null = null;
+  let offLanguage = () => {};
 
   // ── Small helpers ──
   function cellCenter(col: number, row: number) {
@@ -535,6 +537,7 @@ export function makeLocalizationMission(): Stage {
   }
 
   function dispose() {
+    offLanguage();
     overlayHandle?.dispose();
     overlayHandle = null;
   }
@@ -543,21 +546,21 @@ export function makeLocalizationMission(): Stage {
     overlayHandle = makeOverlayPanel(
       g.overlay,
       [
-        { kind: "note", text: tx("WASD / 矢印キー で走行", "WASD / arrows to drive") },
         {
           kind: "choice",
-          label: () => "",
+          label: () =>
+            tx(
+              "推定がずれたら、ロボットの位置を変えずに候補をまき直せます。",
+              "If the estimate drifts, scatter the dots again without moving the robot.",
+            ),
           choices: [{ key: "reloc", label: () => t("localization_mission.btn.relocalize") }],
           active: () => "",
           onSelect: () => relocalize(),
         },
-        {
-          kind: "note",
-          text: tx("G キーでも再散布 / R でリセット", "G key also re-scatters / R to reset"),
-        },
       ],
       { placement: "dock" },
     );
+    offLanguage = onLangChange(overlayHandle.refresh);
   }
 
   // ── UPDATE ──
@@ -734,7 +737,38 @@ export function makeLocalizationMission(): Stage {
     drawSidePanel(ctx);
     drawMeter(ctx);
     drawTimer(ctx, elapsed, g.getBestTime());
-    drawHint(ctx, t("localization_mission.hint"));
+    drawHint(ctx, drivingHint());
+  }
+
+  function drivingHint(): string {
+    if (cleared) return t("localization_mission.status.clear");
+    if (convergeTimer > 0) {
+      const seconds = (Math.ceil((HOLD - convergeTimer) * 10) / 10).toFixed(1);
+      return tx(
+        `位置が絞れました。キーやスティックを離して、あと${seconds}秒待とう。`,
+        `Position found. Release the controls and wait ${seconds} s.`,
+      );
+    }
+    if (isOverlayPadActive())
+      return tx(
+        "🎮 Aで候補をまき直す · Bで走行に戻る",
+        "🎮 A scatters the dots · B returns to driving",
+      );
+    if (bumpFlash > 0)
+      return tx(
+        "壁に接触。いったん止まり、← → / A Dで向きを変えよう。",
+        "Hit a wall. Stop and turn with ← → / A D.",
+      );
+    if (distinguished)
+      return tx(
+        "部屋を特定。← → / A Dで少し旋回し、青い点を集めよう。",
+        "Room identified. Turn a little with ← → / A D to bring the blue dots together.",
+      );
+    if (!lastScan.length) return t("localization_mission.hint");
+    return tx(
+      "↑ / Wで1マス以上前進し、上の通路や★の壁を観測。← → / A Dで旋回。",
+      "Drive at least one tile (↑ / W) to see the upper corridor or ★ wall. Turn with ← → / A D.",
+    );
   }
 
   // ── The clear condition as one big meter ──
@@ -1188,13 +1222,12 @@ export default defineStage({
   },
   strings: {
     ja: {
-      hint: "WASD / 矢印キー で走行 — 地図には同じ形の部屋が2つ。★の目印まで走って自分の部屋を特定しよう",
-      "status.start":
-        "地図には同じ形の部屋が2つ。仮説が2か所に分かれる → ★の目印まで走って、自分がどっちにいるか見分けよう",
+      hint: "まず← / Aで上を向き、↑ / Wで上の通路へ進んでみよう。",
+      "status.start": "上の通路や★の壁を観測して、同じ形の部屋を見分けよう。Rで最初から。",
       "status.relocalize":
         "GLOBAL RELOCALIZE — 600 個の仮説を全域へ再散布 (/reinitialize_global_localization)",
       "status.clear": "LOCALIZED — 仮説が真の位置に収束した！",
-      "btn.relocalize": "GLOBAL RELOCALIZE (G)",
+      "btn.relocalize": "候補をまき直す (G)",
       "meter.label": "LOCALIZE",
       "check.step1": "自己位置を特定する",
       "hud.goal.step1": "1マス以上進み、★の壁や上の通路で部屋の違いを調べよう",
@@ -1211,9 +1244,9 @@ export default defineStage({
       "cta.disambiguate": "★の壁や上の通路で部屋を見分けよう",
     },
     en: {
-      hint: "Use WASD or the arrows to reach ★ and identify which of two identical rooms you're in.",
+      hint: "First turn left (← / A) to face up. Drive forward (↑ / W) toward the upper corridor.",
       "status.start":
-        "The map has TWO identical rooms, so the cloud splits in two → drive to the ★ landmark to find which room you're in",
+        "Observe the upper corridor or the ★ wall to tell the rooms apart. R restarts.",
       "status.relocalize":
         "GLOBAL RELOCALIZE — re-scattered 600 hypotheses (/reinitialize_global_localization)",
       "status.clear": "LOCALIZED — the hypotheses converged onto the true pose!",
