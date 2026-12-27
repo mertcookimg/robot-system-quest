@@ -14,6 +14,7 @@ import { clearBackground, drawGrid, drawHint, drawRobotBody } from "../../lib/dr
 import { Particles } from "../../lib/particles";
 import { withA, theme, getTheme, themeColor } from "../../core/theme";
 import { t, tx } from "../../i18n";
+import { rescueStars } from "../../lib/game_stars";
 import * as armpad from "../../lib/armpad";
 
 type Role = "SCOUT" | "CARRIER" | "RELAY";
@@ -269,7 +270,14 @@ export function makeSwarmRescue(): Stage {
   function finish(allRescued: boolean) {
     if (cleared) return;
     cleared = true;
-    const stars = rescued >= 3 ? 3 : rescued >= 2 ? 2 : 1;
+    const elapsed = TOTAL_TIME - remaining;
+    const stars = rescueStars(rescued, elapsed);
+    if (!stars) {
+      g.crash(
+        tx("時間切れ。1体以上をホームへ連れ帰ろう", "Time up. Bring at least one robot home."),
+      );
+      return;
+    }
     g.setStatus(
       t(allRescued ? "swarm_rescue.status.all_safe" : "swarm_rescue.status.timeup"),
       "var(--ok)",
@@ -279,6 +287,7 @@ export function makeSwarmRescue(): Stage {
       `Brought home <b>${rescued} / ${victims.length}</b><br>` +
         `Found <b>${discovered} / ${victims.length}</b><br>` +
         `Score <b>${score}</b><br>` +
+        `Time <b>${elapsed.toFixed(2)} s</b><br>` +
         `Time left <b>${remaining.toFixed(1)} s</b>`,
     );
   }
@@ -587,8 +596,8 @@ export default defineStage({
       en: "Unselected robots remain autonomous: 1 patrols unknown areas, 2 brings mini-bots home, and 3 keeps the team linked.",
     },
     goal: {
-      ja: "150秒以内に迷子のミニロボット3体を左側の充電ホームへ連れ帰ると★3です。通信が弱くなると速度は75%に低下しますが、移動は続けられます。",
-      en: "Bring three lost mini-bots to the charging home within 150 seconds for ★3. A weak link only slows a robot to 75%, so it can still return easily.",
+      ja: "150秒以内に迷子のミニロボットを1体以上、左側の充電ホームへ連れ帰りましょう。通信が弱くなると速度は75%に低下しますが、移動は続けられます。",
+      en: "Bring at least one lost mini-bot to the charging home within 150 seconds. A weak link only slows a robot to 75%, so it can still return easily.",
     },
     first: {
       ja: "まずは何も押さず、3機が自動で動く様子を観察しましょう。壁で止まった機体や遠回りしている機体があれば、1・2・3またはゲームパッドのYで機体を選び、手動操作で助けます。",

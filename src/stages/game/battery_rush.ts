@@ -27,6 +27,7 @@ import { formatPose, formatTwist } from "../../lib/hud";
 import { canMoveTo as inWalls } from "../../lib/walls";
 import { defineRos2Concept, state, topic } from "../../lib/ros2_concept";
 import { t, tx } from "../../i18n";
+import { countGameStars } from "../../lib/game_stars";
 import { defineStage } from "../../core/stage_def";
 
 const PX_PER_M = 100;
@@ -118,9 +119,13 @@ export function makeBatteryRush(): Stage {
 
   function finish() {
     cleared = true;
+    const stars = countGameStars("battery_rush", score);
+    if (!stars) {
+      g.crash(tx("時間切れ。荷物を1件届けよう", "Time up. Deliver at least one parcel."));
+      return;
+    }
     particles.burst(robot.x, robot.y, "#075f93", 30);
     g.setStatus(t("battery_rush.status.timeup"), "var(--ok)");
-    const stars = score >= 6 ? 3 : score >= 4 ? 2 : 1;
     const stats =
       `Deliveries <b>${score}</b><br>` + `Battery    <b>${Math.round(battery)} %</b> left`;
     g.awardStars(stars, stats);
@@ -558,8 +563,8 @@ export default defineStage({
       en: "Charge is published on /robot/battery_state (sensor_msgs/msg/BatteryState) and shown in the HUD. This Game warns below 25%, but you must drive back to the dock yourself. Automatic return on a physical robot combines battery monitoring with navigation.",
     },
     goal: {
-      ja: "75秒間でできるだけ多く配達しましょう（6件で★3）。移動、ブースト、壁への衝突でバッテリーが減り、0%になると故障してゲームオーバーです。⚡ドックに乗ると急速充電できます。",
-      en: "Deliver as many packages as you can in 75 seconds (6 = ★3). Driving, boosting and wall hits drain the pack; 0% = breakdown. Park on the ⚡ dock to fast-charge!",
+      ja: "75秒間に1件以上配達するとクリアです。移動、ブースト、壁への衝突でバッテリーが減り、0%になると故障してゲームオーバーです。⚡ドックに乗ると急速充電できます。",
+      en: "Deliver at least one package in 75 seconds to clear. Driving, boosting and wall hits drain the pack; 0% = breakdown. Park on the ⚡ dock to fast-charge!",
     },
     first: {
       ja: "まず緑のPICKUPへ向かいましょう。荷物を持ったら、矢印の先にあるDELIVERリングへ運びます。残量が25%を切ったら、早めにドックへ戻りましょう。",

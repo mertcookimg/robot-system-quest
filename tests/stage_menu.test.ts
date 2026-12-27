@@ -3,12 +3,11 @@
 // Real menu, keyboard and stage-manager modules against the app's DOM.
 import test, { after, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { Window } from "happy-dom";
-import { createServer, type ViteDevServer } from "vite";
+import { TestBrowser, SHELL_GLOBALS, loadPageBody } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 import type { Stage } from "../src/types";
 
-let browser: Window;
+let browser: TestBrowser;
 let server: ViteDevServer;
 let menu: typeof import("../src/core/stage_menu");
 let modes: typeof import("../src/core/modes");
@@ -17,60 +16,21 @@ let allclear: typeof import("../src/core/allclear");
 let timers: typeof import("../src/core/stage_timers");
 let ui: (typeof import("../src/core/dom"))["ui"];
 let stages: Stage[];
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 
 before(async () => {
-  browser = new Window({ url: "http://localhost/" });
-  for (const key of [
-    "window",
-    "document",
-    "navigator",
-    "location",
-    "history",
-    "localStorage",
-    "Element",
-    "HTMLElement",
-    "HTMLButtonElement",
-    "HTMLInputElement",
-    "HTMLSelectElement",
-    "HTMLCanvasElement",
-    "Event",
-    "CustomEvent",
-    "MouseEvent",
-    "KeyboardEvent",
-    "MutationObserver",
-    "IntersectionObserver",
-    "ResizeObserver",
-    "DOMRect",
-    "getComputedStyle",
-    "matchMedia",
-    "requestAnimationFrame",
-    "cancelAnimationFrame",
-  ]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    let value = key === "window" ? browser : Reflect.get(browser, key);
-    if (["getComputedStyle", "matchMedia"].includes(key)) value = value.bind(browser);
-    if (key === "requestAnimationFrame") value = () => 1;
-    if (key === "cancelAnimationFrame") value = () => {};
-    Object.defineProperty(globalThis, key, { configurable: true, value });
-  }
+  browser = new TestBrowser({ url: "http://localhost/" });
+  browser.installGlobals(SHELL_GLOBALS, {
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame: () => {},
+  });
   Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => [] });
   Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
     configurable: true,
     value: () => null,
   });
-  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  document.body.innerHTML = html
-    .match(/<body[^>]*>([\s\S]*?)<\/body>/i)![1]
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+  await loadPageBody();
   localStorage.setItem("robot_audio", "off");
-  server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  });
+  server = await createTestServer();
   const registry = await server.ssrLoadModule("/src/core/stage_def.ts");
   for (const [id, mode, order] of [
     ["delivery", "game", 1],
@@ -116,8 +76,6 @@ before(async () => {
   keyboard.setupKeyboard({
     getCurrentStageId: manager.getCurrentId,
     resetCurrentStage: manager.resetCurrent,
-    startGame() {},
-    restartFromAllClear: () => manager.loadStage("delivery"),
   });
   ui.canvas.tabIndex = 0;
 });
@@ -135,12 +93,7 @@ beforeEach(() => {
 
 after(async () => {
   timers?.clearStageTimeouts();
-  await server?.close();
-  await browser?.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose(server);
 });
 
 const tab = (mode: "game" | "lesson") =>
@@ -256,22 +209,30 @@ test("Home resumes a mode at the current or first uncleared stage", async () => 
   const progress = (await server.ssrLoadModule(
     "/src/core/progress.ts",
   )) as typeof import("../src/core/progress");
-  const [first, second] = modes.modeIds("game");
-  const lessonId = modes.modeIds("lesson")[0];
+  const { modeIds } = await server.ssrLoadModule("/src/core/stage_def.ts");
+  const games = modeIds("game");
+  const lessons = modeIds("lesson");
+  const [first, second] = games;
+  const [lessonId] = lessons;
+  const start = (id: string) => progress.chooseModeStart(games, id, progress.loadProgress());
   localStorage.clear();
   try {
-    assert.equal(modes.hasClearedStageIn("game"), false, "A newcomer starts the first stage");
+    assert.deepEqual(start(lessonId), { stageId: first, showMenu: false });
+    assert.deepEqual(start(second), { stageId: second, showMenu: false });
+    assert.equal(progress.chooseModeStart([], first, {}), undefined);
 
     progress.saveProgress(first, 2);
-    assert.equal(modes.hasClearedStageIn("game"), true);
-    assert.equal(modes.hasClearedStageIn("lesson"), false, "Progress is counted per mode");
-    assert.equal(modes.resumeStageId("game", first), second, "A cleared stage moves on");
-    assert.equal(modes.resumeStageId("game", second), second, "An unfinished stage is kept");
-    assert.equal(modes.resumeStageId("game", lessonId), second);
+    assert.deepEqual(start(first), { stageId: second, showMenu: true });
+    assert.deepEqual(progress.chooseModeStart(lessons, first, progress.loadProgress()), {
+      stageId: lessonId,
+      showMenu: false,
+    });
+    assert.equal(start(second)?.stageId, second, "An unfinished stage is kept");
+    assert.equal(start(lessonId)?.stageId, second);
 
     progress.saveProgress(second, 1);
-    assert.equal(modes.resumeStageId("game", second), second, "All cleared keeps the stage");
-    assert.equal(modes.resumeStageId("game", lessonId), first, "Or starts from the first");
+    assert.equal(start(second)?.stageId, second, "All cleared keeps the stage");
+    assert.equal(start(lessonId)?.stageId, first, "Or starts from the first");
   } finally {
     localStorage.clear();
   }
@@ -303,4 +264,42 @@ test("the menu's close callback runs only when the same stage stays loaded", () 
   menu.openMenu("game");
   menu.closeMenu();
   assert.equal(closes, 2, "Reopening without a callback clears the previous one");
+});
+
+test("browsing another tab keeps the deferred briefing on menu dismissal", (t) => {
+  const onClose = t.mock.fn();
+  menu.openMenu("game", { onClose });
+  tab("lesson").click();
+  assert.equal(onClose.mock.callCount(), 0);
+  menu.closeMenu();
+  assert.equal(onClose.mock.callCount(), 1);
+});
+
+test("moving to another game reuses its card previews and updates the active stage", () => {
+  const [first, second] = pills();
+  const canvas = second.querySelector("canvas");
+  manager.loadNextStage();
+  assert.equal(manager.getCurrentId(), "follower");
+  assert.ok(pills()[1].querySelector("canvas") === canvas);
+  assert.equal(first.classList.contains("active"), false);
+  assert.equal(second.classList.contains("active"), true);
+});
+
+test("all-clear relabels the current results without resetting scroll or focus", async () => {
+  const { setLang, getLang } = await server.ssrLoadModule("/src/i18n/index.ts");
+  const stage = {
+    ...stages[0],
+    get name() {
+      return getLang() === "ja" ? "配達" : "Delivery";
+    },
+  };
+  setLang("ja");
+  allclear.show([stage]);
+  ui.allclearStars.scrollTop = 50;
+  assert.match(ui.allclearStats.textContent!, /スター/);
+  setLang("en");
+  assert.match(ui.allclearStats.textContent!, /stars/);
+  assert.equal(ui.allclearStars.querySelector("h4")!.textContent, "Delivery");
+  assert.equal(ui.allclearStars.scrollTop, 50);
+  assert.ok(document.activeElement === ui.allclearRestart);
 });

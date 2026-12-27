@@ -3,18 +3,17 @@
 
 import test, { after, afterEach, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { Window } from "happy-dom";
-import { createServer, type ViteDevServer } from "vite";
+import { TestBrowser } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 import type { GameContext, Stage } from "../src/types";
 import type { PoseSnap } from "../src/core/ghost";
 import { StorageKeys } from "../src/core/storage";
 
-let browser: Window;
+let browser: TestBrowser;
 let server: ViteDevServer;
 let ghost: typeof import("../src/core/ghost");
 let stage: Stage | undefined;
 const factories = new Map<string, () => Stage>();
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 const stages = [
   ["feedforward_controller", "makeFeedforwardController"],
   ["feedforward_mission", "makeFeedforwardMission"],
@@ -23,21 +22,9 @@ const stages = [
 ] as const;
 
 before(async () => {
-  browser = new Window({ url: "http://localhost/" });
-  for (const key of ["window", "document", "localStorage", "HTMLElement"]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    Object.defineProperty(globalThis, key, {
-      configurable: true,
-      value: key === "window" ? browser : Reflect.get(browser, key),
-    });
-  }
-  server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  });
+  browser = new TestBrowser({ url: "http://localhost/" });
+  browser.installGlobals(["window", "document", "localStorage", "HTMLElement"]);
+  server = await createTestServer();
   ghost = (await server.ssrLoadModule("/src/core/ghost.ts")) as typeof ghost;
   for (const [id, name] of stages) {
     factories.set(id, (await server.ssrLoadModule(`/src/stages/lesson/${id}.ts`))[name]);
@@ -64,12 +51,7 @@ afterEach(() => {
 });
 
 after(async () => {
-  await server?.close();
-  await browser?.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose(server);
 });
 
 function initStage(id: string): void {

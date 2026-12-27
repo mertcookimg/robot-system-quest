@@ -71,7 +71,7 @@ function makePalette(group: HTMLElement, apply: (color: string) => void) {
   };
 }
 
-export function setupRobotColorPicker(): void {
+export function setupRobotColorPicker(refreshIntro?: () => void): void {
   const header = document.getElementById("mochi-picker")!;
   const home = document.getElementById("mochi-colors")!;
   const { mochiToggle: toggle, mochiPanel: panel } = ui;
@@ -79,6 +79,7 @@ export function setupRobotColorPicker(): void {
 
   function refresh(): void {
     for (const render of palettes) render(getRobotColor());
+    refreshIntro?.();
   }
   function apply(color: string): void {
     setRobotColor(color);

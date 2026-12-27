@@ -3,13 +3,12 @@
 
 import assert from "node:assert/strict";
 import test, { afterEach } from "node:test";
-import { Window } from "happy-dom";
-import { createServer, type ViteDevServer } from "vite";
+import { TestBrowser } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 import { StorageKeys } from "../src/core/storage";
 
-let browser: Window;
+let browser: TestBrowser;
 let server: ViteDevServer;
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 
 async function openPage({
   url = "https://example.org/robot-system-quest/",
@@ -24,16 +23,13 @@ async function openPage({
   blockedStorage?: boolean;
   documentOnly?: boolean;
 } = {}) {
-  browser = new Window({ url });
+  browser = new TestBrowser({ url });
   if (saved) browser.localStorage.setItem(StorageKeys.lang, saved);
   browser.document.body.innerHTML = `
     <a id="guide" href="./guide/?stage=navigation#lessons" data-lang-link>Guide</a>
     <a id="external" href="https://example.net/">External</a>
     <a id="section" href="#overview">Overview</a>`;
-  const globals = {
-    document: browser.document,
-    location: browser.location,
-    history: browser.history,
+  browser.installGlobals(["document", "location", "history"], {
     navigator: { language: locale },
     localStorage: blockedStorage
       ? {
@@ -45,33 +41,17 @@ async function openPage({
           },
         }
       : browser.localStorage,
-  };
-  for (const [key, value] of Object.entries(globals)) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    if (documentOnly && (key === "location" || key === "history")) {
-      Reflect.deleteProperty(globalThis, key);
-    } else {
-      Object.defineProperty(globalThis, key, { configurable: true, value });
-    }
-  }
-  server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
   });
+  if (documentOnly) {
+    Reflect.deleteProperty(globalThis, "location");
+    Reflect.deleteProperty(globalThis, "history");
+  }
+  server = await createTestServer();
   return (await server.ssrLoadModule("/src/i18n/index.ts")) as typeof import("../src/i18n");
 }
 
 afterEach(async () => {
-  await server?.close();
-  await browser?.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
-  descriptors.clear();
+  await browser?.dispose(server);
 });
 
 test("English QR entry overrides Japanese storage and browser locale", async () => {

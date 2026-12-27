@@ -1,38 +1,8 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
-// Helper for assembling the palette, program list, RUN/STOP/CLEAR buttons,
-// refreshProgramUI, and numeric parameter inputs from a single declaration.
-// These were previously repeated in every block-editor stage (feedforward,
-// feedback, and others).
-//
-// Builds program-list rendering and the parameter-editing UI on top of the
-// existing `lib/block_editor.ts` palette and run/stop/clear button wiring.
-//
-// Usage:
-//   interface MyBlock { kind: "go_straight"; distance: number; velocity: number }
-//
-//   const bp = setupBlockProgram<MyBlock>({
-//     program,                              // Pass a mutable array.
-//     paletteHint: "Subscribe to /odom...",
-//     blockKinds: [{
-//       kind: "go_straight",
-//       label: "go_straight",
-//       args: "distance, velocity",
-//       defaults: () => ({ kind: "go_straight", distance: 1.0, velocity: 0.3 }),
-//       params: (b) => [
-//         { key: "distance", value: b.distance, step: 0.1, unit: "m" },
-//         { key: "velocity", value: b.velocity, step: 0.1, unit: "m/s" },
-//       ],
-//     }],
-//     isRunning: () => isRunning,
-//     runIdx:    () => runIdx,
-//     onRun:     () => onRun(),
-//     onStop:    () => onStop(),
-//   });
-//
-//   // Call bp.refresh() to redraw after the running state changes.
-//   // Call bp.dispose() during cleanup.
+// Build the palette and parameter editors from one set of block definitions.
+// Call refresh() when execution changes and dispose() when leaving the stage.
 
 import { setupBlockEditor, type PaletteBlock } from "./block_editor";
 import { t } from "../i18n";
@@ -69,11 +39,7 @@ export interface BlockProgramOpts<B> {
   onClear?: () => void;
   /** Called whenever the program is added to, removed from, reordered, edited, or cleared. */
   onChange?: () => void;
-  /**
-   * When true, displays every block as active while running.
-   * Intended for stages such as image_processing that evaluate the entire
-   * program live instead of executing it one step at a time.
-   */
+  /** Highlight every block when the entire pipeline runs live. */
   activeWhenRunning?: boolean;
   /** Allow live pipeline changes; otherwise structural edits stop the current run first. */
   liveStructureEditing?: boolean;

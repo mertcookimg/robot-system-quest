@@ -71,6 +71,12 @@ body {
   }
 }
 
+/* Fixed overlays own scrolling, including swipes outside their cards. */
+body.stage-menu-open,
+body:has(.help-modal.show, .lesson-modal.show, .clear-overlay.show, .allclear-screen.show) {
+  overflow: hidden;
+}
+
 /* Background star field */
 .ambient {
   position: fixed;

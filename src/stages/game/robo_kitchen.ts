@@ -19,6 +19,7 @@ import { ARM, drawArm, drawWorkspace, fk, ik, slew } from "../../lib/arm";
 import * as armpad from "../../lib/armpad";
 import { withA, themeColor } from "../../core/theme";
 import { t, tx } from "../../i18n";
+import { countGameStars } from "../../lib/game_stars";
 
 interface Ingredient {
   kind: Food;
@@ -223,14 +224,18 @@ export function makeRoboKitchen(): Stage {
     if (cleared) return;
     cleared = true;
     ingredient = null;
-    const stars = completed >= 5 ? 3 : completed >= 3 ? 2 : 1;
+    const stars = countGameStars("robo_kitchen", completed);
+    if (!stars) {
+      g.crash(tx("時間切れ。注文どおりに1皿仕上げよう", "Time up. Complete at least one dish."));
+      return;
+    }
     g.setStatus(t("robo_kitchen.status.timeup"), "var(--ok)");
     g.awardStars(
       stars,
       `Dishes <b>${completed}</b><br>` +
         `Score <b>${score}</b><br>` +
         `Best combo <b>x${bestCombo}</b><br>` +
-        `Kitchen rank <b>${completed >= 5 ? "MASTER CHEF" : completed >= 3 ? "LINE COOK" : "ROOKIE"}</b>`,
+        `Kitchen rank <b>${stars === 3 ? "MASTER CHEF" : stars === 2 ? "LINE COOK" : "ROOKIE"}</b>`,
     );
   }
 
@@ -556,8 +561,8 @@ export default defineStage({
       en: "Read NEXT on the order card and stack each required ingredient in sequence. Only needed food is supplied, and missed items return on a closed-loop conveyor instead of being discarded.",
     },
     goal: {
-      ja: "75秒で料理を5皿完成させると★3です。取り逃した食材や皿以外の場所で放した食材は、回収ラインへ戻ります。素早く連続で完成させ、コンボボーナスを狙いましょう。",
-      en: "Complete five dishes in 75 seconds for ★3. Missed or misplaced ingredients return to the line. Serve dishes quickly and consecutively for combo bonuses!",
+      ja: "75秒間に注文どおりの料理を1皿以上仕上げるとクリアです。取り逃した食材や皿以外の場所で放した食材は、回収ラインへ戻ります。素早く連続で完成させ、コンボボーナスを狙いましょう。",
+      en: "Complete at least one dish in 75 seconds to clear. Missed or misplaced ingredients return to the line. Serve dishes quickly and consecutively for combo bonuses!",
     },
     first: {
       ja: "マウスまたは矢印キーで手先を動かし、クリック・Enter・ゲームパッドのAで把持／解放します。ゲームパッドではRBで肘の向きを切り替えられます。まず注文カードのNEXTと同じ食材をつかみ、中央の皿へ置きましょう。",

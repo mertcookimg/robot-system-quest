@@ -6,9 +6,8 @@
 import { sfx, startAudio } from "./audio";
 import { ui } from "./dom";
 import type { Stage } from "../types";
-import { setDialogVisible, restoreDialogFocus } from "./modal_visibility";
-
-type Mode = "game" | "lesson";
+import { nextDialogControl, setDialogVisible, restoreDialogFocus } from "./modal_visibility";
+import type { Mode } from "./stage_def";
 
 const MODE_ORDER: Mode[] = ["game", "lesson"];
 let focusIdx = 0; // 0 = game, 1 = lesson
@@ -50,7 +49,11 @@ function applyFocus(): void {
 }
 
 export function show(): void {
-  if (!isShown()) previousFocus = document.activeElement as HTMLElement | null;
+  if (!isShown()) {
+    previousFocus = document.activeElement as HTMLElement | null;
+    const card = ui.introScreen.querySelector<HTMLElement>(".intro-card");
+    if (card) card.scrollTop = 0;
+  }
   document.body.classList.add("intro-open");
   ui.introScreen.classList.add("show");
   setDialogVisible(ui.introScreen, true);
@@ -94,15 +97,7 @@ export function stepTab(d: -1 | 1): void {
       'button:not(:disabled), a[href], input:not([tabindex="-1"])',
     ),
   ];
-  if (!controls.length) return;
-  const current = controls.indexOf(document.activeElement as HTMLElement);
-  const next =
-    current < 0
-      ? d > 0
-        ? 0
-        : controls.length - 1
-      : (current + d + controls.length) % controls.length;
-  controls[next].focus();
+  nextDialogControl(controls, d)?.focus();
 }
 
 /** Confirm the currently focused mode (keyboard Enter / pad A). */
@@ -134,8 +129,7 @@ export function setupIntro(options: SetupIntroOptions): void {
     if (!target) return;
     const mode = target.dataset.mode === "lesson" ? "lesson" : "game";
     focusIdx = MODE_ORDER.indexOf(mode);
-    onSelect?.(mode);
-    start();
+    confirm();
   });
 
   // Hover and native keyboard focus keep the selected mode highlight in sync.

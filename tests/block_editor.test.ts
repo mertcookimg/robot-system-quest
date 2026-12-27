@@ -3,25 +3,18 @@
 
 import test, { after, afterEach, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { Window } from "happy-dom";
+import { TestBrowser, DOM_GLOBALS } from "./helpers/browser";
 import { setupPalette } from "../src/lib/block_editor.ts";
 import { setupBlockProgram, type BlockProgramHandle } from "../src/lib/block_program.ts";
 import { GAUSSIAN_SIGMA_MAX } from "../src/lib/imgproc.ts";
 import { setLang } from "../src/i18n/index.ts";
 
-let browser: Window;
+let browser: TestBrowser;
 let current: BlockProgramHandle | undefined;
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 
 before(() => {
-  browser = new Window({ url: "http://localhost/" });
-  for (const key of ["window", "document", "navigator", "localStorage", "HTMLElement", "Event"]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    Object.defineProperty(globalThis, key, {
-      configurable: true,
-      value: key === "window" ? browser : Reflect.get(browser, key),
-    });
-  }
+  browser = new TestBrowser({ url: "http://localhost/" });
+  browser.installGlobals([...DOM_GLOBALS, "Event"]);
 });
 
 beforeEach(() => {
@@ -40,11 +33,7 @@ afterEach(() => {
 });
 
 after(async () => {
-  await browser?.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose();
 });
 
 function load(): BlockProgramHandle {

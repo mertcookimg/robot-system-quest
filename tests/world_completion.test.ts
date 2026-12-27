@@ -5,11 +5,11 @@
 import test, { after, afterEach, before, beforeEach, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { Window } from "happy-dom";
-import { createServer, type ViteDevServer } from "vite";
+import { TestBrowser, LAB_GLOBALS, loadPageBody } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 import type { Stage } from "../src/types";
 
-let browser: Window;
+let browser: TestBrowser;
 let server: ViteDevServer;
 let makeStage: () => Stage;
 let stage: Stage;
@@ -31,48 +31,22 @@ let nexts = 0;
 let initialBodyNodes: ChildNode[];
 let initialSceneNodes: ChildNode[];
 let initialClearClass: string;
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 
 before(async () => {
-  browser = new Window({ url: "http://localhost/" });
-  for (const key of [
-    "window",
-    "document",
-    "navigator",
+  browser = new TestBrowser({ url: "http://localhost/" });
+  browser.installGlobals([
+    ...LAB_GLOBALS,
     "history",
-    "localStorage",
-    "HTMLElement",
-    "HTMLButtonElement",
-    "HTMLInputElement",
-    "HTMLSelectElement",
-    "Event",
     "CustomEvent",
-    "MouseEvent",
-    "FocusEvent",
-    "KeyboardEvent",
     "MutationObserver",
     "IntersectionObserver",
     "ResizeObserver",
     "requestAnimationFrame",
     "cancelAnimationFrame",
     "matchMedia",
-  ]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    Object.defineProperty(globalThis, key, {
-      configurable: true,
-      value:
-        key === "window"
-          ? browser
-          : key.endsWith("AnimationFrame") || key === "matchMedia"
-            ? Reflect.get(browser, key).bind(browser)
-            : Reflect.get(browser, key),
-    });
-  }
+  ]);
   Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => pads });
-  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  document.body.innerHTML = html
-    .match(/<body[^>]*>([\s\S]*?)<\/body>/i)![1]
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+  await loadPageBody();
   const styles = document.createElement("style");
   styles.textContent = (
     await Promise.all([
@@ -85,13 +59,7 @@ before(async () => {
   // The real audio module honors this preference. Confetti/toast/analytics
   // retain their real implementations but are not initialized in this fixture.
   localStorage.setItem("robot_audio", "off");
-  server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  });
+  server = await createTestServer();
   makeStage = (await server.ssrLoadModule("/src/stages/lesson/world_model.ts")).makeWorldModel;
   nextStage = {
     id: "completion-next-fixture",
@@ -111,7 +79,7 @@ before(async () => {
   manager = (await server.ssrLoadModule("/src/core/stage_manager.ts")) as typeof manager;
   clear = (await server.ssrLoadModule("/src/core/clear_overlay.ts")) as typeof clear;
   gamepad = (await server.ssrLoadModule("/src/core/gamepad.ts")) as typeof gamepad;
-  gamepad.setupGamepad({ startGame() {}, resetCurrentStage: manager.resetCurrent });
+  gamepad.setupGamepad({ resetCurrentStage: manager.resetCurrent });
   allclear = (await server.ssrLoadModule("/src/core/allclear.ts")) as typeof allclear;
   timers = (await server.ssrLoadModule("/src/core/stage_timers.ts")) as typeof timers;
   progress = (await server.ssrLoadModule("/src/core/progress.ts")) as typeof progress;
@@ -126,7 +94,6 @@ before(async () => {
       return manager.getStages();
     },
     getCurrentStageId: manager.getCurrentId,
-    loadStage: manager.loadStage,
   });
   clear.setupClearOverlay({
     onRestart: () => {
@@ -150,8 +117,6 @@ before(async () => {
       restarts++;
       manager.resetCurrent();
     },
-    startGame: () => {},
-    restartFromAllClear: () => {},
   });
   initialBodyNodes = [...document.body.childNodes];
   initialSceneNodes = [...ui.canvasWrap.childNodes];
@@ -198,12 +163,7 @@ afterEach(() => {
 });
 
 after(async () => {
-  await server?.close();
-  await browser?.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose(server);
 });
 
 const panel = () => document.querySelector<HTMLElement>(".world-lab")!;
@@ -216,18 +176,24 @@ function advance(intent: string): void {
   primary().focus();
   primary().click();
 }
-function finishTrials(): void {
+function finishTrials(extraComparisons = false): void {
   for (let trial = 0; trial < 3; trial++) {
     advance("plan");
     advance("run");
     for (let frame = 0; frame < 21; frame++) stage.update(0.1);
+    if (extraComparisons) {
+      action("details").click();
+      action("none").click();
+      advance("run");
+      for (let frame = 0; frame < 21; frame++) stage.update(0.1);
+    }
     if (trial < 2) advance("next");
   }
   assert.equal(primary().dataset.intent, "finish");
 }
-function complete(t: TestContext): void {
+function complete(t: TestContext, extraComparisons = false): void {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  finishTrials();
+  finishTrials(extraComparisons);
   advance("finish");
   t.mock.timers.tick(1);
   assert.equal(clear.isOpen(), true);
@@ -253,8 +219,8 @@ function useStageList(stages: Stage[]): void {
 test("completion uses the shared card outside the animated canvas and focuses its action", (t) => {
   complete(t);
   assert.equal(awards, 1);
-  assert.equal(progress.loadProgress()[stage.id]?.stars, 3);
-  assert.equal(ui.stars.querySelectorAll(".star.on").length, 3);
+  assert.equal(progress.loadProgress()[stage.id]?.stars, 1);
+  assert.equal(ui.stars.querySelectorAll(".star.on").length, 1);
   assert.match(ui.clearStats.textContent ?? "", /three trials/);
   assert.ok(ui.clearOverlay.parentElement === document.body, "completion must be a body child");
   assert.equal(ui.clearOverlay.classList.contains("world-completion-layer"), true);
@@ -495,7 +461,7 @@ test("an undismissed final completion still transitions to the real all-clear sc
   assert.equal(allclear.isOpen(), true);
   assert.ok(document.activeElement === ui.allclearRestart, "all-clear must receive actual focus");
   assert.equal(ui.allclearStars.querySelectorAll(".stage-result").length, 1);
-  assert.match(ui.allclearStats.textContent ?? "", /3 \/ 3/);
+  assert.match(ui.allclearStats.textContent ?? "", /1 \/ 3/);
   assert.equal(panel().inert, false);
 });
 
@@ -520,7 +486,7 @@ test("all-clear keeps 38 results in a bounded scroll area with a focused restart
   }));
   completedStages.forEach((completed) => progress.saveProgress(completed.id, 3));
   useStageList([stage, ...completedStages]);
-  complete(t);
+  complete(t, true);
   ui.nextBtn.click();
   assert.equal(allclear.isOpen(), true);
   assert.equal(ui.allclearStars.querySelectorAll(".stage-result").length, 38);

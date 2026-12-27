@@ -2,55 +2,30 @@
 // SPDX-License-Identifier: Apache-2.0
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { Window } from "happy-dom";
-import { createServer } from "vite";
+import { TestBrowser, DOM_GLOBALS, loadPageBody } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 
 test("hidden dialogs cannot act or trap focus; open dialogs isolate and restore their background", async () => {
-  const browser = new Window({ url: "http://localhost/" });
-  const descriptors = new Map<string, PropertyDescriptor | undefined>();
+  const browser = new TestBrowser({ url: "http://localhost/" });
   const frames: FrameRequestCallback[] = [];
-  for (const key of [
-    "window",
-    "document",
-    "navigator",
-    "localStorage",
-    "HTMLElement",
-    "Event",
-    "KeyboardEvent",
-    "IntersectionObserver",
-    "ResizeObserver",
-    "matchMedia",
-    "requestAnimationFrame",
-    "cancelAnimationFrame",
-  ]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    Object.defineProperty(globalThis, key, {
-      configurable: true,
-      value:
-        key === "window"
-          ? browser
-          : key === "requestAnimationFrame"
-            ? (cb: FrameRequestCallback) => frames.push(cb)
-            : key === "cancelAnimationFrame"
-              ? () => {}
-              : key === "matchMedia"
-                ? browser.matchMedia.bind(browser)
-                : Reflect.get(browser, key),
-    });
-  }
-  const server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  });
+  browser.installGlobals(
+    [
+      ...DOM_GLOBALS,
+      "Event",
+      "KeyboardEvent",
+      "IntersectionObserver",
+      "ResizeObserver",
+      "matchMedia",
+    ],
+    {
+      requestAnimationFrame: (cb: FrameRequestCallback) => frames.push(cb),
+      cancelAnimationFrame: () => {},
+    },
+  );
+  let server: ViteDevServer | undefined;
   try {
-    const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-    document.body.innerHTML = html
-      .match(/<body[^>]*>([\s\S]*?)<\/body>/i)![1]
-      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+    server = await createTestServer();
+    await loadPageBody();
     localStorage.setItem("robot_audio", "off");
     const { ui } = await server.ssrLoadModule("/src/core/dom.ts");
     const intro = await server.ssrLoadModule("/src/core/intro.ts");
@@ -134,11 +109,6 @@ test("hidden dialogs cannot act or trap focus; open dialogs isolate and restore 
     assert.equal(ui.canvas.closest("[inert]"), null);
     assert.equal(document.activeElement, ui.canvas);
   } finally {
-    await server.close();
-    await browser.happyDOM.close();
-    for (const [key, descriptor] of descriptors) {
-      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-      else Reflect.deleteProperty(globalThis, key);
-    }
+    await browser.dispose(server);
   }
 });

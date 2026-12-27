@@ -111,3 +111,22 @@ canvas#game.touch-interactive {
     max-width: min(72vw, 280px, var(--scene-height-limit) * var(--scene-aspect, 1.6));
   }
 }
+
+/* Keep three hint lines and the timer together on small phones. Preserve
+   scrolling for longer translations, zoom and larger user fonts. */
+@media (max-width: 480px), (max-height: 520px) {
+  .canvas-readout:not([hidden]) {
+    gap: 3px;
+    padding: 5px 10px;
+    line-height: 1.4;
+  }
+}
+@media (max-height: 520px) {
+  :root {
+    --scene-readout-limit: min(96px, 29svh);
+  }
+  .canvas-readout:not([hidden]) {
+    font-size: 14px;
+    line-height: 1.35;
+  }
+}

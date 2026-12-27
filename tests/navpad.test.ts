@@ -3,35 +3,24 @@
 
 import test, { after, afterEach, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { Window } from "happy-dom";
+import { TestBrowser, DOM_GLOBALS } from "./helpers/browser";
 import * as nav from "../src/lib/navpad.ts";
 
-let browser: Window;
+let browser: TestBrowser;
 let canvas: HTMLCanvasElement;
 let touchpad: typeof import("../src/lib/touchpad");
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 const keys: string[] = [];
 const mouseEvents: string[] = [];
 
 before(async () => {
-  browser = new Window({ url: "http://localhost/" });
-  for (const key of [
-    "window",
-    "document",
-    "navigator",
-    "localStorage",
-    "HTMLElement",
+  browser = new TestBrowser({ url: "http://localhost/" });
+  browser.installGlobals([
+    ...DOM_GLOBALS,
     "MouseEvent",
     "KeyboardEvent",
     "MutationObserver",
     "DOMRect",
-  ]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    Object.defineProperty(globalThis, key, {
-      configurable: true,
-      value: key === "window" ? browser : Reflect.get(browser, key),
-    });
-  }
+  ]);
   Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => [] });
   Object.defineProperty(navigator, "maxTouchPoints", { configurable: true, value: 1 });
   document.body.innerHTML = `
@@ -62,11 +51,7 @@ beforeEach(() => {
 afterEach(() => nav.deactivateNavpad());
 
 after(async () => {
-  await browser.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose();
 });
 
 function position(): { x: number; y: number } {
@@ -113,6 +98,16 @@ for (const hz of [30, 60, 144]) {
     });
   }
 }
+
+test("a cancelled OK press does not release a goal still held with controller A", () => {
+  nav.onNavpadKeyDown(" ");
+  nav.pollNavpad(pad([0]), 1 / 60);
+  nav.onNavpadKeyUp(" ", true);
+  nav.pollNavpad(pad([0]), 1 / 60);
+  assert.deepEqual(mouseEvents, ["mousedown"]);
+  nav.pollNavpad(pad(), 1 / 60);
+  assert.deepEqual(mouseEvents, ["mousedown", "mouseup"]);
+});
 
 test("touch D-PAD moves all four Navigation directions immediately and releases cleanly", () => {
   const directions = [

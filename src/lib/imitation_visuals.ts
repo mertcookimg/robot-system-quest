@@ -7,7 +7,13 @@ import { getTheme, theme, withA } from "../core/theme";
 import { tx } from "../i18n";
 import { clearBackground, drawGrid, drawRobotBody } from "./draw";
 import type { ImitationCounts } from "./imitation_data";
-import { laneCenter, type Demonstration } from "./imitation_model";
+import {
+  LANE_FINISH,
+  LANE_HALF_WIDTH,
+  LANE_START,
+  laneCenter,
+  type Demonstration,
+} from "./imitation_model";
 
 interface LearningVisualState {
   phase: "data" | "training" | "learned";
@@ -236,13 +242,13 @@ function actionBar(
 function drawReady(c: CanvasRenderingContext2D): void {
   drawGrid(c, 800, 500, withA(MUTED, 0.09));
   c.beginPath();
-  for (let x = 60; x <= 740; x += 4) {
-    if (x === 60) c.moveTo(x, laneCenter(x, 0));
+  for (let x = LANE_START; x <= LANE_FINISH; x += 4) {
+    if (x === LANE_START) c.moveTo(x, laneCenter(x, 0));
     else c.lineTo(x, laneCenter(x, 0));
   }
   c.lineCap = "round";
   c.strokeStyle = withA(theme.floor, 0.75);
-  c.lineWidth = 88;
+  c.lineWidth = 2 * LANE_HALF_WIDTH;
   c.stroke();
   c.strokeStyle = stageColor(withA(ACCENT, 0.7));
   c.lineWidth = 2;
@@ -251,7 +257,7 @@ function drawReady(c: CanvasRenderingContext2D): void {
   c.setLineDash([]);
   c.lineCap = "butt";
   c.save();
-  c.translate(60, laneCenter(60, 0));
+  c.translate(LANE_START, laneCenter(LANE_START, 0));
   c.scale(2.2, 2.2);
   drawRobotBody(c);
   c.restore();
@@ -259,17 +265,17 @@ function drawReady(c: CanvasRenderingContext2D): void {
     c.strokeStyle = withA(theme.ok, radius === 25 ? 1 : getTheme() === "light" ? 0.75 : 0.35);
     c.lineWidth = radius === 25 ? 2.5 : 1.5;
     c.beginPath();
-    c.arc(740, laneCenter(740, 0), radius, 0, Math.PI * 2);
+    c.arc(LANE_FINISH, laneCenter(LANE_FINISH, 0), radius, 0, Math.PI * 2);
     c.stroke();
   }
-  drawImitationText(c, "START", 32, laneCenter(60, 0) - 65, {
+  drawImitationText(c, "START", 32, laneCenter(LANE_START, 0) - 65, {
     mono: true,
     size: 18,
     minCss: 12,
     maxWidth: 160,
     color: ACCENT,
   });
-  drawImitationText(c, "GOAL", 768, laneCenter(740, 0) - 65, {
+  drawImitationText(c, "GOAL", 768, laneCenter(LANE_FINISH, 0) - 65, {
     mono: true,
     size: 18,
     minCss: 12,

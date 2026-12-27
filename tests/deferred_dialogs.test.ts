@@ -3,12 +3,11 @@
 
 import test, { after, afterEach, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { Window } from "happy-dom";
-import { createServer, type ViteDevServer } from "vite";
+import { TestBrowser, DOM_GLOBALS, loadPageBody } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 import type { GameContext, Stage } from "../src/types";
 
-let browser: Window;
+let browser: TestBrowser;
 let server: ViteDevServer;
 let clear: typeof import("../src/core/clear_overlay");
 let help: typeof import("../src/core/help");
@@ -22,7 +21,6 @@ let rankings: typeof import("../src/core/rankings");
 let progress: typeof import("../src/core/progress");
 let game: GameContext;
 let ui: (typeof import("../src/core/dom"))["ui"];
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 const current: Stage = {
   id: "deferred-result",
   name: "Deferred result",
@@ -38,52 +36,29 @@ const next = { ...current, id: "next-result" };
 const deps = { current, stages: [current, next], onRenderSelector() {} };
 
 before(async () => {
-  browser = new Window({ url: "http://localhost/" });
-  for (const key of [
-    "window",
-    "document",
-    "navigator",
-    "history",
-    "localStorage",
-    "HTMLElement",
-    "Element",
-    "MutationObserver",
-    "IntersectionObserver",
-    "ResizeObserver",
-    "matchMedia",
-    "requestAnimationFrame",
-    "cancelAnimationFrame",
-  ]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    const value =
-      key === "window"
-        ? browser
-        : key === "requestAnimationFrame"
-          ? (callback: FrameRequestCallback) => {
-              callback(0);
-              return 1;
-            }
-          : key === "cancelAnimationFrame"
-            ? () => {}
-            : Reflect.get(browser, key);
-    Object.defineProperty(globalThis, key, {
-      configurable: true,
-      value: key === "matchMedia" ? value.bind(browser) : value,
-    });
-  }
+  browser = new TestBrowser({ url: "http://localhost/" });
+  browser.installGlobals(
+    [
+      ...DOM_GLOBALS,
+      "history",
+      "Element",
+      "MutationObserver",
+      "IntersectionObserver",
+      "ResizeObserver",
+      "matchMedia",
+    ],
+    {
+      requestAnimationFrame: (callback: FrameRequestCallback) => {
+        callback(0);
+        return 1;
+      },
+      cancelAnimationFrame: () => {},
+    },
+  );
   Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => [] });
-  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  document.body.innerHTML = html
-    .match(/<body[^>]*>([\s\S]*?)<\/body>/i)![1]
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+  await loadPageBody();
   localStorage.setItem("robot_audio", "off");
-  server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  });
+  server = await createTestServer();
   ui = (await server.ssrLoadModule("/src/core/dom.ts")).ui;
   clear = (await server.ssrLoadModule("/src/core/clear_overlay.ts")) as typeof clear;
   help = (await server.ssrLoadModule("/src/core/help.ts")) as typeof help;
@@ -131,12 +106,7 @@ afterEach(() => {
 });
 
 after(async () => {
-  await server?.close();
-  await browser?.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose(server);
 });
 
 const blockers = [

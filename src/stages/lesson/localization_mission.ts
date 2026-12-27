@@ -1,6 +1,7 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
+import { localizationStars } from "../../lib/lesson_stars";
 import { stageColor } from "../../lib/stage_colors";
 import { drawWrappedText } from "../../lib/canvas_text";
 
@@ -625,7 +626,7 @@ export function makeLocalizationMission(): Stage {
     fx.burst(robot.x, robot.y, "#087764", 40, 260);
     g.shake(0.5);
     g.setStatus(t("localization_mission.status.clear"), "var(--ok)");
-    const stars = elapsed < 30 ? 3 : elapsed < 50 ? 2 : 1;
+    const stars = localizationStars(estErr / PX_PER_M);
     const stats =
       `Converged onto the true pose<br>` +
       `Final error <b>${(estErr / PX_PER_M).toFixed(2)} m</b><br>` +
@@ -1179,7 +1180,7 @@ export default defineStage({
       "cta.disambiguate": "候補が2つ！ ★まで走って見分けよう",
     },
     en: {
-      hint: "WASD / arrows to drive — the map has TWO identical rooms. Drive to the ★ landmark to tell which one you're in",
+      hint: "Use WASD or the arrows to reach ★ and identify which of two identical rooms you're in.",
       "status.start":
         "The map has TWO identical rooms, so the cloud splits in two → drive to the ★ landmark to find which room you're in",
       "status.relocalize":

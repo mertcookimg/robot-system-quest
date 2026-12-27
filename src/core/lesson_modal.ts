@@ -7,13 +7,13 @@
 import { sfx } from "./audio";
 import { ui } from "./dom";
 import { revealCanvasControls } from "../lib/canvas_readout";
+import { starGoalsMarkup } from "../lib/star_goals";
 import { t, onLangChange } from "../i18n";
-import { StorageKeys, loadJson, saveJson } from "./storage";
-import { isGameStage, getGameIds, getLessonIds } from "./modes";
-import { getDiagram, getStages } from "./stage_def";
+import { StorageKeys, loadJsonForUpdate, saveJson } from "./storage";
+import { getDiagram, getStageMode, getStageCode, getStage } from "./stage_def";
 import { startDemo, stopDemo } from "./lesson_demo";
 import { cancelStageTimeout, setStageTimeout, type StageTimeout } from "./stage_timers";
-import { setDialogVisible, restoreDialogFocus } from "./modal_visibility";
+import { nextDialogControl, setDialogVisible, restoreDialogFocus } from "./modal_visibility";
 import {
   renderLearningSupport,
   renderLessonTerms,
@@ -22,14 +22,12 @@ import {
 } from "../learning/support";
 import type { Stage } from "../types";
 
-function loadSeen(): Set<string> {
-  return new Set(
-    loadJson(
-      StorageKeys.lessonSeen,
-      [],
-      (value): value is string[] =>
-        Array.isArray(value) && value.every((stageId) => typeof stageId === "string"),
-    ),
+function loadSeen(): string[] | undefined {
+  return loadJsonForUpdate(
+    StorageKeys.lessonSeen,
+    [],
+    (value): value is string[] =>
+      Array.isArray(value) && value.every((stageId) => typeof stageId === "string"),
   );
 }
 
@@ -49,9 +47,9 @@ function cancelPendingAutoOpen(): void {
 }
 
 function markSeen(stageId: string): void {
-  const s = loadSeen();
-  s.add(stageId);
-  saveJson(StorageKeys.lessonSeen, [...s]);
+  const seen = loadSeen();
+  if (!seen || seen.includes(stageId)) return;
+  saveJson(StorageKeys.lessonSeen, [...seen, stageId]);
 }
 
 function hasContent(stageId: string): boolean {
@@ -80,37 +78,27 @@ export function lessonControls(): HTMLElement[] {
 
 /** Keep the task visible after the intro modal is dismissed. */
 export function renderBrief(stageId: string): void {
-  const game = isGameStage(stageId);
+  const game = getStageMode(stageId) === "game";
   const lesson = !game && hasContent(stageId);
   ui.lessonBrief.hidden = !lesson;
+  const goals = starGoalsMarkup(stageId, game);
+  const helpGoals = document.getElementById("help-star-goals");
+  if (helpGoals) helpGoals.innerHTML = goals;
+  const briefGoals = document.getElementById("brief-star-goals");
+  if (briefGoals) briefGoals.innerHTML = lesson ? goals : "";
   renderLearningSupport(stageId);
   if (!lesson) return;
 
-  ui.lessonBriefNumber.textContent = stagePrefix(stageId);
+  ui.lessonBriefNumber.textContent = getStageCode(stageId);
   document.getElementById("lesson-brief-subtitle")!.textContent = t(`${stageId}.lesson.title`);
   ui.lessonBriefFirst.textContent = t(`${stageId}.lesson.first`);
   ui.lessonBriefGoal.textContent = t(`${stageId}.lesson.goal`);
 }
 
-function stagePrefix(stageId: string): string {
-  const gameIds = getGameIds();
-  const i = gameIds.indexOf(stageId);
-  if (i >= 0) return `G${i + 1}`;
-  const lessonIds = getLessonIds();
-  const j = lessonIds.indexOf(stageId);
-  if (j >= 0) return `L${j + 1}`;
-  return "";
-}
-
-function stageName(stageId: string): string {
-  const s = getStages().find((st) => st.id === stageId);
-  return s?.name ?? stageId;
-}
-
 export function open(stageId: string): void {
   if (!hasContent(stageId)) return;
   cancelPendingAutoOpen();
-  const game = isGameStage(stageId);
+  const game = getStageMode(stageId) === "game";
   ui.lessonModal.dataset.kind = game ? "game" : "lesson";
   ui.lessonModal.classList.toggle(
     "builder-intro",
@@ -126,18 +114,20 @@ export function open(stageId: string): void {
   const eyebrow = ui.lessonModal.querySelector<HTMLElement>("#lesson-eyebrow");
   const lessonTitle = t(`${stageId}.lesson.title`);
   if (game) {
-    if (badge) badge.textContent = stagePrefix(stageId);
-    ui.lessonTitle.textContent = stageName(stageId).toUpperCase();
+    if (badge) badge.textContent = getStageCode(stageId);
+    ui.lessonTitle.textContent = (getStage(stageId)?.name ?? stageId).toUpperCase();
     if (subtitle) subtitle.textContent = lessonTitle;
     if (eyebrow) eyebrow.textContent = "MISSION";
   } else {
     if (badge) badge.textContent = "";
     ui.lessonTitle.textContent = lessonTitle;
     if (subtitle) subtitle.textContent = "";
-    if (eyebrow) eyebrow.textContent = `${stagePrefix(stageId)} · LESSON`;
+    if (eyebrow) eyebrow.textContent = `${getStageCode(stageId)} · LESSON`;
   }
   ui.lessonLearn.textContent = t(`${stageId}.lesson.learn`);
   ui.lessonGoal.textContent = t(`${stageId}.lesson.goal`);
+  const introGoals = document.getElementById("intro-star-goals");
+  if (introGoals) introGoals.innerHTML = starGoalsMarkup(stageId, game);
   ui.lessonFirst.textContent = t(`${stageId}.lesson.first`);
   ui.lessonDiagram.innerHTML = getDiagram(stageId);
   const terms = document.getElementById("lesson-intro-terms")!;
@@ -204,14 +194,14 @@ export function maybeAutoOpen(
   blockers: { introOpen: boolean; allclearOpen: boolean; helpOpen: boolean },
 ): void {
   if (!hasContent(stageId)) return;
-  if (loadSeen().has(stageId)) return;
+  if (loadSeen()?.includes(stageId)) return;
   if (blockers.introOpen || blockers.allclearOpen || blockers.helpOpen) return;
   if (isOpen()) return;
   cancelPendingAutoOpen();
   // Slight delay so it does not collide with stage transition animation.
   const tryOpen = () => {
     pendingAutoOpen = null;
-    if (isOpen() || loadSeen().has(stageId)) return;
+    if (isOpen() || loadSeen()?.includes(stageId)) return;
     // The graph or another dialog may have opened during the delay. Keep that UI
     // in charge; Home/menu dismissal can offer the unseen briefing again.
     if (
@@ -261,20 +251,12 @@ export function setupLessonModal(
     if (e.key === "Tab") {
       e.preventDefault();
       e.stopPropagation();
-      const controls = lessonControls();
-      const index = controls.indexOf(document.activeElement as HTMLElement);
-      const next =
-        index < 0
-          ? e.shiftKey
-            ? controls.length - 1
-            : 0
-          : (index + (e.shiftKey ? -1 : 1) + controls.length) % controls.length;
-      controls[next]?.focus();
+      nextDialogControl(lessonControls(), e.shiftKey ? -1 : 1)?.focus();
     }
   });
   // Re-render in the new language if it's currently open.
   onLangChange(() => {
-    renderBrief(getCurrentStageId());
+    if (!document.body.classList.contains("stage-loading")) renderBrief(getCurrentStageId());
     if (isOpen()) {
       const wasAuto = autoOpenedFor; // preserve flag across re-render
       open(getCurrentStageId());

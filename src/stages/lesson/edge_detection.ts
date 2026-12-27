@@ -1,6 +1,7 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
+import { timedLessonStars } from "../../lib/lesson_stars";
 import { theme, withA } from "../../core/theme";
 
 import { stageColor } from "../../lib/stage_colors";
@@ -69,6 +70,7 @@ export function makeCameraMission(): Stage {
   let frameId = 0;
   let isRunning = false;
   let elapsed = 0;
+  let driveTime = 0;
   let pubAcc = 0;
   let cleared = false;
 
@@ -106,7 +108,7 @@ export function makeCameraMission(): Stage {
 
   function reset() {
     mission.reset();
-    elapsed = pubAcc = 0;
+    elapsed = driveTime = pubAcc = 0;
     cleared = isRunning = frozen = false;
     waitingForDriveRelease = false;
     lastV = lastW = 0;
@@ -277,6 +279,7 @@ export function makeCameraMission(): Stage {
       g.setStatus(t("edge_detection.run_msg2"), "var(--accent)");
     }
     if (isRunning && !frozen && !isOverlayPadActive()) elapsed += dt;
+    if (v !== 0 || w !== 0) driveTime += dt;
     g.ghost.recordPose(elapsed, robot.x, robot.y, robot.theta);
 
     // Pausing preserves the camera noise too; setting changes recompute on demand.
@@ -312,9 +315,10 @@ export function makeCameraMission(): Stage {
         cleared = true;
         g.shake(0.4);
         particles.burst(robot.x, robot.y, COLORS.OK, 36);
-        const stars = elapsed < 30 ? 3 : elapsed < 50 ? 2 : 1;
+        const stars = timedLessonStars("edge_detection", driveTime);
         const stats =
           `Time   <b>${elapsed.toFixed(2)} s</b><br>` +
+          `Drive <b>${driveTime.toFixed(2)} s</b><br>` +
           `targets <b>${mission.capturedCount()} / ${TARGETS.length}</b><br>` +
           `pipeline <b>${lastPipelineMs.toFixed(1)} ms / frame</b>`;
         const timeSeconds = elapsed;

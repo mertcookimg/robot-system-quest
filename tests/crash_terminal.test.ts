@@ -3,12 +3,11 @@
 
 import assert from "node:assert/strict";
 import test, { after, afterEach, before, beforeEach } from "node:test";
-import { readFile } from "node:fs/promises";
-import { Window } from "happy-dom";
-import { createServer, type ViteDevServer } from "vite";
+import { TestBrowser, DOM_GLOBALS, loadPageBody } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 import type { Stage } from "../src/types";
 
-let browser: Window;
+let browser: TestBrowser;
 let server: ViteDevServer;
 let ui: (typeof import("../src/core/dom"))["ui"];
 let crash: typeof import("../src/core/crash");
@@ -22,59 +21,39 @@ let delivery: Stage;
 let pads: Gamepad[] = [];
 let resets = 0;
 let hudFrames = 0;
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 
 before(async () => {
-  browser = new Window({ url: "http://localhost/" });
-  for (const key of [
-    "window",
-    "document",
-    "navigator",
-    "history",
-    "localStorage",
-    "Element",
-    "HTMLElement",
-    "HTMLButtonElement",
-    "HTMLInputElement",
-    "HTMLSelectElement",
-    "HTMLCanvasElement",
-    "Event",
-    "CustomEvent",
-    "KeyboardEvent",
-    "MutationObserver",
-    "IntersectionObserver",
-    "ResizeObserver",
-    "getComputedStyle",
-    "matchMedia",
-    "requestAnimationFrame",
-    "cancelAnimationFrame",
-  ]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    let value = key === "window" ? browser : Reflect.get(browser, key);
-    if (["getComputedStyle", "matchMedia"].includes(key)) value = value.bind(browser);
-    if (key === "requestAnimationFrame") value = () => 1;
-    if (key === "cancelAnimationFrame") value = () => {};
-    Object.defineProperty(globalThis, key, { configurable: true, value });
-  }
+  browser = new TestBrowser({ url: "http://localhost/" });
+  browser.installGlobals(
+    [
+      ...DOM_GLOBALS,
+      "history",
+      "Element",
+      "HTMLButtonElement",
+      "HTMLInputElement",
+      "HTMLSelectElement",
+      "HTMLCanvasElement",
+      "Event",
+      "CustomEvent",
+      "KeyboardEvent",
+      "MutationObserver",
+      "IntersectionObserver",
+      "ResizeObserver",
+      "getComputedStyle",
+      "matchMedia",
+    ],
+    { requestAnimationFrame: () => 1, cancelAnimationFrame: () => {} },
+  );
   Object.defineProperty(document, "hidden", { configurable: true, value: false });
   Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => pads });
-  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  document.body.innerHTML = html
-    .match(/<body[^>]*>([\s\S]*?)<\/body>/i)![1]
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+  await loadPageBody();
   // happy-dom does not compute display:none layout for this inactive editor.
   Object.defineProperty(document.getElementById("block-editor"), "offsetParent", {
     configurable: true,
     value: null,
   });
   localStorage.setItem("robot_audio", "off");
-  server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  });
+  server = await createTestServer();
   ui = (await server.ssrLoadModule("/src/core/dom.ts")).ui;
   crash = (await server.ssrLoadModule("/src/core/crash.ts")) as typeof crash;
   terminal = (await server.ssrLoadModule("/src/core/terminal_ui.ts")) as typeof terminal;
@@ -99,13 +78,11 @@ before(async () => {
   };
   crash.setupCrash({ overlay: ui.crashOverlay, sub: ui.crashSub, shake() {}, onReset: restart });
   terminal.setupTerminal({ getConcept: () => delivery.ros2, getStageName: () => delivery.name });
-  gamepad.setupGamepad({ startGame() {}, resetCurrentStage: restart });
+  gamepad.setupGamepad({ resetCurrentStage: restart });
   const keyboard = await server.ssrLoadModule("/src/core/keyboard.ts");
   keyboard.setupKeyboard({
     getCurrentStageId: manager.getCurrentId,
     resetCurrentStage: restart,
-    startGame() {},
-    restartFromAllClear() {},
   });
 });
 
@@ -129,12 +106,7 @@ afterEach(() => {
 });
 after(async () => {
   delivery.dispose();
-  await server.close();
-  await browser.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose(server);
 });
 
 function key(value: string, target: EventTarget = ui.canvas): void {

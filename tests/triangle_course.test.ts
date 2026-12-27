@@ -90,6 +90,21 @@ for (const language of ["ja", "en"] as const) {
   });
 }
 
+test("the final offset is graded and displayed at the same millimetre precision", () => {
+  const run = (offset: number) => follow([b, c, start, { x: start.x + offset, y: start.y }]);
+  assert.equal(run(2.54).stars, 3);
+  const result = run(2.56);
+  assert.equal(result.stars, 2);
+  let stats = "";
+  const context = {
+    awardStars: (_stars: number, text: string) => {
+      stats = text;
+    },
+  } as unknown as GameContext;
+  finishTriangleLesson(context, result, 12, 7);
+  assert.match(stats, /Closure\s+<b>0\.026 m/);
+});
+
 test("an exact triangle still earns three stars and keeps its measured time", () => {
   const result = follow([b, c, start]);
   let awarded = false;

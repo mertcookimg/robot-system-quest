@@ -1,12 +1,8 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
-// feedback_controller: Feedback Controller
-// Faithful re-implementation of robot_ros2_lecture / robot_feedback_control.py.
-// Subscribes to /robot/odometry/odometry and keeps publishing velocity until the traveled
-// distance or yaw delta reaches the target.
-//   while sqrt((x-x0)**2 + (y-y0)**2) < distance:  publish(velocity)
-//   while abs(atan2(sin(yaw-yaw0), cos(yaw-yaw0))) < target_angle:  publish(yawrate)
+// Based on robot_ros2_lecture / robot_feedback_control.py.
+// Use odometry for straight-line distance and accumulate yaw changes across turns.
 import { W, H, type Stage, type GameContext } from "../../types";
 import { defineStage } from "../../core/stage_def";
 import { lessonFlow } from "../../learning/lesson_flow";
@@ -20,8 +16,6 @@ import {
   clearBackground,
 } from "../../lib/draw";
 import { Trail } from "../../lib/trail";
-import { Particles } from "../../lib/particles";
-import { setupStartDrag, type StartDragHandle } from "../../lib/start_drag";
 import { setupModeToggle, type ModeToggleHandle } from "../../lib/mode_toggle";
 import { setupBlockProgram, type BlockProgramHandle } from "../../lib/block_program";
 import { formatPose, formatTwist } from "../../lib/hud";
@@ -40,9 +34,6 @@ const PX_PER_M = 100;
 const ROBOT_R = 14;
 const TOPIC_CMD = "/robot/manual_control/cmd_vel";
 const TOPIC_ODOM = "/robot/odometry/odometry";
-
-// Starts in the center like feedforward_controller and can be dragged.
-const START = { ...TRIANGLE_START };
 
 type Block =
   | { kind: "go_straight"; distance: number; velocity: number }
@@ -115,8 +106,7 @@ function makeRuntime(b: Block): BlockRuntime {
 
 export function makeFeedbackController(): Stage {
   let g!: GameContext;
-  const robot = { x: START.x, y: START.y, theta: START.theta };
-  const particles = new Particles();
+  const robot = { ...TRIANGLE_START };
   const trail = new Trail({ max: 350, interval: 0.04 });
   let program: Block[] = [];
   let runtime: BlockRuntime[] = [];
@@ -125,13 +115,11 @@ export function makeFeedbackController(): Stage {
   let isRunning = false;
   let elapsed = 0;
   let pubAcc = 0;
-  let bumpFlash = 0;
   let runCount = 0;
   let cleared = false;
   let lastV = 0;
   let lastW = 0;
   let practice: ModeToggleHandle | null = null;
-  let startDrag: StartDragHandle | null = null;
   let bp: BlockProgramHandle | null = null;
   const comparison = new MotionComparison(PX_PER_M);
   const triangle = new TriangleTracker();
@@ -148,17 +136,13 @@ export function makeFeedbackController(): Stage {
 
   function reset() {
     comparison.cancel();
-    robot.x = START.x;
-    robot.y = START.y;
-    robot.theta = START.theta;
-    particles.reset();
+    Object.assign(robot, TRIANGLE_START);
     trail.reset();
     runIdx = -1;
     blockT = 0;
     isRunning = false;
     elapsed = 0;
     pubAcc = 0;
-    bumpFlash = 0;
     cleared = false;
     lastV = 0;
     lastW = 0;
@@ -172,7 +156,7 @@ export function makeFeedbackController(): Stage {
       ),
       "",
     );
-    refreshProgramUI();
+    bp?.refresh();
   }
 
   function init(ctx: GameContext) {
@@ -278,22 +262,6 @@ export function makeFeedbackController(): Stage {
       },
       click: () => g.sfx.click(),
     });
-    startDrag = setupStartDrag(g, START, {
-      robotR: ROBOT_R,
-      isRunning: () => isRunning,
-      onChange: () => {
-        if (isRunning) return;
-        robot.x = START.x;
-        robot.y = START.y;
-        robot.theta = START.theta;
-        trail.reset();
-      },
-      statusOn: t("fb_controller.move_start_on"),
-      statusOff: t("fb_controller.move_start_off"),
-    });
-    // Keep the start pose identical to the feedforward triangle lesson.
-    startDrag.dispose();
-    startDrag = null;
 
     reset();
   }
@@ -303,15 +271,8 @@ export function makeFeedbackController(): Stage {
     if (editorEl) editorEl.style.display = "none";
     practice?.dispose();
     practice = null;
-    startDrag?.dispose();
-    startDrag = null;
     bp?.dispose();
     bp = null;
-  }
-
-  // refreshProgramUI, paramsOf, setupPalette, and defaultBlock now live in lib/block_program.
-  function refreshProgramUI() {
-    bp?.refresh();
   }
 
   function onRun() {
@@ -320,14 +281,10 @@ export function makeFeedbackController(): Stage {
       return;
     }
     runCount++;
-    robot.x = START.x;
-    robot.y = START.y;
-    robot.theta = START.theta;
-    particles.reset();
+    Object.assign(robot, TRIANGLE_START);
     trail.reset();
     elapsed = 0;
     g.ghost.startRecording();
-    bumpFlash = 0;
     cleared = false;
     triangle.reset(robot.x, robot.y);
     runtime = program.map(makeRuntime);
@@ -339,7 +296,7 @@ export function makeFeedbackController(): Stage {
     setStatusBadge("running", "running");
     g.sfx.click();
     g.setStatus(t("block.running_feedback", { n: runtime.length }), "");
-    refreshProgramUI();
+    bp?.refresh();
   }
 
   function onStop() {
@@ -350,7 +307,7 @@ export function makeFeedbackController(): Stage {
     lastW = 0;
     setStatusBadge("aborted", "error");
     g.setStatus(t("block.stop_aborted"), "var(--warn)");
-    refreshProgramUI();
+    bp?.refresh();
   }
 
   function programDone() {
@@ -358,7 +315,7 @@ export function makeFeedbackController(): Stage {
     lastV = 0;
     lastW = 0;
     setStatusBadge("done", "success");
-    refreshProgramUI();
+    bp?.refresh();
 
     // Practice mode: update state only, without showing the clear screen.
     if (practice?.isActive()) {
@@ -372,7 +329,6 @@ export function makeFeedbackController(): Stage {
       return;
     }
 
-    // Mission mode: award three stars after all three block types are used.
     const result = triangle.result(robot.x, robot.y);
     cleared = finishTriangleLesson(g, result, elapsed, program.length);
     setStatusBadge(
@@ -382,17 +338,12 @@ export function makeFeedbackController(): Stage {
   }
 
   function update(dt: number) {
-    particles.update(dt);
     if (cleared) return;
     elapsed += dt;
-    if (bumpFlash > 0) bumpFlash = Math.max(0, bumpFlash - dt);
-
-    // START movement mode: move START with the gamepad, WASD, or arrow keys.
-    startDrag?.tick(dt, W, H);
 
     if (!isRunning) {
       g.setHud([
-        `mode:    ${startDrag?.isMoveMode() ? "moving START (WASD / arrows / pad)" : "feedback editor"}`,
+        "mode:    feedback editor",
         `pose:    ${formatPose({ ...robot, theta: -robot.theta }, { pxPerM: PX_PER_M })}`,
         `blocks:  ${program.length}`,
         practice?.isActive()
@@ -428,7 +379,7 @@ export function makeFeedbackController(): Stage {
       }
       blockT = 0;
       runtime[runIdx].start(robot.x, robot.y, -robot.theta);
-      refreshProgramUI();
+      bp?.refresh();
     } else {
       // Physics: theta += w*dt, x/y += v * cos/sin(theta).
       // Convert ROS yaw (counter-clockwise positive) to Canvas rotation.
@@ -488,19 +439,14 @@ export function makeFeedbackController(): Stage {
     drawGrid(c);
     if (!practice?.isActive()) drawTriangleCourse(c);
 
-    // Start marker; lib/start_drag handles dragging, MOVE-START, and arrow rendering.
-    startDrag?.draw(c);
-
-    // Trail.
     trail.draw(c, 0.65);
-    particles.draw(c);
 
     g.ghost.draw(c, elapsed, elapsed);
 
     c.save();
     c.translate(robot.x, robot.y);
     c.rotate(robot.theta);
-    drawRobotBody(c, bumpFlash, elapsed);
+    drawRobotBody(c, 0, elapsed);
     drawRobotLabel(c);
     c.restore();
 

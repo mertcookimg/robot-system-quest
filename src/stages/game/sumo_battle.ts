@@ -25,10 +25,11 @@ import { Particles } from "../../lib/particles";
 import { teleop } from "../../lib/teleop";
 import { formatPose, formatTwist } from "../../lib/hud";
 import { defineRos2Concept, state, topic } from "../../lib/ros2_concept";
-import { t, tx, onLangChange } from "../../i18n";
+import { t, tx } from "../../i18n";
+import { sumoStars } from "../../lib/game_stars";
 import { defineStage } from "../../core/stage_def";
 import * as twoPlayer from "../../lib/two_player";
-import { makeOverlayPanel, type OverlayPanelHandle } from "../../lib/overlay_panel";
+import { makeMatchControls, type Difficulty } from "../../lib/match_controls";
 
 const PX_PER_M = 100;
 const ROBOT_R = 16;
@@ -44,8 +45,6 @@ const START_E = { x: RING.x + 120, y: RING.y, theta: Math.PI };
 
 type AiState = "approach" | "windup" | "charge" | "recover";
 
-type Difficulty = "easy" | "normal" | "hard";
-
 interface DifficultyParams {
   approachSpd: number; // px/s while circling toward the player
   chargeSpd: number; // px/s during the dash
@@ -53,7 +52,6 @@ interface DifficultyParams {
   cdMin: number; // seconds between charges (min)
   cdRand: number; // + random(0..cdRand)
   chargeResist: number; // knockback multiplier while charging (lower = firmer)
-  clearStars: number; // star cap for a 1P win at this difficulty
 }
 
 const DIFFICULTY: Record<Difficulty, DifficultyParams> = {
@@ -64,7 +62,6 @@ const DIFFICULTY: Record<Difficulty, DifficultyParams> = {
     cdMin: 2.0,
     cdRand: 1.2,
     chargeResist: 0.75,
-    clearStars: 1,
   },
   normal: {
     approachSpd: 110,
@@ -73,7 +70,6 @@ const DIFFICULTY: Record<Difficulty, DifficultyParams> = {
     cdMin: 1.1,
     cdRand: 1.0,
     chargeResist: 0.55,
-    clearStars: 2,
   },
   hard: {
     approachSpd: 135,
@@ -82,7 +78,6 @@ const DIFFICULTY: Record<Difficulty, DifficultyParams> = {
     cdMin: 0.7,
     cdRand: 0.7,
     chargeResist: 0.4,
-    clearStars: 3,
   },
 };
 
@@ -115,11 +110,7 @@ export function makeSumoBattle(): Stage {
   let bumpCd = 0;
   let bumpFlash = 0;
 
-  // 2P toggle / difficulty overlay state (same pattern as tag_chase).
-  let mode2P = false;
-  let difficulty: Difficulty = "normal";
-  let overlayPanel: OverlayPanelHandle | null = null;
-  let disposeLangSync: (() => void) | null = null;
+  const match = makeMatchControls("sumo_battle", { initial: "normal" });
 
   function reset() {
     robot.x = START_P.x;
@@ -146,64 +137,16 @@ export function makeSumoBattle(): Stage {
     bumpFlash = 0;
     twoPlayer.resetEdges();
     g.ghost.startRecording();
-    g.setStatus(t(mode2P ? "sumo_battle.status.fight2p" : "sumo_battle.status.fight"), "");
+    g.setStatus(
+      t(match.twoPlayers ? "sumo_battle.status.fight2p" : "sumo_battle.status.fight"),
+      "",
+    );
   }
 
   function init(ctx: GameContext) {
     g = ctx;
-
-    overlayPanel?.dispose();
-    disposeLangSync?.();
-    const diffLevels: Difficulty[] = ["easy", "normal", "hard"];
-    overlayPanel = makeOverlayPanel(
-      g.overlay,
-      [
-        {
-          kind: "choice",
-          label: () => t("sumo_battle.overlay.players"),
-          choices: [
-            { key: "1p", label: () => t("sumo_battle.overlay.1p") },
-            { key: "2p", label: () => t("sumo_battle.overlay.2p") },
-          ],
-          active: () => (mode2P ? "2p" : "1p"),
-          onSelect: (key) => setMode2P(key === "2p"),
-        },
-        {
-          kind: "choice",
-          label: () => t("sumo_battle.overlay.difficulty"),
-          choices: diffLevels.map((level) => ({
-            key: level,
-            label: () => t(`sumo_battle.overlay.${level}`),
-          })),
-          active: () => difficulty,
-          onSelect: (key) => setDifficulty(key as Difficulty),
-          dividerBefore: true,
-          visible: () => !mode2P,
-        },
-      ],
-      { placement: "dock" },
-    );
-    disposeLangSync = onLangChange(() => overlayPanel?.refresh());
-
-    twoPlayer.installToggleListener();
-    twoPlayer.setActive(true);
+    match.init(g, reset);
     reset();
-  }
-
-  function setMode2P(active: boolean) {
-    if (mode2P === active) return;
-    mode2P = active;
-    overlayPanel?.refresh();
-    g.sfx.click();
-    (g.resetStage ?? reset)();
-  }
-
-  function setDifficulty(d: Difficulty) {
-    if (difficulty === d) return;
-    difficulty = d;
-    overlayPanel?.refresh();
-    g.sfx.click();
-    if (!mode2P) (g.resetStage ?? reset)();
   }
 
   function distFromCenter(p: { x: number; y: number }): number {
@@ -211,7 +154,7 @@ export function makeSumoBattle(): Stage {
   }
 
   function updateEnemy(dt: number) {
-    const params = DIFFICULTY[difficulty];
+    const params = DIFFICULTY[match.difficulty];
     ai.t -= dt;
     ai.cd -= dt;
     const angToP = Math.atan2(robot.y - enemy.y, robot.x - enemy.x);
@@ -302,7 +245,7 @@ export function makeSumoBattle(): Stage {
     const evy = enemySpd * Math.sin(enemy.theta) + enemy.kby;
     const pv = Math.max(0, pvx * nx + pvy * ny);
     const ev = Math.max(0, -(evx * nx + evy * ny));
-    const charging = !mode2P && ai.state === "charge";
+    const charging = !match.twoPlayers && ai.state === "charge";
     const pPower = pv * (boosting ? 1.9 : 1.1);
     const ePower = ev * (charging ? 1.7 : p2Boosting ? 1.9 : 1.0);
 
@@ -314,7 +257,7 @@ export function makeSumoBattle(): Stage {
       bumpCd = 0.25;
       bumpFlash = 0.5;
       // A charging rival plants its feet — harder to shove back.
-      const eResist = charging ? DIFFICULTY[difficulty].chargeResist : 1.0;
+      const eResist = charging ? DIFFICULTY[match.difficulty].chargeResist : 1.0;
       enemy.kbx += nx * (pPower * 1.5 + 50) * eResist;
       enemy.kby += ny * (pPower * 1.5 + 50) * eResist;
       robot.kbx -= nx * (ePower * 1.5 + 50);
@@ -334,7 +277,7 @@ export function makeSumoBattle(): Stage {
     particles.burst(enemy.x, enemy.y, "#075f93", 28);
     g.sfx.victory();
     g.shake(0.6);
-    if (mode2P) {
+    if (match.twoPlayers) {
       g.setStatus(t("sumo_battle.status.p1win"), "var(--ok)");
       const stats =
         `Winner  <b>P1</b><br>` +
@@ -347,13 +290,10 @@ export function makeSumoBattle(): Stage {
       return;
     }
     g.setStatus(t("sumo_battle.status.win"), "var(--ok)");
-    // Time decides the stars, capped by difficulty (hard is the only tier
-    // where a fast bout earns the full 3).
-    const timeStars = elapsed < 20 ? 3 : elapsed < 40 ? 2 : 1;
-    const stars = Math.min(timeStars, DIFFICULTY[difficulty].clearStars);
+    const stars = sumoStars(match.difficulty, elapsed);
     const stats =
       `Time       <b>${elapsed.toFixed(2)} s</b><br>` +
-      `Difficulty <b>${difficulty.toUpperCase()}</b><br>` +
+      `Difficulty <b>${match.difficulty.toUpperCase()}</b><br>` +
       `Pushes     <b>${pushes}</b>`;
     g.awardStars(stars, stats, undefined, { timeSeconds: elapsed });
   }
@@ -363,13 +303,13 @@ export function makeSumoBattle(): Stage {
     particles.update(dt);
     if (bumpCd > 0) bumpCd -= dt;
     if (bumpFlash > 0) bumpFlash = Math.max(0, bumpFlash - dt);
-    if (twoPlayer.pollToggleEdge()) setMode2P(!mode2P);
+    match.pollToggle();
     if (cleared) return;
     elapsed += dt;
 
     // --- Player teleop + boost (LB/RB or Shift).
-    if (mode2P) {
-      const input = twoPlayer.pollP1();
+    if (match.twoPlayers) {
+      const input = match.pollP1();
       const linDir = (input.fwd ? 1 : 0) - (input.back ? 1 : 0);
       const angDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
       boosting = input.boost && stamina > 0 && linDir > 0;
@@ -391,7 +331,7 @@ export function makeSumoBattle(): Stage {
     robot.kbx *= decay;
     robot.kby *= decay;
 
-    const enemySpd = mode2P ? updateEnemyHuman(dt) : updateEnemy(dt);
+    const enemySpd = match.twoPlayers ? updateEnemyHuman(dt) : updateEnemy(dt);
     resolveContact(enemySpd);
 
     // --- Ring out judgement (the referee node watches /odom).
@@ -399,7 +339,7 @@ export function makeSumoBattle(): Stage {
     // frame, the loss stands — you cannot win while out of the ring.
     if (distFromCenter(robot) > RING.r) {
       cleared = true;
-      if (mode2P) {
+      if (match.twoPlayers) {
         particles.burst(robot.x, robot.y, "#be2949", 30, 200);
         g.sfx.victory();
         g.shake(0.6);
@@ -438,11 +378,11 @@ export function makeSumoBattle(): Stage {
     const edgeM = (RING.r - distFromCenter(robot)) / PX_PER_M;
     const gauge = "#".repeat(Math.round(stamina * 10)).padEnd(10, "-");
     g.setHud([
-      `mode:      sumo battle ${mode2P ? "(P1 vs P2)" : `[${difficulty}]`}`,
+      `mode:      sumo battle ${match.twoPlayers ? "(P1 vs P2)" : `[${match.difficulty}]`}`,
       `pose:      ${formatPose(robot, { pxPerM: PX_PER_M })}`,
       `cmd_vel:   ${formatTwist({ v: cmd.lin, w: rosAngularFromCanvas(cmd.ang) }, { pxPerM: PX_PER_M })}`,
       `edge:      ${edgeM.toFixed(2)} m ${edgeM < 0.5 ? "!! DANGER" : ""}`,
-      `rival:     ${mode2P ? "P2 (human)" : ai.state}`,
+      `rival:     ${match.twoPlayers ? "P2 (human)" : ai.state}`,
       `boost:     [${gauge}]`,
     ]);
   }
@@ -501,10 +441,10 @@ export function makeSumoBattle(): Stage {
   }
 
   function drawEnemy(c: CanvasRenderingContext2D) {
-    const flash = !mode2P && ai.state === "windup" && Math.sin(animTime * 22) > 0;
+    const flash = !match.twoPlayers && ai.state === "windup" && Math.sin(animTime * 22) > 0;
     drawSumoOpponent(c, enemy, flash);
     // Boost exhaust behind a boosting P2 rival.
-    if (mode2P && p2Boosting) {
+    if (match.twoPlayers && p2Boosting) {
       c.save();
       c.translate(enemy.x, enemy.y);
       c.rotate(enemy.theta);
@@ -519,7 +459,7 @@ export function makeSumoBattle(): Stage {
       c.restore();
     }
     // Telegraph mark above a winding-up rival.
-    if (!mode2P && ai.state === "windup") {
+    if (!match.twoPlayers && ai.state === "windup") {
       c.save();
       c.fillStyle = stageColor("#925b00");
       c.font = "700 14px ui-monospace, monospace";
@@ -598,25 +538,16 @@ export function makeSumoBattle(): Stage {
     drawRobotLabel(c);
     c.restore();
 
-    drawBoostGauge(c, 12, mode2P ? "P1 BOOST" : "BOOST", stamina, COLORS.ACCENT);
+    drawBoostGauge(c, 12, match.twoPlayers ? "P1 BOOST" : "BOOST", stamina, COLORS.ACCENT);
     // Keep both players' gauges together; the top-right belongs to TIME/BEST.
-    if (mode2P) drawBoostGauge(c, 144, "P2 BOOST", staminaE, "#be2949");
+    if (match.twoPlayers) drawBoostGauge(c, 144, "P2 BOOST", staminaE, "#be2949");
     drawTimer(c, elapsed, g.getBestTime());
     drawHint(
       c,
-      t(mode2P ? "sumo_battle.hint2p" : "sumo_battle.hint", {
+      t(match.twoPlayers ? "sumo_battle.hint2p" : "sumo_battle.hint", {
         pads: twoPlayer.padCount(),
       }),
     );
-  }
-
-  function dispose() {
-    overlayPanel?.dispose();
-    overlayPanel = null;
-    disposeLangSync?.();
-    disposeLangSync = null;
-    twoPlayer.setActive(false);
-    twoPlayer.uninstallToggleListener();
   }
 
   return {
@@ -686,12 +617,13 @@ class SumoReferee(Node):
     update,
     draw,
     reset,
-    dispose,
+    dispose: match.dispose,
   };
 }
 
 export default defineStage({
   mode: "game",
+  localMultiplayer: true,
   order: 9,
   diagram: `
 <svg viewBox="0 0 420 120" role="img" aria-label="robot publishes /robot/odom, sumo referee subscribes and judges ring out">

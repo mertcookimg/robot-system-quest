@@ -17,8 +17,9 @@ import { drawTimer, drawHint, fmtCanvasTwist, COLORS } from "../../lib/draw";
 import { rosAngularFromCanvas } from "../../lib/control_math";
 import { Particles } from "../../lib/particles";
 import { formatPose, formatTwist } from "../../lib/hud";
-import { makeOverlayPanel, type OverlayPanelHandle } from "../../lib/overlay_panel";
-import { t, tx, onLangChange } from "../../i18n";
+import { makeMatchControls } from "../../lib/match_controls";
+import { t, tx } from "../../i18n";
+import { racingStars } from "../../lib/game_stars";
 import * as twoPlayer from "../../lib/two_player";
 import type { PlayerInput } from "../../lib/two_player";
 
@@ -97,9 +98,7 @@ export function makeGrandPrix(): Stage {
   let lastLapPubAcc = 0;
 
   // 2P mode state — opp1 (RED) is taken over by player 2 when active.
-  let mode2P = false;
-  let overlayPanel: OverlayPanelHandle | null = null;
-  let disposeLangSync: (() => void) | null = null;
+  const match = makeMatchControls("racing");
 
   let player!: Racer;
   let opp1!: Racer;
@@ -147,7 +146,7 @@ export function makeGrandPrix(): Stage {
     twoPlayer.resetEdges();
 
     player = makeRacer("YOU", true, "#fef3e8", "#2d2540", "#075f93");
-    if (mode2P) {
+    if (match.twoPlayers) {
       // RED slot is taken over by P2; recolor to amber so P2 reads as "human".
       opp1 = makeRacer("P2", false, "#fcd34d", "#7c2d12", "#fff7ed", true);
     } else {
@@ -185,39 +184,8 @@ export function makeGrandPrix(): Stage {
 
   function init(ctx: GameContext) {
     g = ctx;
-
-    // Overlay panel: 1P / 2P toggle (mouse-clickable; pad-Y / key-2 also work).
-    overlayPanel?.dispose();
-    disposeLangSync?.();
-    overlayPanel = makeOverlayPanel(
-      g.overlay,
-      [
-        {
-          kind: "choice",
-          label: () => t("racing.overlay.players"),
-          choices: [
-            { key: "1p", label: () => t("racing.overlay.1p") },
-            { key: "2p", label: () => t("racing.overlay.2p") },
-          ],
-          active: () => (mode2P ? "2p" : "1p"),
-          onSelect: (key) => setMode2P(key === "2p"),
-        },
-      ],
-      { placement: "dock" },
-    );
-    disposeLangSync = onLangChange(() => overlayPanel?.refresh());
-
-    twoPlayer.installToggleListener();
-    twoPlayer.setActive(true);
+    match.init(g, reset);
     reset();
-  }
-
-  function setMode2P(active: boolean) {
-    if (mode2P === active) return;
-    mode2P = active;
-    overlayPanel?.refresh();
-    g.sfx.click();
-    (g.resetStage ?? reset)();
   }
 
   // Closest-point info to the center line.
@@ -429,7 +397,7 @@ export function makeGrandPrix(): Stage {
 
   function update(dt: number) {
     // Toggle 1P/2P even during countdown.
-    if (twoPlayer.pollToggleEdge()) setMode2P(!mode2P);
+    match.pollToggle();
 
     particles.update(dt);
     if (lapWarningT > 0) lapWarningT = Math.max(0, lapWarningT - dt);
@@ -451,8 +419,8 @@ export function makeGrandPrix(): Stage {
     elapsed += dt;
 
     // Arrows alias WASD in 1P and belong exclusively to P2 in local multiplayer.
-    humanStep(player, twoPlayer.pollP1({ arrowKeys: !mode2P }), dt);
-    if (mode2P) {
+    humanStep(player, match.pollP1(), dt);
+    if (match.twoPlayers) {
       humanStep(opp1, twoPlayer.pollP2(), dt);
     } else {
       aiStep(opp1, dt);
@@ -465,7 +433,7 @@ export function makeGrandPrix(): Stage {
     // Race-finish check: triggered by EITHER human player completing all laps.
     let finisher: Racer | null = null;
     if (player.lap >= TOTAL_LAPS && !player.finishedAt) finisher = player;
-    else if (mode2P && opp1.lap >= TOTAL_LAPS && !opp1.finishedAt) finisher = opp1;
+    else if (match.twoPlayers && opp1.lap >= TOTAL_LAPS && !opp1.finishedAt) finisher = opp1;
 
     if (finisher) {
       finisher.finishedAt = elapsed;
@@ -474,7 +442,7 @@ export function makeGrandPrix(): Stage {
       const ranked = rankRacers();
       let stars: number;
       let stats: string;
-      if (mode2P) {
+      if (match.twoPlayers) {
         const winner = finisher === player ? "P1" : "P2";
         const margin = Math.abs(player.progress - opp1.progress);
         stars = margin > 0.4 ? 3 : margin > 0.15 ? 2 : 1;
@@ -484,7 +452,7 @@ export function makeGrandPrix(): Stage {
           `${t("racing.result.laps")} <b>${finisher.lap}</b> / ${TOTAL_LAPS}`;
       } else {
         const pos = ranked.findIndex((r) => r.isPlayer) + 1;
-        stars = pos === 1 ? 3 : pos === 2 ? 2 : 1;
+        stars = racingStars(pos, elapsed);
         stats =
           `${t("racing.result.time")} <b>${elapsed.toFixed(2)} s</b><br>` +
           `${t("racing.result.position")} <b>${posLabel(pos)}</b> / ${racers.length}<br>` +
@@ -493,7 +461,7 @@ export function makeGrandPrix(): Stage {
       g.shake(0.7);
       particles.burst(finisher.x, finisher.y, COLORS.OK, 50);
       // A local 2P race is not P1's time trial: never save it as a record.
-      const record = !mode2P;
+      const record = !match.twoPlayers;
       const timeSeconds = elapsed;
       g.setTimeout(() => {
         g.sfx.clear();
@@ -508,7 +476,7 @@ export function makeGrandPrix(): Stage {
     if (pubAcc > 1 / 12) {
       pubAcc = 0;
       g.publish("/cmd_vel", fmtCanvasTwist(player.v / BASE_LIN, player.w));
-      if (mode2P) {
+      if (match.twoPlayers) {
         g.publish("/p2/cmd_vel", fmtCanvasTwist(opp1.v / BASE_LIN, opp1.w));
       }
       g.publish(
@@ -544,7 +512,7 @@ export function makeGrandPrix(): Stage {
       `position: ${posLabel(pos)} / ${racers.length}`,
       `boost P1: ${"█".repeat(Math.round(player.boostMeter / 10)).padEnd(10, "·")}  ${player.boosting ? "ON" : "  "}`,
     ];
-    if (mode2P) {
+    if (match.twoPlayers) {
       hudLines.push(
         `boost P2: ${"█".repeat(Math.round(opp1.boostMeter / 10)).padEnd(10, "·")}  ${opp1.boosting ? "ON" : "  "}`,
       );
@@ -600,7 +568,7 @@ export function makeGrandPrix(): Stage {
     drawTimer(ctx, elapsed, g.getBestTime());
     drawHint(
       ctx,
-      t(mode2P ? "racing.hint2p" : "racing.hint", {
+      t(match.twoPlayers ? "racing.hint2p" : "racing.hint", {
         pads: twoPlayer.padCount(),
       }),
     );
@@ -893,7 +861,7 @@ export function makeGrandPrix(): Stage {
   }
 
   function drawBoostBar(ctx: CanvasRenderingContext2D) {
-    if (mode2P) {
+    if (match.twoPlayers) {
       drawBoostBarFor(ctx, opp1, "BOOST P2  [RShift / pad-2 trigger]", H - 22);
       drawBoostBarFor(ctx, player, "BOOST P1  [Shift / X / pad trigger]", H - 50);
     } else {
@@ -976,15 +944,6 @@ export function makeGrandPrix(): Stage {
     ctx.restore();
   }
 
-  function dispose() {
-    overlayPanel?.dispose();
-    overlayPanel = null;
-    disposeLangSync?.();
-    disposeLangSync = null;
-    twoPlayer.setActive(false);
-    twoPlayer.uninstallToggleListener();
-  }
-
   return {
     id: "racing",
     name: "Racing",
@@ -1036,13 +995,13 @@ class Racer(Node):
             "/opponent_red",
             "/opponent_lime",
             "/race_director",
-            ...(mode2P ? ["/p2"] : []),
+            ...(match.twoPlayers ? ["/p2"] : []),
           ];
         },
         get topics() {
           return [
             { name: "/cmd_vel", type: "geometry_msgs/msg/Twist", pub: ["/player"], sub: [] },
-            ...(mode2P
+            ...(match.twoPlayers
               ? [
                   {
                     name: "/p2/cmd_vel",
@@ -1069,7 +1028,7 @@ class Racer(Node):
               name: "/race/path",
               type: "nav_msgs/msg/Path",
               pub: ["/race_director"],
-              sub: [...(mode2P ? [] : ["/opponent_red"]), "/opponent_lime"],
+              sub: [...(match.twoPlayers ? [] : ["/opponent_red"]), "/opponent_lime"],
             },
           ];
         },
@@ -1079,12 +1038,13 @@ class Racer(Node):
     update,
     draw,
     reset,
-    dispose,
+    dispose: match.dispose,
   };
 }
 
 export default defineStage({
   mode: "game",
+  localMultiplayer: true,
   order: 5,
   diagram: `
 <svg viewBox="0 0 420 120" role="img" aria-label="action client sends goal, server streams feedback and result">
@@ -1123,8 +1083,8 @@ export default defineStage({
       en: "Nav2's FollowPath is implemented as an Action: send a Goal, receive progress Feedback while it runs, then get a final Result. Racing means tracking a fixed path as fast as possible.",
     },
     goal: {
-      ja: "1PではWASD / 矢印キーで操縦し、左ShiftまたはXでブーストします。各周でCP1→CP2→CP3を順に通過し、3周を完走しましょう。\n1Pは完走でクリアし、1位で★3、2位で★2、3位で★1です。2Pは先に3周を終えたプレイヤーの勝ちです。",
-      en: "In 1P, drive with WASD / arrows and boost with left Shift or X. Pass CP1→CP2→CP3 in order on each lap and complete 3 laps.\nIn 1P, finishing clears the stage: 1st earns ★3, 2nd ★2, and 3rd ★1. In 2P, the first human player to finish 3 laps wins.",
+      ja: "1PではWASD / 矢印キーで操縦し、左ShiftまたはXでブーストします。各周でCP1→CP2→CP3を順に通過し、3周を完走しましょう。\n1Pは完走でクリアし、順位とタイムで星が決まります。2Pは先に3周を終えたプレイヤーの勝ちです。",
+      en: "In 1P, drive with WASD / arrows and boost with left Shift or X. Pass CP1→CP2→CP3 in order on each lap and complete 3 laps.\nIn 1P, finishing clears the stage. Rank and time determine your stars. In 2P, the first human player to finish 3 laps wins.",
     },
     first: {
       ja: "2キー、P1のゲームパッドのY、または対戦モードボタンで1P/2Pを切り替えます。キーボードはP1がWASD＋左Shift/X、P2が矢印＋右Shiftです。ゲームパッドは各プレイヤーが左スティックで走行し、LB/RBでブーストします。",

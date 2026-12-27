@@ -18,11 +18,17 @@ export function mountLabCompletion(onClose: (event: Event) => void): () => void 
   };
 }
 
-/** In the single-column layout, starting an experiment can leave the board above the controls. */
+/** Starting playback may move the controls while a sticky board remains in view. */
 export function revealLabScene(canvas: HTMLCanvasElement): void {
   const { top, bottom } = canvas.getBoundingClientRect();
-  if (top < 0 || bottom > window.innerHeight)
-    canvas.scrollIntoView({ block: "start", behavior: "instant" });
+  const workbench = canvas.closest<HTMLElement>(".lab-workbench");
+  const bounds = workbench?.getBoundingClientRect();
+  if (
+    top < 0 ||
+    bottom > window.innerHeight ||
+    (bounds && (bounds.top < 0 || bounds.bottom > window.innerHeight))
+  )
+    (workbench ?? canvas).scrollIntoView({ block: "start", behavior: "instant" });
 }
 
 /** Share one responsive region for the robot and its nearby experiment controls. */

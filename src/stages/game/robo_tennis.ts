@@ -12,11 +12,12 @@ import { drawCanvasLabel } from "../../lib/canvas_text";
 import { H, W, type GameContext, type Stage } from "../../types";
 import { DEFAULT_ROBOT_COLOR, getRobotColor } from "../../core/robot_color";
 import { defineStage } from "../../core/stage_def";
-import { onLangChange, t, tx } from "../../i18n";
+import { t, tx } from "../../i18n";
+import { tennisStars } from "../../lib/game_stars";
 import { clearBackground, drawHint, drawRobotBody } from "../../lib/draw";
 import { Particles } from "../../lib/particles";
 import { defineRos2Concept, state, topic } from "../../lib/ros2_concept";
-import { makeOverlayPanel, type OverlayPanelHandle } from "../../lib/overlay_panel";
+import { makeMatchControls, type Difficulty } from "../../lib/match_controls";
 import * as twoPlayer from "../../lib/two_player";
 import { isStageInteractionBlocked } from "../../lib/input_guard";
 import {
@@ -40,8 +41,6 @@ const MOVE_SPEED = 205;
 const TARGET_GAMES = 2;
 const GRAVITY = 540;
 const SWING_WINDOW = 0.24;
-
-type Difficulty = "easy" | "normal" | "hard";
 
 // Only the computer opponent uses these settings. Hard preserves the original AI.
 const AI_LEVELS = {
@@ -107,6 +106,7 @@ interface TennisBall {
 
 export function makeRoboTennis(): Stage {
   let g!: GameContext;
+  const match = makeMatchControls("robo_tennis", { initial: "easy" });
   const particles = new Particles();
   const player: Robot = { x: 132, y: 247, swing: 0, hitCooldown: 0 };
   const ai: Robot = { x: 668, y: 247, swing: 0, hitCooldown: 0 };
@@ -143,14 +143,30 @@ export function makeRoboTennis(): Stage {
   let pointText = "";
   let pointWinner: Side | null = null;
   let pubAcc = 0;
-  let mode2P = false;
-  let difficulty: Difficulty = "easy";
   let aiReactionTimer = 0;
-  let overlayPanel: OverlayPanelHandle | null = null;
-  let disposeLangSync: (() => void) | null = null;
+
   let pointerActionPending = false;
-  let onPointerMove: ((event: PointerEvent) => void) | null = null;
-  let onPointerDown: ((event: PointerEvent) => void) | null = null;
+
+  function movePlayerToPointer(event: PointerEvent): void {
+    if (phase === "ready" && servingSide() === "player") return;
+    const rect = g.canvas.getBoundingClientRect();
+    const x = ((event.clientX - rect.left) / rect.width) * W;
+    const y = ((event.clientY - rect.top) / rect.height) * H;
+    player.x = Math.max(COURT.x + 28, Math.min(NET_X - 42, x));
+    player.y = Math.max(COURT.y + 24, Math.min(COURT.y + COURT.h - 24, y));
+  }
+
+  function onPointerMove(event: PointerEvent): void {
+    if (isStageInteractionBlocked()) return;
+    if (event.pointerType === "mouse") movePlayerToPointer(event);
+  }
+
+  function onPointerDown(event: PointerEvent): void {
+    if (isStageInteractionBlocked()) return;
+    event.preventDefault();
+    movePlayerToPointer(event);
+    pointerActionPending = true;
+  }
 
   function clearPendingPointerAction(): void {
     pointerActionPending = false;
@@ -200,78 +216,12 @@ export function makeRoboTennis(): Stage {
 
   function init(ctx: GameContext): void {
     g = ctx;
-    overlayPanel?.dispose();
-    disposeLangSync?.();
-    overlayPanel = makeOverlayPanel(
-      g.overlay,
-      [
-        {
-          kind: "choice",
-          label: () => t("robo_tennis.overlay.players"),
-          choices: [
-            { key: "1p", label: () => t("robo_tennis.overlay.1p") },
-            { key: "2p", label: () => t("robo_tennis.overlay.2p") },
-          ],
-          active: () => (mode2P ? "2p" : "1p"),
-          onSelect: (key) => setMode2P(key === "2p"),
-        },
-        {
-          kind: "choice",
-          label: () => t("robo_tennis.overlay.difficulty"),
-          choices: [
-            { key: "easy", label: () => t("robo_tennis.overlay.easy") },
-            { key: "normal", label: () => t("robo_tennis.overlay.normal") },
-            { key: "hard", label: () => t("robo_tennis.overlay.hard") },
-          ],
-          active: () => difficulty,
-          visible: () => !mode2P,
-          dividerBefore: true,
-          onSelect: (key) => {
-            if (key !== "easy" && key !== "normal" && key !== "hard") return;
-            if (difficulty === key) return;
-            difficulty = key;
-            overlayPanel?.refresh();
-            g.sfx.click();
-            (g.resetStage ?? reset)();
-          },
-        },
-      ],
-      { placement: "dock" },
-    );
-    disposeLangSync = onLangChange(() => overlayPanel?.refresh());
-    twoPlayer.installToggleListener();
-    twoPlayer.setActive(true);
-    const movePlayerToPointer = (event: PointerEvent): void => {
-      if (phase === "ready" && servingSide() === "player") return;
-      const rect = g.canvas.getBoundingClientRect();
-      const x = ((event.clientX - rect.left) / rect.width) * W;
-      const y = ((event.clientY - rect.top) / rect.height) * H;
-      player.x = Math.max(COURT.x + 28, Math.min(NET_X - 42, x));
-      player.y = Math.max(COURT.y + 24, Math.min(COURT.y + COURT.h - 24, y));
-    };
-    onPointerMove = (event) => {
-      if (isStageInteractionBlocked()) return;
-      if (event.pointerType === "mouse") movePlayerToPointer(event);
-    };
-    onPointerDown = (event) => {
-      if (isStageInteractionBlocked()) return;
-      event.preventDefault();
-      movePlayerToPointer(event);
-      pointerActionPending = true;
-    };
+    match.init(g, reset);
     g.canvas.addEventListener("pointermove", onPointerMove);
     g.canvas.addEventListener("pointerdown", onPointerDown);
     window.addEventListener("blur", clearPendingPointerAction);
     document.addEventListener("visibilitychange", onVisibilityChange);
     reset();
-  }
-
-  function setMode2P(active: boolean): void {
-    if (mode2P === active) return;
-    mode2P = active;
-    overlayPanel?.refresh();
-    g.sfx.click();
-    (g.resetStage ?? reset)();
   }
 
   function prepareServe(secondServe = false): void {
@@ -302,6 +252,11 @@ export function makeRoboTennis(): Stage {
     return (scorePlayer + scoreAi) % 2 === 0 ? "player" : "ai";
   }
 
+  function sideLabel(side: Side): string {
+    if (side === "player") return match.twoPlayers ? "P1" : "YOU";
+    return match.twoPlayers ? "P2" : "AI";
+  }
+
   function serve(side: Side): void {
     if (phase !== "ready" || side !== servingSide()) return;
     phase = "rally";
@@ -310,8 +265,9 @@ export function makeRoboTennis(): Stage {
     ball.x = server.x + dir * 30;
     ball.y = server.y;
     ball.z = 42;
-    ball.vz = side === "ai" && !mode2P ? AI_LEVELS[difficulty].serveLift : 190;
-    if (side === "player" && !mode2P) aiReactionTimer = AI_LEVELS[difficulty].reactionTime;
+    ball.vz = side === "ai" && !match.twoPlayers ? AI_LEVELS[match.difficulty].serveLift : 190;
+    if (side === "player" && !match.twoPlayers)
+      aiReactionTimer = AI_LEVELS[match.difficulty].reactionTime;
     const flightTime = (ball.vz + Math.sqrt(ball.vz * ball.vz + 2 * GRAVITY * ball.z)) / GRAVITY;
     const targetX = NET_X + dir * SERVICE_DEPTH * 0.6;
     ball.vx = (targetX - ball.x) / flightTime;
@@ -334,22 +290,35 @@ export function makeRoboTennis(): Stage {
   function finish(): void {
     phase = "finished";
     const won = scorePlayer > scoreAi;
-    const stars = mode2P ? (won ? 3 : 2) : won && scoreAi === 0 ? 3 : won ? 2 : 1;
+    const stars = match.twoPlayers
+      ? won
+        ? 3
+        : 2
+      : tennisStars(match.difficulty, scorePlayer - scoreAi);
     g.setStatus(
       won ? t("robo_tennis.status.win") : t("robo_tennis.status.lose"),
       won ? "var(--ok)" : "var(--warn)",
     );
+    if (!stars) {
+      g.crash(
+        tx(
+          `試合に敗れました（${scorePlayer}対${scoreAi}）。次は2ゲーム先取を目指そう`,
+          `Lost ${scorePlayer}–${scoreAi}. Win two games to clear.`,
+        ),
+      );
+      return;
+    }
     if (won) {
       particles.burst(player.x, player.y, "#087764", 42, 280);
       g.sfx.victory();
     }
     g.awardStars(
       stars,
-      `${t("robo_tennis.stats.score")} <b>${scorePlayer} - ${scoreAi}</b> ${mode2P ? "(P1 - P2)" : "(YOU - AI)"}<br>` +
+      `${t("robo_tennis.stats.score")} <b>${scorePlayer} - ${scoreAi}</b> (${sideLabel("player")} - ${sideLabel("ai")})<br>` +
         `${t("robo_tennis.stats.rally")} <b>${bestRally}</b><br>` +
         `${t("robo_tennis.stats.time")} <b>${elapsed.toFixed(1)} s</b>`,
       undefined,
-      { record: !mode2P },
+      { record: !match.twoPlayers },
     );
   }
 
@@ -405,7 +374,7 @@ export function makeRoboTennis(): Stage {
     phaseTimer = 1.25;
     pointWinner = winner;
     const gameWon = registerTennisPoint(winner);
-    const winnerLabel = winner === "player" ? (mode2P ? "P1" : "YOU") : mode2P ? "P2" : "AI";
+    const winnerLabel = sideLabel(winner);
     pointText = gameWon
       ? `${t("robo_tennis.result.game")} ${winnerLabel}`
       : `${reason} · ${winnerLabel} POINT`;
@@ -462,7 +431,8 @@ export function makeRoboTennis(): Stage {
     ball.lastHitter = side;
     ball.bounces = 0;
     lastShotWasServe = false;
-    if (side === "player" && !mode2P) aiReactionTimer = AI_LEVELS[difficulty].reactionTime;
+    if (side === "player" && !match.twoPlayers)
+      aiReactionTimer = AI_LEVELS[match.difficulty].reactionTime;
     ball.x = robot.x + dir * 26;
     robot.swing = 0;
     rallyHits++;
@@ -498,7 +468,7 @@ export function makeRoboTennis(): Stage {
 
   function updateAi(dt: number): void {
     if (phase === "ready" && servingSide() === "ai") return;
-    const settings = AI_LEVELS[difficulty];
+    const settings = AI_LEVELS[match.difficulty];
     aiReactionTimer = Math.max(0, aiReactionTimer - dt);
     const homeX = COURT.x + COURT.w - 90;
     let targetX = homeX;
@@ -643,7 +613,7 @@ export function makeRoboTennis(): Stage {
     // Terminal input capture keeps simulation updates running, so discard queued
     // pointer actions before they can be consumed by this frame.
     if (isStageInteractionBlocked()) clearPendingPointerAction();
-    if (twoPlayer.pollToggleEdge()) setMode2P(!mode2P);
+    match.pollToggle();
     animTime += dt;
     particles.update(dt);
     if (player.swing > 0) player.swing = Math.max(0, player.swing - dt);
@@ -655,19 +625,19 @@ export function makeRoboTennis(): Stage {
 
     if (phase === "ready") {
       const side = servingSide();
-      const isHumanServer = side === "player" || mode2P;
+      const isHumanServer = side === "player" || match.twoPlayers;
       const laneDirection = serveFromTop ? 1 : -1;
       const targetOffset = isHumanServer ? 55 + Math.sin(animTime * 2.6) * 78 : 55;
       serveTargetY = COURT.y + COURT.h / 2 + laneDirection * targetOffset;
     }
 
-    const polledP1 = twoPlayer.pollP1({ arrowKeys: !mode2P });
+    const polledP1 = match.pollP1();
     const p1Input = pointerActionPending
       ? { ...polledP1, action: true, actionEdge: true }
       : polledP1;
     pointerActionPending = false;
     updateHuman("player", player, p1Input, dt);
-    if (mode2P) {
+    if (match.twoPlayers) {
       const p2Input = twoPlayer.pollP2();
       updateHuman("ai", ai, p2Input, dt);
     } else {
@@ -682,7 +652,7 @@ export function makeRoboTennis(): Stage {
       ball.y = server.y;
       phaseTimer = Math.max(0, phaseTimer - dt);
       if (phaseTimer <= 0) {
-        if (side === "ai" && !mode2P) serve("ai");
+        if (side === "ai" && !match.twoPlayers) serve("ai");
         else
           g.setStatus(
             serveAttempt === 0
@@ -715,9 +685,9 @@ export function makeRoboTennis(): Stage {
       );
     }
     g.setHud([
-      `GAMES  ${mode2P ? "P1" : "YOU"} ${scorePlayer} - ${scoreAi} ${mode2P ? "P2" : "AI"}`,
+      `GAMES  ${sideLabel("player")} ${scorePlayer} - ${scoreAi} ${sideLabel("ai")}`,
       `POINT  ${pointDisplay("player")} - ${pointDisplay("ai")}`,
-      `SERVE  ${servingSide() === "player" ? (mode2P ? "P1" : "YOU") : mode2P ? "P2" : "AI"} · ${serveAttempt === 0 ? "1ST" : "2ND"}`,
+      `SERVE  ${sideLabel(servingSide())} · ${serveAttempt === 0 ? "1ST" : "2ND"}`,
       `RALLY  ${rallyHits}`,
       `BALL   z=${(ball.z / 100).toFixed(2)} m`,
       `TRACK  (${Math.round(ball.x)}, ${Math.round(ball.y)})`,
@@ -879,12 +849,7 @@ export function makeRoboTennis(): Stage {
     c.font = "800 8px ui-monospace, monospace";
     c.textAlign = "center";
     c.textBaseline = "alphabetic";
-    drawCanvasLabel(
-      c,
-      side === "player" ? (mode2P ? "P1" : "YOU") : mode2P ? "P2" : "AI",
-      robot.x,
-      robot.y + 34,
-    );
+    drawCanvasLabel(c, sideLabel(side), robot.x, robot.y + 34);
   }
 
   function drawBall(c: CanvasRenderingContext2D): void {
@@ -935,11 +900,11 @@ export function makeRoboTennis(): Stage {
     c.fillStyle = stageColor("#075f93");
     c.font = "900 17px ui-monospace, monospace";
     c.textAlign = "left";
-    c.fillText(`${mode2P ? "P1" : "YOU"}  G${scorePlayer}  ${pointDisplay("player")}`, 34, 39);
+    c.fillText(`${sideLabel("player")}  G${scorePlayer}  ${pointDisplay("player")}`, 34, 39);
     c.fillStyle = stageColor("#586a82");
     c.fillText("—", 174, 39);
     c.fillStyle = stageColor("#b22c7a");
-    c.fillText(`${pointDisplay("ai")}  G${scoreAi}  ${mode2P ? "P2" : "AI"}`, 202, 39);
+    c.fillText(`${pointDisplay("ai")}  G${scoreAi}  ${sideLabel("ai")}`, 202, 39);
     c.fillStyle = stageColor("#172b4d");
     c.font = "700 9px ui-monospace, monospace";
     c.fillText("BEST OF 3 GAMES", 34, 58);
@@ -981,23 +946,16 @@ export function makeRoboTennis(): Stage {
     drawBall(c);
     particles.draw(c);
     drawHud(c);
-    drawHint(c, t(mode2P ? "robo_tennis.hint2p" : "robo_tennis.hint"));
+    drawHint(c, t(match.twoPlayers ? "robo_tennis.hint2p" : "robo_tennis.hint"));
   }
 
   function dispose(): void {
-    overlayPanel?.dispose();
-    overlayPanel = null;
-    disposeLangSync?.();
-    disposeLangSync = null;
-    twoPlayer.setActive(false);
-    twoPlayer.uninstallToggleListener();
-    if (onPointerMove) g.canvas.removeEventListener("pointermove", onPointerMove);
-    if (onPointerDown) g.canvas.removeEventListener("pointerdown", onPointerDown);
+    match.dispose();
+    g?.canvas.removeEventListener("pointermove", onPointerMove);
+    g?.canvas.removeEventListener("pointerdown", onPointerDown);
     window.removeEventListener("blur", clearPendingPointerAction);
     document.removeEventListener("visibilitychange", onVisibilityChange);
     clearPendingPointerAction();
-    onPointerMove = null;
-    onPointerDown = null;
   }
 
   return {
@@ -1048,6 +1006,7 @@ export function makeRoboTennis(): Stage {
 
 export default defineStage({
   mode: "game",
+  localMultiplayer: true,
   order: 14,
   diagram: `
 <svg viewBox="0 0 420 120" role="img" aria-label="ball tracker publishes a 3D pose to two tennis robots">

@@ -88,20 +88,10 @@ export const JA: Record<string, string> = {
   "block.running_feedback": "フィードバック制御を実行中（{n}ブロック）",
   "block.running_lidar": "LiDAR障害物回避を実行中（{n}ブロック）",
 
-  // ── feedforward_controller ──
-  "ff_controller.move_start_on":
-    "✋ START位置の移動 ON — WASD / 矢印キー / ゲームパッドで動かし、もう一度押して確定",
-  "ff_controller.move_start_off": "START位置を確定。RUNでその位置から再生",
-
   // ── feedforward_mission ──
   "ff_mission.tip": "ブロックを並べて▶ RUN",
   "ff_mission.hint": "ブロックを編集 → ▶ RUN / Rで位置をリセット",
   "ff_mission.palette_hint": "geometry_msgs/msg/Twistをduration秒間publish",
-
-  // ── feedback_controller ──
-  "fb_controller.move_start_on":
-    "✋ START位置の移動 ON — WASD / 矢印キー / ゲームパッドで動かし、もう一度押して確定",
-  "fb_controller.move_start_off": "START位置を確定。RUNでその位置から再生",
 
   // ── feedback_mission ──
   "fb_mission.tip": "feedforward_missionと同じ問題をフィードバック制御で解こう",

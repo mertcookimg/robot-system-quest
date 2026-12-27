@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import test, { before, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { Window } from "happy-dom";
-import { createServer, type ViteDevServer } from "vite";
+import { TestBrowser, DOM_GLOBALS, loadPageBody } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 import type { Stage } from "../src/types";
 
-let browser: Window;
+let browser: TestBrowser;
 let server: ViteDevServer;
+let registry: typeof import("../src/core/stage_def");
 let modes: typeof import("../src/core/modes");
 let menu: typeof import("../src/core/stage_menu");
 let language: typeof import("../src/i18n");
@@ -16,57 +16,38 @@ let clear: typeof import("../src/core/clear_overlay");
 let stages: Stage[];
 let selected = "pubsub_builder";
 let loaded: string[] = [];
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 const element = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
 const cards = () => [...document.querySelectorAll<HTMLButtonElement>(".stage-pill")];
 
 before(async () => {
-  browser = new Window({ url: "http://localhost/" });
-  for (const key of [
-    "window",
-    "document",
-    "navigator",
-    "location",
-    "history",
-    "localStorage",
-    "HTMLElement",
-    "HTMLButtonElement",
-    "HTMLCanvasElement",
-    "Event",
-    "CustomEvent",
-    "KeyboardEvent",
-    "IntersectionObserver",
-    "ResizeObserver",
-    "MutationObserver",
-    "getComputedStyle",
-    "matchMedia",
-    "requestAnimationFrame",
-    "cancelAnimationFrame",
-  ]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    let value = key === "window" ? browser : Reflect.get(browser, key);
-    if (["getComputedStyle", "matchMedia"].includes(key)) value = value.bind(browser);
-    if (key === "requestAnimationFrame") value = () => 0;
-    if (key === "cancelAnimationFrame") value = () => {};
-    Object.defineProperty(globalThis, key, { configurable: true, value });
-  }
+  browser = new TestBrowser({ url: "http://localhost/" });
+  browser.installGlobals(
+    [
+      ...DOM_GLOBALS,
+      "location",
+      "history",
+      "HTMLButtonElement",
+      "HTMLCanvasElement",
+      "Event",
+      "CustomEvent",
+      "KeyboardEvent",
+      "IntersectionObserver",
+      "ResizeObserver",
+      "MutationObserver",
+      "getComputedStyle",
+      "matchMedia",
+    ],
+    { requestAnimationFrame: () => 0, cancelAnimationFrame: () => {} },
+  );
   HTMLCanvasElement.prototype.getContext = (() =>
     null) as typeof HTMLCanvasElement.prototype.getContext;
-  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  document.body.innerHTML = html
-    .match(/<body[^>]*>([\s\S]*?)<\/body>/i)![1]
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+  await loadPageBody();
   localStorage.setItem("robot_audio", "off");
-  server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  });
+  server = await createTestServer();
   await server.ssrLoadModule("/src/core/stage_catalog.ts");
-  stages = (await server.ssrLoadModule("/src/core/stage_def.ts")).getStages();
+  registry = (await server.ssrLoadModule("/src/core/stage_def.ts")) as typeof registry;
+  stages = registry.getStages();
   modes = (await server.ssrLoadModule("/src/core/modes.ts")) as typeof modes;
   menu = (await server.ssrLoadModule("/src/core/stage_menu.ts")) as typeof menu;
   language = (await server.ssrLoadModule("/src/i18n/index.ts")) as typeof language;
@@ -96,12 +77,7 @@ beforeEach(() => {
   modes.setModeView("lesson");
 });
 after(async () => {
-  await server?.close();
-  await browser?.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose(server);
 });
 
 test("all lessons form one continuous card grid with short categories and formal names", () => {
@@ -118,7 +94,7 @@ test("all lessons form one continuous card grid with short categories and formal
   }
   assert.deepEqual(
     cards().map((card) => card.dataset.stageId),
-    [...modes.getLessonIds()],
+    registry.modeIds("lesson"),
   );
   assert.deepEqual(
     cards()

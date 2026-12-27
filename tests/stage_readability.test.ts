@@ -4,19 +4,17 @@
 // Canvas pixels and responsive layout still require browser visual review.
 import test, { after, afterEach, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { Window } from "happy-dom";
-import { createServer, type ViteDevServer } from "vite";
+import { TestBrowser, SHELL_GLOBALS, loadPageBody } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 import type { GameContext, Stage } from "../src/types";
 
-let browser: Window;
+let browser: TestBrowser;
 let server: ViteDevServer;
 let stage: Stage | undefined;
 let context: GameContext;
 let setLang: (lang: "ja" | "en") => void;
 let overlayPad: typeof import("../src/lib/overlaypad");
 const factories = new Map<string, () => Stage>();
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 let messages: Array<{ topic: string; message: string }> = [];
 let scheduled: Array<() => void> = [];
 let clears: Array<{ stars: number; text: string }> = [];
@@ -50,43 +48,8 @@ function canvasContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
 }
 
 before(async () => {
-  browser = new Window({ url: "http://localhost/" });
-  for (const key of [
-    "window",
-    "document",
-    "navigator",
-    "location",
-    "history",
-    "localStorage",
-    "Element",
-    "HTMLElement",
-    "HTMLButtonElement",
-    "HTMLInputElement",
-    "HTMLSelectElement",
-    "HTMLCanvasElement",
-    "Event",
-    "CustomEvent",
-    "MouseEvent",
-    "KeyboardEvent",
-    "MutationObserver",
-    "ResizeObserver",
-    "IntersectionObserver",
-    "DOMRect",
-    "requestAnimationFrame",
-    "cancelAnimationFrame",
-    "getComputedStyle",
-    "matchMedia",
-  ]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    let value = key === "window" ? browser : Reflect.get(browser, key);
-    if (
-      ["requestAnimationFrame", "cancelAnimationFrame", "getComputedStyle", "matchMedia"].includes(
-        key,
-      )
-    )
-      value = value.bind(browser);
-    Object.defineProperty(globalThis, key, { configurable: true, value });
-  }
+  browser = new TestBrowser({ url: "http://localhost/" });
+  browser.installGlobals(SHELL_GLOBALS);
   Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => [] });
   Object.defineProperty(browser.HTMLElement.prototype, "offsetParent", {
     configurable: true,
@@ -97,18 +60,9 @@ before(async () => {
   browser.HTMLCanvasElement.prototype.getContext = function () {
     return canvasContext(this as unknown as HTMLCanvasElement);
   } as typeof browser.HTMLCanvasElement.prototype.getContext;
-  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  document.body.innerHTML = html
-    .match(/<body[^>]*>([\s\S]*?)<\/body>/i)![1]
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+  await loadPageBody();
   localStorage.setItem("robot_audio", "off");
-  server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  });
+  server = await createTestServer();
   for (const id of [
     "object_detection",
     "behavior_tree",
@@ -159,12 +113,7 @@ afterEach(() => {
 });
 
 after(async () => {
-  await server?.close();
-  await browser?.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose(server);
 });
 
 function load(id: string): Stage {
@@ -351,6 +300,9 @@ test("Behavior Tree distinguishes a successful condition from achieving the navi
 
 test("Behavior Tree must pass both scenarios with the same tree before awarding completion", () => {
   const current = load("behavior_tree");
+  document.querySelector<HTMLDetailsElement>("#guided-quiz")!.open = true;
+  document.getElementById("guided-quiz-1-c")!.click();
+  document.getElementById("guided-quiz-2-a")!.click();
   correctBtTree();
   runBt(current);
   assert.equal(btStatus("root"), "SUCCESS");
@@ -384,16 +336,43 @@ test("Behavior Tree must pass both scenarios with the same tree before awarding 
   assert.equal(clears[0].stars, 3);
   current.update(30);
   assert.equal(scheduled.length, 1);
+  current.reset();
+  assert.match(document.querySelector("#guided-quiz summary")!.textContent!, /0\/2/);
 });
+
+for (const predictions of [0, 1]) {
+  test(`Behavior Tree completes with ${predictions} correct predictions`, () => {
+    const current = load("behavior_tree");
+    if (predictions) {
+      document.querySelector<HTMLDetailsElement>("#guided-quiz")!.open = true;
+      document.getElementById("guided-quiz-2-a")!.click();
+    }
+    correctBtTree();
+    runBt(current);
+    btButton("scene-blocked").click();
+    runBt(current);
+    assert.equal(scheduled.length, 1);
+    scheduled[0]();
+    assert.equal(clears[0].stars, 1 + predictions);
+  });
+}
 
 test("Behavior Tree changing a parent or branch order invalidates previous scenario checks", () => {
   const current = load("behavior_tree");
+  document.querySelector<HTMLDetailsElement>("#guided-quiz")!.open = true;
+  document.getElementById("guided-quiz-1-a")!.click();
+  const answer = document.getElementById("guided-quiz-1-c")!;
   correctBtTree();
   runBt(current);
   btButton("scene-blocked").click();
   runBt(current);
   const completion = scheduled[0];
+  assert.equal(answer.getAttribute("aria-disabled"), "true");
   setBtRule("direct", "fallback");
+  assert.equal(answer.getAttribute("aria-disabled"), "false");
+  answer.click();
+  document.getElementById("guided-quiz-2-a")!.click();
+  assert.match(document.querySelector("#guided-quiz summary")!.textContent!, /2\/2.*★2/);
   assert.equal(passedBt("open"), false);
   assert.equal(passedBt("blocked"), false);
   assert.equal(btStatus("root"), "IDLE");
@@ -805,9 +784,33 @@ test("image basics requires all four views and both smoothing comparisons before
   for (const callback of scheduled.splice(0)) callback();
   assert.equal(clears.length, 1);
   assert.doesNotMatch(clears[0].text, /F1|Canny/);
+  assert.equal(clears[0].stars, 1);
   current.reset();
   assert.equal(finish().disabled, true);
   assert.deepEqual(latestImageResult().compared, { weak: false, strong: false });
+});
+
+test("image basics scores predictions without bypassing the smoothing comparison", () => {
+  const current = load("image_processing");
+  for (const predictions of [2, 1]) {
+    current.reset();
+    document.querySelector<HTMLDetailsElement>("#guided-quiz")!.open = true;
+    document.getElementById("guided-quiz-1-a")!.click();
+    if (predictions === 2) document.getElementById("guided-quiz-2-c")!.click();
+    const finish = imagePanel().querySelector<HTMLButtonElement>("#image-finish")!;
+    imageMode("rgb");
+    imageMode("gray");
+    imageMode("noise");
+    imageStrength(1);
+    assert.equal(finish.disabled, true);
+    imageStrength(3);
+    assert.equal(finish.disabled, false);
+    finish.click();
+    assert.deepEqual(
+      clears.splice(0).map((clear) => clear.stars),
+      [1 + predictions],
+    );
+  }
 });
 
 test("image basics supports keyboard pixel inspection without moving to another view", () => {

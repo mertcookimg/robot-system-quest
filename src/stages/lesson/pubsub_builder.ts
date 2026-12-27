@@ -3,6 +3,7 @@
 
 import type { Stage, GameContext } from "../../types";
 import { defineStage } from "../../core/stage_def";
+import { createGuidedQuiz } from "../../lib/guided_stars";
 import { onLangChange, tx } from "../../i18n";
 import { lessonFlow } from "../../learning/lesson_flow";
 import {
@@ -20,6 +21,7 @@ const LINEAR_SPEED_MPS = 0.8;
 const EPSILON = 1e-9;
 
 export function makePubsub(): Stage {
+  const quiz = createGuidedQuiz("pubsub_builder");
   let g!: GameContext;
   const link = new CommunicationBuilder("Topic", VELOCITY_PORTS);
   let robotX = START_X;
@@ -90,6 +92,7 @@ export function makePubsub(): Stage {
 
   function init(ctx: GameContext) {
     g = ctx;
+    quiz.mount();
     link.init(g, () => {
       if (link.connected) {
         pubAcc = 0;
@@ -102,11 +105,13 @@ export function makePubsub(): Stage {
   }
 
   function dispose() {
+    quiz.dispose();
     link.dispose();
     offLang?.();
   }
 
   function reset() {
+    quiz.reset();
     link.reset();
     robotX = START_X;
     speed = sent = pubAcc = elapsed = 0;
@@ -136,10 +141,11 @@ export function makePubsub(): Stage {
           cleared = link.locked = true;
           send(0, dt);
           const timeSeconds = elapsed;
+          const stars = quiz.finish();
           g.setTimeout(() => {
             g.sfx.clear();
             g.showClear(
-              3,
+              stars,
               tx(
                 "ゴールで速度を0にして停止。次はこのTopicを残して、距離を聞くServiceを加えます。",
                 "A speed of zero stopped the robot. Next, keep this topic and add a service to ask for distance.",

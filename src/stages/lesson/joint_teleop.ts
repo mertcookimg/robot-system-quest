@@ -1,6 +1,7 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
+import { timedLessonStars } from "../../lib/lesson_stars";
 import { lessonFlow } from "../../learning/lesson_flow";
 import { stageColor } from "../../lib/stage_colors";
 
@@ -91,7 +92,6 @@ export function makeJointTeleop(): Stage {
     if (flash2 > 0) flash2 = Math.max(0, flash2 - dt);
     if (cleared) return;
 
-    elapsed += dt;
     armpad.poll();
 
     // ── Read joint-velocity commands ──
@@ -106,6 +106,7 @@ export function makeJointTeleop(): Stage {
     dq1 = Math.max(-1, Math.min(1, dq1));
     dq2 = Math.max(-1, Math.min(1, dq2));
 
+    if (elapsed > 0 || dq1 || dq2) elapsed += dt;
     const precise = k.has("shift") || k.has("x");
     const speed = ARM.maxJointSpeed * (precise ? 0.35 : 1);
 
@@ -175,7 +176,7 @@ export function makeJointTeleop(): Stage {
 
   function finish() {
     cleared = true;
-    const stars = elapsed < 24 ? 3 : elapsed < 38 ? 2 : 1;
+    const stars = timedLessonStars("joint_teleop", elapsed);
     g.setStatus(t("joint_teleop.status.clear"), "var(--ok)");
     g.awardStars(
       stars,

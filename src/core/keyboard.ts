@@ -18,12 +18,11 @@ import * as crash from "./crash";
 import { isNavpadActive, onNavpadKeyDown, onNavpadKeyUp } from "../lib/navpad";
 import { isStageInteractionBlocked, ownsNativeKey, setupInputGuard } from "../lib/input_guard";
 import { releaseStageInputs } from "./input_reset";
+import { isCancelledTouchKey } from "../lib/touch_keys";
 
 interface Deps {
   getCurrentStageId: () => string;
   resetCurrentStage: () => void;
-  startGame: () => void;
-  restartFromAllClear: () => void;
 }
 
 const PREVENT_KEYS = [
@@ -41,172 +40,135 @@ const PREVENT_KEYS = [
   "r",
 ];
 
+/** Home, the picker and both results use the same horizontal navigation. */
+function handleChoice(
+  event: KeyboardEvent,
+  move: (dir: -1 | 1) => void,
+  confirm: () => void,
+): boolean {
+  switch (event.key) {
+    case "ArrowLeft":
+    case "ArrowRight":
+      event.preventDefault();
+      move(event.key === "ArrowLeft" ? -1 : 1);
+      return true;
+    case " ":
+    case "Enter":
+      event.preventDefault();
+      confirm();
+      return true;
+    default:
+      return false;
+  }
+}
+
+function handleMenuKey(e: KeyboardEvent): void {
+  if (handleChoice(e, stageMenu.stepHorizontal, stageMenu.confirm)) return;
+  switch (e.key) {
+    case "Tab":
+      e.preventDefault();
+      stageMenu.stepTab(e.shiftKey ? -1 : 1);
+      break;
+    case "ArrowUp":
+    case "ArrowDown":
+      e.preventDefault();
+      stageMenu.stepVertical(e.key === "ArrowUp" ? -1 : 1);
+      break;
+    case "Escape":
+      e.preventDefault();
+      stageMenu.closeMenu();
+      break;
+  }
+}
+
+function handleDialog(e: KeyboardEvent, deps: Deps): boolean {
+  if (!ui.mochiPanel.hidden) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      ui.mochiToggle.click();
+    }
+    return true;
+  }
+  if (intro.isShown()) {
+    if (e.key === "Tab") {
+      e.preventDefault();
+      intro.stepTab(e.shiftKey ? -1 : 1);
+    } else if (
+      !ownsNativeKey(e) &&
+      !(e.target as Element | null)?.closest?.(
+        "[data-language-switcher], [data-theme-switcher], a[href]",
+      )
+    ) {
+      handleChoice(e, intro.stepFocus, intro.confirm);
+    }
+    return true;
+  }
+  if (lessonModal.isOpen()) {
+    if (!ownsNativeKey(e) && ["Enter", " ", "Escape"].includes(e.key)) {
+      e.preventDefault();
+      lessonModal.dismiss(deps.getCurrentStageId());
+    }
+    return true;
+  }
+  if (help.isOpen()) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      help.close();
+    }
+    return true;
+  }
+  if (stageMenu.isOpen()) {
+    handleMenuKey(e);
+    return true;
+  }
+
+  if (
+    allclear.isOpen() &&
+    (ownsNativeKey(e) || handleChoice(e, allclear.stepFocus, allclear.confirmFocus))
+  )
+    return true;
+  // Auto-repeat after a builder button disappears must not dismiss a new result.
+  if (e.repeat && e.key === "Enter" && document.querySelector(".builder-controls")) {
+    e.preventDefault();
+    return true;
+  }
+  if (clearOverlay.isOpen()) {
+    if ((e.target as HTMLElement | null)?.closest?.("#clear-community") && ownsNativeKey(e))
+      return true;
+    if (handleChoice(e, clearOverlay.stepFocus, clearOverlay.confirmFocus)) return true;
+  }
+  // Results own restart even if the stage is paused. Escape remains global.
+  if ((clearOverlay.isOpen() || allclear.isOpen()) && e.key.toLowerCase() === "r") {
+    restart(e, deps);
+    return true;
+  }
+  return false;
+}
+
+function restart(e: KeyboardEvent, deps: Deps): void {
+  e.preventDefault();
+  if (e.repeat) return;
+  clearOverlay.close("restart");
+  allclear.hide();
+  crash.clearCrashOverlay();
+  deps.resetCurrentStage();
+}
+
 export function setupKeyboard(deps: Deps): void {
   setupInputGuard(releaseStageInputs);
   window.addEventListener("keydown", (e) => {
-    // Browser and OS shortcuts stay native on every screen, including menus
-    // and results (for example Alt+Left must not change the selected lesson).
-    // Shift stays allowed for reverse Tab navigation, boost and "?".
+    // Leave OS and browser shortcuts alone, including Alt+Left while browsing stages.
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-
-    // Escape also works after a click on palette padding or a touchpad key.
-    if (!ui.mochiPanel.hidden) {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        ui.mochiToggle.click();
-      }
-      return;
-    }
-
-    // 1. Intro: ←→ pick GAME/LESSON, Space/Enter confirm.
-    if (intro.isShown()) {
-      if (e.key === "Tab") {
-        e.preventDefault();
-        intro.stepTab(e.shiftKey ? -1 : +1);
-        return;
-      }
-      // Settings buttons and links retain their native activation behavior.
-      if (ownsNativeKey(e)) return;
-      if (
-        (e.target as Element | null)?.closest?.(
-          "[data-language-switcher], [data-theme-switcher], a[href]",
-        )
-      )
-        return;
-      if (e.key === "ArrowLeft") {
-        e.preventDefault();
-        intro.stepFocus(-1);
-        return;
-      }
-      if (e.key === "ArrowRight") {
-        e.preventDefault();
-        intro.stepFocus(+1);
-        return;
-      }
-      if (e.key === " " || e.key === "Enter") {
-        e.preventDefault();
-        intro.confirm();
-        return;
-      }
-      return;
-    }
-
-    // 2. Lesson modal: native links/buttons retain activation; Escape closes.
-    if (lessonModal.isOpen()) {
-      if (ownsNativeKey(e)) return;
-      if (e.key === "Enter" || e.key === " " || e.key === "Escape") {
-        e.preventDefault();
-        lessonModal.dismiss(deps.getCurrentStageId());
-      }
-      return;
-    }
-
-    if (help.isOpen()) {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        help.close();
-      }
-      return;
-    }
-
-    // 3. Stage menu: arrows / Enter / Escape.
-    if (stageMenu.isOpen()) {
-      if (e.key === "Tab") {
-        e.preventDefault();
-        stageMenu.stepTab(e.shiftKey ? -1 : 1);
-        return;
-      }
-      if (e.key === "ArrowLeft") {
-        e.preventDefault();
-        stageMenu.stepHorizontal(-1);
-        return;
-      }
-      if (e.key === "ArrowRight") {
-        e.preventDefault();
-        stageMenu.stepHorizontal(+1);
-        return;
-      }
-      if (e.key === "ArrowUp") {
-        e.preventDefault();
-        stageMenu.stepVertical(-1);
-        return;
-      }
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        stageMenu.stepVertical(+1);
-        return;
-      }
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        stageMenu.confirm();
-        return;
-      }
-      if (e.key === "Escape") {
-        e.preventDefault();
-        stageMenu.closeMenu();
-        return;
-      }
-      return;
-    }
-
-    // 4. All-clear screen: native sharing controls and horizontal pad-style navigation.
-    if (allclear.isOpen()) {
-      if (ownsNativeKey(e)) return;
-      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-        e.preventDefault();
-        allclear.stepFocus(e.key === "ArrowLeft" ? -1 : 1);
-        return;
-      }
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        allclear.confirmFocus();
-        return;
-      }
-    }
-
-    // A builder button can disappear on Enter. Auto-repeat must not
-    // trigger the next step or dismiss the completion dialog.
-    if (e.repeat && e.key === "Enter" && document.querySelector(".builder-controls")) {
-      e.preventDefault();
-      return;
-    }
-    // Completion owns input before the canvas, including Navigation's cursor.
-    if (clearOverlay.isOpen()) {
-      if ((e.target as HTMLElement | null)?.closest?.("#clear-community") && ownsNativeKey(e))
-        return;
-      if (e.key === "ArrowLeft") {
-        e.preventDefault();
-        clearOverlay.stepFocus(-1);
-        return;
-      }
-      if (e.key === "ArrowRight") {
-        e.preventDefault();
-        clearOverlay.stepFocus(1);
-        return;
-      }
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        clearOverlay.confirmFocus();
-        return;
-      }
-      // R / Escape fall through to the global handler below (R = restart, Esc = close).
-    }
-
-    if ((clearOverlay.isOpen() || allclear.isOpen()) && e.key.toLowerCase() === "r") {
-      e.preventDefault();
-      // Holding R auto-repeats keydown; restart only once per press.
-      if (e.repeat) return;
-      clearOverlay.close("restart");
-      allclear.hide();
-      crash.clearCrashOverlay();
-      deps.resetCurrentStage();
+    if (handleDialog(e, deps)) {
+      // Confirming may synchronously close the dialog. Stage listeners on the
+      // same window must not receive its handled key after the stage resumes.
+      if (e.defaultPrevented) e.stopImmediatePropagation();
       return;
     }
 
     // Native buttons/links keep Enter and Space; text controls keep their keys.
     if (ownsNativeKey(e)) return;
 
-    // 8. Global modal close.
     if (e.key === "Escape") {
       if (!isStageInteractionBlocked() && isNavpadActive() && onNavpadKeyDown(e.key)) {
         e.preventDefault();
@@ -224,16 +186,22 @@ export function setupKeyboard(deps: Deps): void {
 
     if (isStageInteractionBlocked()) return;
     // Once driving resumes, Space must stop the robot, not reopen the picker.
-    if (e.target === ui.mochiToggle && PREVENT_KEYS.includes(e.key.toLowerCase())) {
-      ui.mochiToggle.blur();
+    const k = e.key.toLowerCase();
+    if (PREVENT_KEYS.includes(k)) {
+      if (e.target === ui.mochiToggle) ui.mochiToggle.blur();
+      e.preventDefault();
     }
+    // Stages sample held keys each frame, including joint controls and Enter.
+    // A repeat must not re-arm a key cleared by an emergency stop or dialog.
+    if (e.repeat) {
+      if (isNavpadActive() && e.key === "Enter") e.preventDefault();
+      return;
+    }
+    input.updateKeySource(e, k);
     if (isNavpadActive() && onNavpadKeyDown(e.key)) {
       e.preventDefault();
       return;
     }
-
-    const k = e.key.toLowerCase();
-    if (PREVENT_KEYS.includes(k)) e.preventDefault();
 
     // Space = emergency stop: drop all keyboard-held drive keys.
     if (k === " ") {
@@ -241,26 +209,20 @@ export function setupKeyboard(deps: Deps): void {
       return;
     }
 
-    if (k === "r") {
-      // Holding R auto-repeats keydown; reset only once per press.
-      if (e.repeat) return;
-      clearOverlay.close();
-      allclear.hide();
-      crash.clearCrashOverlay();
-      deps.resetCurrentStage();
-      return;
-    }
+    if (k === "r") return restart(e, deps);
     input.setKbKey(k, true);
   });
 
   window.addEventListener("keyup", (e) => {
-    onNavpadKeyUp(e.key);
+    const k = e.key.toLowerCase();
+    if (input.updateKeySource(e, k)) return;
+    onNavpadKeyUp(e.key, isCancelledTouchKey(e));
     // macOS does not send keyup for letter keys released while Cmd is held,
     // so a drive key pressed before Cmd could stay "held". Drop them all.
     if (e.key === "Meta") {
       input.clearKb();
       return;
     }
-    input.setKbKey(e.key.toLowerCase(), false);
+    input.setKbKey(k, false);
   });
 }

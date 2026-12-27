@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { lessonFlow } from "../../learning/lesson_flow";
+import { labFinishLabel, vlaStars } from "../../lib/lab_stars";
 import { theme, themeColor, withA } from "../../core/theme";
 
 import { stageColor } from "../../lib/stage_colors";
@@ -93,8 +94,9 @@ export function makeVlaLab(): Stage {
   let initialImage = Array.from(pixels);
   let lastRun: RunRecord | undefined;
   let pair: [RunRecord, RunRecord] | undefined;
-  let languageCompared = false,
-    visionCompared = false;
+  const pairedLayouts = new Set<number>();
+  const fixedInstructions = new Set<VlaInstruction>();
+  const stars = () => vlaStars(pairedLayouts.size, fixedInstructions.size);
   let changed: "none" | "language" | "vision" | "both" = "none";
   let note: "ready" | "stopped" | "done" = "ready";
 
@@ -215,6 +217,8 @@ export function makeVlaLab(): Stage {
     refresh();
   }
   function refresh(): void {
+    const languageCompared = pairedLayouts.size > 0;
+    const visionCompared = fixedInstructions.size > 0;
     if (!root) return;
     root.inert = completionActive;
     Array.from(el("image").children).forEach((cell, i) => {
@@ -264,8 +268,8 @@ export function makeVlaLab(): Stage {
             : note === "done"
               ? languageCompared && visionCompared
                 ? tx(
-                    "画像と言葉、両方の役割を比べられました。",
-                    "You compared the roles of both images and instructions.",
+                    `赤・青の連続比較 ${pairedLayouts.size}/${VLA_SCENES.length}配置。配置だけを変更した指示は${[...fixedInstructions].map(colorName).join("・")}です。「詳しく見る」で配置を変更できます。`,
+                    `Red and blue compared on ${pairedLayouts.size}/${VLA_SCENES.length} layouts. Layout-only comparisons for ${[...fixedInstructions].map(colorName).join(" and ")}. Change layout in More details.`,
                   )
                 : !languageCompared
                   ? tx(
@@ -294,6 +298,9 @@ export function makeVlaLab(): Stage {
     };
     for (const [action, show] of Object.entries(visibility))
       root.querySelector<HTMLButtonElement>(`button[data-action="${action}"]`)!.hidden = !show;
+    if (visibility.finish)
+      root.querySelector<HTMLButtonElement>('button[data-action="finish"]')!.textContent =
+        labFinishLabel(stars());
     root.querySelector<HTMLButtonElement>('button[data-action="pause"]')!.textContent = paused
       ? tx("再開", "Resume")
       : tx("一時停止", "Pause");
@@ -407,18 +414,20 @@ export function makeVlaLab(): Stage {
         sameImage(lastRun.initialImage, record.initialImage) &&
         lastRun.instruction !== record.instruction
       )
-        languageCompared = true;
+        pairedLayouts.add(layout);
       if (
         !sameImage(lastRun.initialImage, record.initialImage) &&
         lastRun.instruction === record.instruction
       )
-        visionCompared = true;
+        fixedInstructions.add(record.instruction);
     }
     lastRun = record;
     renderResults();
     refresh();
     if (!isStageInteractionBlocked())
-      focus(!languageCompared ? "next-language" : !visionCompared ? "next-vision" : "finish");
+      focus(
+        !pairedLayouts.size ? "next-language" : !fixedInstructions.size ? "next-vision" : "finish",
+      );
   }
   function onCompletionClose(event: Event): void {
     if (!cleared) return;
@@ -468,12 +477,12 @@ export function makeVlaLab(): Stage {
       (g.resetStage ?? reset)();
       focus("run");
       return;
-    } else if (action === "finish" && languageCompared && visionCompared) {
+    } else if (action === "finish" && pairedLayouts.size && fixedInstructions.size) {
       cleared = true;
       completionActive = true;
       details = false;
       g.awardStars(
-        3,
+        stars(),
         tx(
           "画像と指示を一つずつ変えて、動きの違いを確かめました。",
           "Changed image and instruction one at a time and compared the resulting actions.",
@@ -499,8 +508,8 @@ export function makeVlaLab(): Stage {
     elapsed = 0;
     lastRun = undefined;
     pair = undefined;
-    languageCompared = false;
-    visionCompared = false;
+    pairedLayouts.clear();
+    fixedInstructions.clear();
     prepare();
     build();
   }

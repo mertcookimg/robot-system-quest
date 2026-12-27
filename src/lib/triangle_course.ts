@@ -1,6 +1,7 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
+import { triangleLimits, triangleStars } from "./lesson_stars";
 import { getTheme, theme, withA } from "../core/theme";
 
 import { stageColor } from "./stage_colors";
@@ -90,6 +91,10 @@ export interface TriangleResult {
   missingVertices: string[];
 }
 
+// 1 px is 1 cm. Measure to the nearest millimetre for both grading and feedback.
+const measuredPx = (px: number) => Math.round(px * 10) / 10;
+const metres = (px: number) => (px / 100).toFixed(Number.isInteger(px) ? 2 : 3);
+
 export class TriangleTracker {
   private previous = { x: TRIANGLE_START.x, y: TRIANGLE_START.y };
   private travelledPx = 0;
@@ -138,19 +143,20 @@ export class TriangleTracker {
 
   result(x: number, y: number): TriangleResult {
     const [a] = TRIANGLE_VERTICES;
-    const closureErrorPx = Math.hypot(x - a.x, y - a.y);
-    const missingVertices = [...(this.minB <= 20 ? [] : ["B"]), ...(this.minC <= 20 ? [] : ["C"])];
-    const cornerErrorPx = Math.max(this.minB, this.minC, this.minClosure);
+    const closureErrorPx = measuredPx(Math.hypot(x - a.x, y - a.y));
+    const minB = measuredPx(this.minB);
+    const minC = measuredPx(this.minC);
+    const missingVertices = [
+      ...(minB <= triangleLimits[0].vertex ? [] : ["B"]),
+      ...(minC <= triangleLimits[0].vertex ? [] : ["C"]),
+    ];
+    const cornerErrorPx = Math.max(minB, minC, measuredPx(this.minClosure));
     const pathErrorPx =
-      this.pathSamples > 0 ? this.pathErrorTotal / this.pathSamples : Number.POSITIVE_INFINITY;
-    const success = cornerErrorPx <= 20 && pathErrorPx <= 14 && closureErrorPx <= 20;
-    const stars = !success
-      ? 0
-      : cornerErrorPx <= 8 && pathErrorPx <= 5 && closureErrorPx <= 8
-        ? 3
-        : cornerErrorPx <= 14 && pathErrorPx <= 9 && closureErrorPx <= 14
-          ? 2
-          : 1;
+      this.pathSamples > 0
+        ? measuredPx(this.pathErrorTotal / this.pathSamples)
+        : Number.POSITIVE_INFINITY;
+    const stars = triangleStars(cornerErrorPx, pathErrorPx, closureErrorPx);
+    const success = stars > 0;
 
     return { success, stars, cornerErrorPx, pathErrorPx, closureErrorPx, missingVertices };
   }
@@ -167,24 +173,30 @@ export function finishTriangleLesson(
     if (result.missingVertices.length > 0) {
       const vertices = result.missingVertices.join("・");
       message = tx(
-        `未通過の頂点: ${vertices} — ガイドに沿って各頂点の0.20 m以内を通りましょう`,
-        `Missed vertices: ${result.missingVertices.join(", ")} — follow the guide within 0.20 m of each vertex`,
+        `未通過の頂点: ${vertices} — ガイドに沿って各頂点の${metres(triangleLimits[0].vertex)} m以内を通りましょう`,
+        `Missed vertices: ${result.missingVertices.join(", ")} — follow the guide within ${metres(triangleLimits[0].vertex)} m of each vertex`,
       );
-    } else if (!Number.isFinite(result.pathErrorPx) || result.pathErrorPx > 14) {
+    } else if (
+      !Number.isFinite(result.pathErrorPx) ||
+      result.pathErrorPx > triangleLimits[0].path
+    ) {
       message = Number.isFinite(result.pathErrorPx)
         ? tx(
-            `経路の平均ずれ ${(result.pathErrorPx / 100).toFixed(2)} m — 三角形の辺に沿って、0.14 m以内を目指しましょう`,
-            `Average path error ${(result.pathErrorPx / 100).toFixed(2)} m — follow the triangle edges; aim for 0.14 m or less`,
+            `経路の平均ずれ ${metres(result.pathErrorPx)} m — 三角形の辺に沿って、${metres(triangleLimits[0].path)} m以内を目指しましょう`,
+            `Average path error ${metres(result.pathErrorPx)} m — follow the triangle edges; aim for ${metres(triangleLimits[0].path)} m or less`,
           )
         : tx(
             "経路を確認できません — ガイドの3辺に沿って走行しましょう",
             "No path to evaluate — drive along all three guide edges",
           );
-    } else if (!Number.isFinite(result.closureErrorPx) || result.closureErrorPx > 20) {
+    } else if (
+      !Number.isFinite(result.closureErrorPx) ||
+      result.closureErrorPx > triangleLimits[0].vertex
+    ) {
       message = Number.isFinite(result.closureErrorPx)
         ? tx(
-            `始点からのずれ ${(result.closureErrorPx / 100).toFixed(2)} m — STARTの0.20 m以内で停止しましょう`,
-            `Start-point error ${(result.closureErrorPx / 100).toFixed(2)} m — finish within 0.20 m of START`,
+            `始点からのずれ ${metres(result.closureErrorPx)} m — STARTの${metres(triangleLimits[0].vertex)} m以内で停止しましょう`,
+            `Start-point error ${metres(result.closureErrorPx)} m — finish within ${metres(triangleLimits[0].vertex)} m of START`,
           )
         : tx(
             "帰還位置を確認できません — 再実行してください",
@@ -202,8 +214,9 @@ export function finishTriangleLesson(
 
   g.awardStars(
     result.stars,
-    `Shape error <b>${(result.pathErrorPx / 100).toFixed(2)} m</b><br>` +
-      `Closure     <b>${(result.closureErrorPx / 100).toFixed(2)} m</b><br>` +
+    `Shape error <b>${metres(result.pathErrorPx)} m</b><br>` +
+      `Corners     <b>${metres(result.cornerErrorPx)} m</b><br>` +
+      `Closure     <b>${metres(result.closureErrorPx)} m</b><br>` +
       `Blocks      <b>${blockCount}</b><br>` +
       `Time        <b>${elapsed.toFixed(2)} s</b>`,
     undefined,

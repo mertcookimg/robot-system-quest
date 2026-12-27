@@ -3,38 +3,25 @@
 
 import test, { after, afterEach, before } from "node:test";
 import assert from "node:assert/strict";
-import { Window } from "happy-dom";
-import { createServer, type ViteDevServer } from "vite";
+import { TestBrowser, DOM_GLOBALS } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 import type { GameContext, GhostPose, Stage } from "../src/types";
 import { readTeleop } from "../src/lib/teleop";
 
-let browser: Window;
+let browser: TestBrowser;
 let server: ViteDevServer;
 let stage: Stage | undefined;
 let pose: GhostPose;
 const factories = new Map<string, () => Stage>();
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 const labels = new Map<string, { x: number; y: number }>();
 const messages = new Map<string, string>();
 let hud: string[] = [];
 
 before(async () => {
-  browser = new Window({ url: "http://localhost/" });
-  for (const key of ["window", "document", "navigator", "localStorage", "HTMLElement"]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    Object.defineProperty(globalThis, key, {
-      configurable: true,
-      value: key === "window" ? browser : Reflect.get(browser, key),
-    });
-  }
+  browser = new TestBrowser({ url: "http://localhost/" });
+  browser.installGlobals(DOM_GLOBALS);
   Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => [] });
-  server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  });
+  server = await createTestServer();
   for (const id of ["racing", "tag_chase", "robo_tennis"]) {
     const module = await server.ssrLoadModule(`/src/stages/game/${id}.ts`);
     factories.set(id, module.default.build);
@@ -48,12 +35,7 @@ afterEach(() => {
 });
 
 after(async () => {
-  await server?.close();
-  await browser?.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose(server);
 });
 
 function key(value: string, down = true): void {

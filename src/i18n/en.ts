@@ -90,20 +90,10 @@ export const EN: Record<string, string> = {
   "block.running_feedback": "Feedback control running ({n} blocks)",
   "block.running_lidar": "LiDAR avoidance running ({n} blocks)",
 
-  // ── feedforward_controller ──
-  "ff_controller.move_start_on":
-    "✋ Move START ON — WASD / arrows / pad to drag. Press again to confirm",
-  "ff_controller.move_start_off": "START position fixed. RUN replays from this spot",
-
   // ── feedforward_mission ──
   "ff_mission.tip": "Arrange blocks and press ▶ RUN",
   "ff_mission.hint": "Edit blocks → ▶ RUN / R to reset position",
   "ff_mission.palette_hint": "Publish geometry_msgs/msg/Twist for `duration` seconds",
-
-  // ── feedback_controller ──
-  "fb_controller.move_start_on":
-    "✋ Move START ON — WASD / arrows / pad to drag. Press again to confirm",
-  "fb_controller.move_start_off": "START position fixed. RUN replays from this spot",
 
   // ── feedback_mission ──
   "fb_mission.tip": "Solve the same problem as feedforward_mission with feedback control",

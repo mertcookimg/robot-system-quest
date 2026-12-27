@@ -3,13 +3,13 @@
 
 import test, { after, afterEach, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { Window } from "happy-dom";
+import { TestBrowser, DOM_GLOBALS } from "./helpers/browser";
 import { setupBlockProgram } from "../src/lib/block_program.ts";
 import { setLang, t } from "../src/i18n/index.ts";
 import { guideCopyFor } from "../src/guide/content.ts";
 import type { GameContext, Stage } from "../src/types";
 
-let browser: Window;
+let browser: TestBrowser;
 let context: GameContext;
 let current: Stage | undefined;
 let makeParamTuner: () => Stage;
@@ -20,17 +20,10 @@ let makeFeedforwardController: () => Stage;
 let makeFeedbackController: () => Stage;
 let makeTfPuzzle: () => Stage;
 let clearResults: Array<{ stars: number; stats: string }>;
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 
 before(async () => {
-  browser = new Window({ url: "http://localhost/" });
-  for (const key of ["window", "document", "navigator", "localStorage", "HTMLElement", "Event"]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    Object.defineProperty(globalThis, key, {
-      configurable: true,
-      value: key === "window" ? browser : Reflect.get(browser, key),
-    });
-  }
+  browser = new TestBrowser({ url: "http://localhost/" });
+  browser.installGlobals([...DOM_GLOBALS, "Event"]);
   makeParamTuner = (await import("../src/stages/lesson/param_tuner.ts")).makeParamTuner;
   makeLidarAvoidance = (await import("../src/stages/lesson/lidar_avoidance.ts")).makeLidarAvoidance;
   makeFeedforwardMission = (await import("../src/stages/lesson/feedforward_mission.ts"))
@@ -80,11 +73,7 @@ afterEach(() => {
 });
 
 after(async () => {
-  await browser?.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose();
 });
 
 function click(selector: string): void {

@@ -26,6 +26,7 @@ import { Trail } from "../../lib/trail";
 import { canMoveTo as inWalls } from "../../lib/walls";
 import { formatPose, formatTwist } from "../../lib/hud";
 import { t, tx } from "../../i18n";
+import { timedGameStars } from "../../lib/game_stars";
 
 const ROBOT_R = 16;
 const BASE_LIN = 200;
@@ -159,7 +160,7 @@ export function makeFollower(): Stage {
       particles.burst(leader.x, leader.y, "#925b00", 24);
       g.shake(0.6);
       g.setStatus(t("follower.status.complete"), "var(--ok)");
-      const stars = elapsed < 12 ? 3 : elapsed < 16 ? 2 : 1;
+      const stars = timedGameStars("follower", elapsed);
       const stats =
         `Time      <b>${elapsed.toFixed(2)} s</b><br>` +
         `In-zone   <b>${inZoneTime.toFixed(2)} s / ${REQUIRED_TIME} s</b>`;

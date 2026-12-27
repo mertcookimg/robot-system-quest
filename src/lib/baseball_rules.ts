@@ -1,6 +1,8 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
+import { countGameStars } from "./game_stars";
+
 export type BaseballContact = "homer" | "hit" | "foul" | "miss";
 
 export interface BaseballSwingResult {
@@ -26,6 +28,6 @@ export function classifyBaseballSwing(
   };
 }
 
-export function baseballStars(score: number): 1 | 2 | 3 {
-  return score >= 6500 ? 3 : score >= 3500 ? 2 : 1;
+export function baseballStars(score: number) {
+  return countGameStars("robo_baseball", score);
 }

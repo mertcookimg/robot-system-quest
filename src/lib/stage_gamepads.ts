@@ -7,8 +7,22 @@ import { isStageInteractionBlocked } from "./input_guard";
 // Keep the mask until release, including across stage initialization and Retry.
 const consumed = new Map<number, { id: string; buttons: Set<number> }>();
 
-function snapshot(): (Gamepad | null)[] {
-  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+/** Gamepads are optional. A browser may expose the API but deny access,
+ * so keep the simulation and keyboard controls available in either case. */
+export function readRawGamepads(): (Gamepad | null)[] {
+  try {
+    return navigator.getGamepads?.() ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export function primaryGamepad(pads = readRawGamepads()): Gamepad | null {
+  for (const pad of pads) if (pad && pad.connected !== false) return pad;
+  return null;
+}
+
+function clearReleasedButtons(pads: (Gamepad | null)[]): void {
   for (const [index, entry] of consumed) {
     const pad = pads.find((candidate) => candidate?.index === index);
     if (!pad || !pad.connected || pad.id !== entry.id) {
@@ -21,12 +35,12 @@ function snapshot(): (Gamepad | null)[] {
     }
     if (entry.buttons.size === 0) consumed.delete(index);
   }
-  return pads;
 }
 
 /** Called by the shell whenever UI or another window owns stage input. */
-export function consumeStageGamepadButtons(): void {
-  for (const pad of snapshot()) {
+export function consumeStageGamepadButtons(pads = readRawGamepads()): void {
+  clearReleasedButtons(pads);
+  for (const pad of pads) {
     if (!pad?.connected) continue;
     const buttons = consumed.get(pad.index)?.buttons ?? new Set<number>();
     pad.buttons.forEach((button, index) => {
@@ -39,7 +53,9 @@ export function consumeStageGamepadButtons(): void {
 /** Keep controller metadata while UI captures input and consume held UI buttons. */
 export function readStageGamepads(): (Gamepad | null)[] {
   const blocked = isStageInteractionBlocked();
-  return snapshot().map((pad) => {
+  const pads = readRawGamepads();
+  clearReleasedButtons(pads);
+  return pads.map((pad) => {
     if (!pad) return null;
     const entry = consumed.get(pad.index);
     if (!blocked && !entry) return pad;

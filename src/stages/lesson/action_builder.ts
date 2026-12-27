@@ -3,6 +3,7 @@
 
 import type { Stage, GameContext } from "../../types";
 import { defineStage } from "../../core/stage_def";
+import { createGuidedQuiz } from "../../lib/guided_stars";
 import { onLangChange, tx } from "../../i18n";
 import { lessonFlow } from "../../learning/lesson_flow";
 import {
@@ -24,6 +25,7 @@ const EPSILON = 1e-9;
 type Phase = "idle" | "sending" | "executing" | "returning" | "done";
 
 export function makeAction(): Stage {
+  const quiz = createGuidedQuiz("action_builder");
   let g!: GameContext;
   const link = new CommunicationBuilder("Action", [
     { node: "nav_client", channel: "/navigate_to_pose", type: "nav2_msgs/action/NavigateToPose" },
@@ -135,17 +137,20 @@ export function makeAction(): Stage {
 
   function init(ctx: GameContext) {
     g = ctx;
+    quiz.mount();
     link.init(g, status, sendGoal);
     offLang = onLangChange(status);
     reset();
   }
 
   function dispose() {
+    quiz.dispose();
     link.dispose();
     offLang?.();
   }
 
   function reset() {
+    quiz.reset();
     link.reset();
     particles.reset();
     robotX = START_X;
@@ -189,10 +194,11 @@ export function makeAction(): Stage {
       publishActionEvent("result", { error_code: 0, status: "SUCCEEDED" });
       status();
       const timeSeconds = elapsed;
+      const stars = quiz.finish();
       g.setTimeout(() => {
         g.sfx.clear();
         g.showClear(
-          3,
+          stars,
           tx(
             "移動の依頼は1回。途中で残りの距離が届き、最後に成功がわかりました。",
             "One Goal requested the trip. Feedback tracked the distance and the Result confirmed success.",

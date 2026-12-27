@@ -1,6 +1,7 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
+import { calibrationStars, MIN_SCAN_MATCH } from "../../lib/lesson_stars";
 import { cssStageColor, stageColor } from "../../lib/stage_colors";
 
 // tf_puzzle: TF Frame Puzzle
@@ -80,7 +81,7 @@ function formatTfStatic(tf: TFParams): string {
   );
 }
 
-const TARGET_MATCH = 0.95;
+const TARGET_MATCH = MIN_SCAN_MATCH;
 const MATCH_TOL_PX = 5;
 
 interface TFParams {
@@ -93,6 +94,7 @@ export function makeTfPuzzle(): Stage {
   let g!: GameContext;
   let elapsed = 0;
   let scanAcc = 0;
+  let stableFor = 0;
   let cleared = false;
   const particles = new Particles();
 
@@ -105,6 +107,7 @@ export function makeTfPuzzle(): Stage {
   function reset() {
     elapsed = 0;
     scanAcc = 0;
+    stableFor = 0;
     cleared = false;
     particles.reset();
     playerTF.tx = 0;
@@ -191,6 +194,7 @@ export function makeTfPuzzle(): Stage {
         const value = parseFloat(inp.value);
         if (playerTF[key] === value) return;
         playerTF[key] = value;
+        stableFor = 0;
         val.textContent = `${playerTF[key]} ${unit}`;
         g.publish("/tf_static", formatTfStatic(playerTF));
       });
@@ -323,7 +327,7 @@ export function makeTfPuzzle(): Stage {
 
     // Keep the final scan visible too; completion stops later updates.
     scanAcc += dt;
-    if (scanAcc >= 0.2 || score >= TARGET_MATCH) {
+    if (scanAcc >= 0.2 || (score >= TARGET_MATCH && stableFor === 0)) {
       scanAcc = 0;
       g.publish(
         "/scan",
@@ -331,13 +335,16 @@ export function makeTfPuzzle(): Stage {
       );
     }
 
-    if (score >= TARGET_MATCH) {
+    // Let a slider pass through a partial match on its way to a better estimate.
+    const stars = calibrationStars(score);
+    stableFor = stars ? stableFor + dt : 0;
+    if (stars && (stars === 3 || stableFor >= 1)) {
       cleared = true;
       particles.burst(ROBOT_POS.x, ROBOT_POS.y, "#087764", 36, 240);
       g.shake(0.5);
       g.setStatus(t("tf_puzzle.status.complete"), "var(--ok)");
-      const stars = elapsed < 30 ? 3 : elapsed < 60 ? 2 : 1;
       const stats =
+        `Match <b>${(score * 100).toFixed(1)}%</b> (${matchedCount}/${lastScan.length})<br>` +
         `tx       <b>${playerTF.tx}</b> px (truth: ${TRUE_MOUNT.tx})<br>` +
         `ty       <b>${playerTF.ty}</b> px (truth: ${TRUE_MOUNT.ty})<br>` +
         `yaw      <b>${playerTF.yaw}°</b> (truth: ${TRUE_MOUNT.yaw}°)<br>` +
@@ -353,7 +360,7 @@ export function makeTfPuzzle(): Stage {
     g.setHud([
       `mode:    TF puzzle (base_link → laser)`,
       `tf:      tx=${playerTF.tx}  ty=${playerTF.ty}  yaw=${playerTF.yaw}°`,
-      `match:   ${(score * 100).toFixed(0)}% / ${(TARGET_MATCH * 100).toFixed(0)}%  (${matchedCount}/${lastScan.length} rays)`,
+      `match:   ${(score * 100).toFixed(1)}% / ${(TARGET_MATCH * 100).toFixed(0)}%  (${matchedCount}/${lastScan.length} rays)`,
       `hint:    ${tx("ロボに描かれた青いLiDARの位置と向きを合わせる", "Match the position and orientation of the blue LiDAR on the robot")}`,
     ]);
   }
@@ -576,10 +583,10 @@ export function makeTfPuzzle(): Stage {
     ctx.fillStyle = stageColor("#172b4d");
     ctx.font = "700 22px ui-monospace, monospace";
     ctx.textAlign = "left";
-    ctx.fillText(`${(score * 100).toFixed(0)}%`, px, py + 50);
+    ctx.fillText(`${(score * 100).toFixed(1)}%`, px, py + 50);
     ctx.fillStyle = stageColor("#425570");
     ctx.font = "9px ui-monospace, monospace";
-    ctx.fillText(`target: ${(TARGET_MATCH * 100).toFixed(0)}%`, px + 76, py + 50);
+    ctx.fillText(`target: ${(TARGET_MATCH * 100).toFixed(0)}%`, px + 88, py + 50);
     ctx.fillStyle = stageColor("#425570");
     ctx.font = "9px ui-monospace, monospace";
     ctx.fillText(`${matched} / ${total} rays on wall`, px, py + 66);

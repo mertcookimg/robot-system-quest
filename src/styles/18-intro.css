@@ -727,7 +727,71 @@ body.intro-open {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .intro-bg,
+  .intro-mark,
   .showcase-live i {
     animation: none;
+  }
+}
+
+/* Keep the focused choice on screen on laptops and short touch displays. */
+@media (max-height: 820px) {
+  .intro-mark {
+    display: none;
+  }
+  .intro-language-row {
+    margin-bottom: 12px;
+  }
+  .intro-title-main {
+    font-size: clamp(28px, 7vw, 44px);
+  }
+}
+
+/* Bring the two actions ahead of the non-interactive tour without changing
+   keyboard order or removing any of the explanatory text. */
+@media (max-height: 700px), (max-width: 720px) and (max-height: 820px) {
+  .intro-language-row,
+  .intro-title,
+  .intro-tagline,
+  .intro-modes {
+    order: -1;
+  }
+  .intro-modes {
+    margin-bottom: 18px;
+  }
+}
+
+@media (min-width: 480px) and (max-height: 520px) {
+  .intro-card {
+    padding: 10px 16px 18px;
+  }
+  .intro-title {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+    margin-bottom: 12px;
+  }
+  .intro-title-main {
+    font-size: 26px;
+    letter-spacing: -1px;
+  }
+  .intro-title .intro-title-accent {
+    font-size: 14px;
+    letter-spacing: 2px;
+  }
+  .intro-tagline {
+    order: 0;
+  }
+  .intro-modes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .intro-mode {
+    gap: 10px;
+    padding: 12px;
+  }
+  .im-arrow {
+    display: none;
   }
 }

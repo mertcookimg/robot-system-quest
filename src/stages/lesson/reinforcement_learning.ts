@@ -2,52 +2,48 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { lessonFlow } from "../../learning/lesson_flow";
-import { theme, themeColor, withA } from "../../core/theme";
-
-import { stageColor } from "../../lib/stage_colors";
 import type { GameContext, Stage } from "../../types";
 import { defineStage } from "../../core/stage_def";
 import { mountLabCompletion, mountLabWorkbench, revealLabScene } from "../../lib/lab_completion";
 import { onLangChange, tx } from "../../i18n";
-import { clearBackground, drawRobotBody } from "../../lib/draw";
+import { labFinishLabel, TrainingMilestones } from "../../lib/lab_stars";
 import { registerOverlayPad, unregisterOverlayPad } from "../../lib/overlaypad";
 import { isStageInteractionBlocked } from "../../lib/input_guard";
 import {
-  RL_WIDTH,
-  RL_HEIGHT,
   RL_STARTS,
-  RL_GOAL,
-  RL_WALLS,
-  RL_BONUS,
   RL_EPISODES,
   RL_MAX_STEPS,
   RL_ALPHA,
   RL_GAMMA,
   createReinforcementTrainer,
-  evaluateReinforcement,
-  isReinforcementCellOpen,
+  type ReinforcementPolicy as Policy,
+  type ReinforcementRun as Run,
   type ReinforcementUpdate,
   type RewardPreset,
   type GridPosition,
 } from "../../lib/reinforcement_model";
+import {
+  comparePolicies,
+  PREVIEW_STEP_SECONDS,
+  type Comparison,
+} from "../../lib/reinforcement/comparison";
+import {
+  actionArrows,
+  comparisonLabel,
+  drawScene,
+  policyRows,
+} from "../../lib/reinforcement/display";
 import "../../styles/28-reinforcement-learning.css";
 
 type Trainer = ReturnType<typeof createReinforcementTrainer>;
-type Policy = ReturnType<Trainer["snapshot"]>;
-type Run = ReturnType<typeof evaluateReinforcement>;
 type Model = {
   policy: Policy;
   history: Trainer["history"];
   example: Trainer["lastUpdate"];
   lastRun: Run | null;
 };
-type Comparison = { models: [Policy, Policy]; runs: [Run[], Run[]]; previous: boolean };
 const TRAINING_EPISODES_PER_SECOND = 300;
-const PREVIEW_MOVES = 16;
-const PREVIEW_STEP_SECONDS = 0.18;
-const arrows = { up: "↑", right: "→", down: "↓", left: "←" };
 const cell = ({ x, y }: GridPosition) => `${x + 1},${y + 1}`;
-const same = (a: GridPosition, b: GridPosition) => a.x === b.x && a.y === b.y;
 const rewards = {
   goal: { ja: "ゴール重視", en: "Goal reward" },
   bonus: { ja: "ボーナス追加", en: "Bonus reward" },
@@ -80,18 +76,19 @@ export function makeReinforcementLearning(): Stage {
     cleared = false,
     details = false,
     settings = true;
-  let evaluated = false;
   let trial = 0,
     frame = 0,
     clock = 0,
     uiClock = 0;
   let speed = 1;
   let reflection: boolean | undefined;
+  let milestones = new TrainingMilestones();
   let undo: (() => void) | undefined;
   let note: "" | "stopped" | "restored" = "";
 
   const busy = () => mode !== "idle";
   const dirty = () => !!current && current.policy.preset !== selected;
+  const visibleComparison = () => (mode !== "training" && !dirty() ? comparison : undefined);
   const el = <T extends HTMLElement = HTMLElement>(name: string) =>
     root!.querySelector<T>(`[data-rl="${name}"]`)!;
   function button(action: string, text: string, primary = false): string {
@@ -144,7 +141,7 @@ export function makeReinforcementLearning(): Stage {
         <p class="rl-muted">${tx("同じ3つのスタート位置で確認した結果です。", "Results from the same three starting positions.")}</p>
         <div data-rl="cards" class="rl-results"></div>
         <p data-rl="result-note" class="rl-callout"></p>
-        <p class="rl-muted">${tx("ここで基本Lessonは完了です。発展：報酬を変えて、もう一度比べられます。", "The core lesson is complete here. Optional: change the reward and compare again.")}</p>
+        <p class="rl-muted">${tx("基本実験は完了です。★3は報酬を変えて比較し、「詳しく見る」の振り返りに初回正解。", "The core lesson is complete. Optional extra stars come from comparing both rewards and answering the reflection in More details. For 3 stars, get it right on your first try.")}</p>
         <div class="rl-actions">${button("finish", tx("Lessonを完了", "Complete lesson"), true)}${button("change", tx("発展：★にも報酬", "Optional: reward the star"))}</div>
       </div>
       <div class="rl-utilities">${button("details", tx("詳しく見る", "More details"))}${button("reset", tx("やり直す", "Reset experiment"))}${button("undo", tx("リセットを取り消す", "Undo reset"))}</div>
@@ -241,12 +238,12 @@ export function makeReinforcementLearning(): Stage {
                   "報酬を変えました。もう一度「学習する」を押しましょう。",
                   "Reward changed. Press Learn to try it.",
                 )
-              : current && !evaluated
+              : current && !comparison
                 ? tx(
                     "学習できました。「動きを見る」で確かめましょう。",
                     "Learning complete. Watch the robots to see what changed.",
                   )
-                : evaluated
+                : comparison
                   ? tx(
                       "結果が出ました。報酬を変える実験もできます。",
                       "Results are ready. You can also try changing the reward.",
@@ -266,8 +263,9 @@ export function makeReinforcementLearning(): Stage {
       `Practicing ${Math.round((100 * (trainer?.episode ?? 0)) / RL_EPISODES)}%`,
     );
     el("speed-control").hidden = mode !== "compare";
-    el("live-comparison").hidden = !comparison || mode === "training" || dirty();
-    if (comparison && mode !== "training" && !dirty()) {
+    const result = visibleComparison();
+    el("live-comparison").hidden = !result;
+    if (result) {
       el("live-comparison").replaceChildren();
       const caption = document.createElement("p");
       caption.className = "rl-muted";
@@ -276,12 +274,12 @@ export function makeReinforcementLearning(): Stage {
         `Preview: first ${previewLength()} moves of start ${trial + 1}; the rest is omitted. Results cover all 3 starts, up to ${RL_MAX_STEPS} moves each.`,
       );
       el("live-comparison").append(caption);
-      comparison.runs.forEach((runs, i) => {
+      result.sides.forEach(({ runs }, i) => {
         const run = runs[trial];
         const count = Math.min(frame, run.steps);
         const line = document.createElement("p");
         line.textContent =
-          `${label(i)}: ${count}${tx("手", " moves")} / ` +
+          `${comparisonLabel(result, i)}: ${count}${tx("手", " moves")} / ` +
           (count >= run.steps
             ? run.success
               ? tx("ゴール到達", "Goal reached")
@@ -292,7 +290,11 @@ export function makeReinforcementLearning(): Stage {
         el("live-comparison").append(line);
       });
     }
-    const hasResults = !!comparison && evaluated && mode !== "training" && !dirty();
+    const hasResults = !!result;
+    if (hasResults)
+      root.querySelector<HTMLButtonElement>('[data-action="finish"]')!.textContent = labFinishLabel(
+        milestones.stars,
+      );
     el("run-details").hidden = !hasResults;
     el("score-note").hidden = !hasResults;
     el("reflection-area").hidden = !hasResults;
@@ -304,7 +306,7 @@ export function makeReinforcementLearning(): Stage {
     }
     const visibility: Record<string, boolean> = {
       train: !cleared && !active && (!current || dirty() || settings),
-      compare: !active && !!current && !dirty() && !evaluated,
+      compare: !active && !!current && !dirty() && !comparison,
       "cancel-change": !active && !!current && settings,
       pause: active,
       stop: mode === "training",
@@ -332,15 +334,7 @@ export function makeReinforcementLearning(): Stage {
     for (const [i, li] of Array.from(root.querySelectorAll(".rl-workflow li")).entries()) {
       if (
         i ===
-        (active
-          ? mode === "training"
-            ? 1
-            : 2
-          : evaluated && !dirty()
-            ? 2
-            : current && !dirty()
-              ? 1
-              : 0)
+        (active ? (mode === "training" ? 1 : 2) : hasResults ? 2 : current && !dirty() ? 1 : 0)
       )
         li.setAttribute("aria-current", "step");
       else li.removeAttribute("aria-current");
@@ -428,30 +422,21 @@ export function makeReinforcementLearning(): Stage {
       el("q-update").textContent = "";
     }
   }
-  function label(index: number): string {
-    if (!comparison) return "";
-    return index === 0
-      ? comparison.previous
-        ? tx("前回", "Previous")
-        : tx("学習前", "Before")
-      : comparison.previous
-        ? tx("今回", "Current")
-        : tx("学習後", "After training");
-  }
   function renderResults(): void {
     if (!root) return;
     el("cards").replaceChildren();
     el("run-details").replaceChildren();
-    if (!comparison || !evaluated || mode === "training") return;
-    comparison.runs.forEach((runs, i) => {
+    const result = comparison;
+    if (!result || mode === "training") return;
+    result.sides.forEach(({ policy, runs, reached, meanReturn, bonusVisits }, i) => {
+      const label = comparisonLabel(result, i);
       const card = document.createElement("article");
       card.className = "rl-result-card";
-      const total = runs.reduce((n, r) => n + r.return, 0) / runs.length;
-      card.innerHTML = `<h4>${label(i)}</h4><strong>${tx("ゴール到達", "Goals reached")} ${runs.filter((r) => r.success).length}/3</strong><p>${presetName(comparison!.models[i].preset)}</p>`;
+      card.innerHTML = `<h4>${label}</h4><strong>${tx("ゴール到達", "Goals reached")} ${reached}/${runs.length}</strong><p>${presetName(policy.preset)}</p>`;
       el("cards").append(card);
       const list = document.createElement("p");
       list.textContent =
-        `${label(i)} · ${presetName(comparison!.models[i].preset)} (${comparison!.models[i].episodes} ${tx("回学習", "training trials")}): ${tx("平均報酬", "Mean reward")} ${signed(total)} / ★ ${runs.reduce((n, r) => n + r.bonusVisits, 0)} ${tx("回", "visits")}. ` +
+        `${label} · ${presetName(policy.preset)} (${policy.episodes} ${tx("回学習", "training trials")}): ${tx("平均報酬", "Mean reward")} ${signed(meanReturn)} / ★ ${bonusVisits} ${tx("回", "visits")}. ` +
         runs
           .map(
             (r, j) =>
@@ -460,9 +445,7 @@ export function makeReinforcementLearning(): Stage {
           .join(" · ");
       el("run-details").append(list);
     });
-    const changed = comparison.models[0].preset !== comparison.models[1].preset;
-    const loops = comparison.runs[1].some((r) => !r.success && r.bonusVisits > 3);
-    el("score-note").textContent = changed
+    el("score-note").textContent = result.differentRewards
       ? tx(
           "報酬の採点が異なるため、点数の大小を直接比較できません。同じゴールへの到達と、Bを訪れた回数を比べましょう。",
           "Reward rules differ, so their scores cannot be directly ranked. Compare goal reaching and visits to the star.",
@@ -471,8 +454,8 @@ export function makeReinforcementLearning(): Stage {
           "同じ採点での比較です。報酬合計とゴール到達は、別の指標として確認しましょう。",
           "The reward rule is identical. Inspect reward totals and goal reaching as separate measures.",
         );
-    const reached = comparison.runs[1].filter((r) => r.success).length;
-    el("result-note").textContent = loops
+    const { reached } = result.sides[1];
+    el("result-note").textContent = result.bonusLoop
       ? tx(
           "★への移動を繰り返して報酬を得ています。報酬が高くても、ゴールに到達するとは限りません。",
           "It went back and forth to the star to collect rewards. Earning points does not always mean reaching the goal.",
@@ -490,6 +473,7 @@ export function makeReinforcementLearning(): Stage {
   }
   function renderReflection(): void {
     if (!root) return;
+    const hint = milestones.reflectionHint();
     el("reflection").textContent =
       reflection === undefined
         ? tx(
@@ -501,11 +485,10 @@ export function makeReinforcementLearning(): Stage {
             "報酬は目的の代理です。★に何度でも点数を付けると、ゴールせず点数を集める行動も学べます。",
             "Rewards stand in for the task. Repeated points at the star can teach the robot to collect points without reaching the goal.",
           );
+    if (hint) el("reflection").append(" " + hint);
   }
   function previewLength(): number {
-    return comparison
-      ? Math.min(PREVIEW_MOVES, Math.max(...comparison.runs.map((r) => r[trial].steps)))
-      : 0;
+    return comparison?.previewMoves[trial] ?? 0;
   }
   function playPreview(start: number): void {
     trial = start;
@@ -529,7 +512,7 @@ export function makeReinforcementLearning(): Stage {
       "/rl/action",
       `data: ${JSON.stringify(`${id} cell=${from} action=${t.action} explored=${explored}`)}`,
       {
-        ja: `${episode}回目の${step}手目。位置（${from}）から ${arrows[t.action]} を選択（${explored ? "探索" : "Q値を優先"}）。`,
+        ja: `${episode}回目の${step}手目。位置（${from}）から ${actionArrows[t.action]} を選択（${explored ? "探索" : "Q値を優先"}）。`,
         en: `Episode ${episode}, step ${step}. At (${from}), chose ${t.action} ${explored ? "by exploration" : "from Q values"}.`,
       },
     );
@@ -553,15 +536,7 @@ export function makeReinforcementLearning(): Stage {
     );
   }
   function publishPolicy(policy: Policy): void {
-    const rows: string[] = [];
-    for (let y = 0; y < RL_HEIGHT; y++) {
-      let row = "";
-      for (let x = 0; x < RL_WIDTH; x++) {
-        const pos = { x, y };
-        row += same(pos, RL_GOAL) ? "G" : isReinforcementCellOpen(pos) ? arrows[policy(pos)] : "#";
-      }
-      rows.push(row);
-    }
+    const rows = policyRows(policy);
     const grid = rows.join("/");
     g.publish(
       "/rl/policy",
@@ -575,39 +550,33 @@ export function makeReinforcementLearning(): Stage {
   }
   function startComparison(): void {
     if (!current || dirty()) return;
-    const base = previous?.policy ?? createReinforcementTrainer(current.policy.preset).snapshot();
+    const basePreset = previous?.policy.preset ?? current.policy.preset;
+    const baseName = previous ? "previous" : "untrained";
     const starts = RL_STARTS.map(cell).join("/");
     g.publish(
       "/rl/evaluate",
-      `data: ${JSON.stringify(`baseline=${previous ? "previous" : "untrained"} baseline_preset=${base.preset} preset=${current.policy.preset} starts=${starts} max_steps=${RL_MAX_STEPS} exploration=false`)}`,
+      `data: ${JSON.stringify(`baseline=${baseName} baseline_preset=${basePreset} preset=${current.policy.preset} starts=${starts} max_steps=${RL_MAX_STEPS} exploration=false`)}`,
       {
         ja: `${previous ? "前回" : "学習前"}と今回の方策を同じ${RL_STARTS.length}地点から、探索なしで各${RL_MAX_STEPS}手まで比べます。`,
-        en: `Compare the ${previous ? "previous" : "untrained"} and current policies from the same ${RL_STARTS.length} starts, up to ${RL_MAX_STEPS} moves each without exploration.`,
+        en: `Compare the ${baseName} and current policies from the same ${RL_STARTS.length} starts, up to ${RL_MAX_STEPS} moves each without exploration.`,
       },
     );
-    comparison = {
-      models: [base, current.policy],
-      runs: [
-        RL_STARTS.map((s) => evaluateReinforcement(base, s)),
-        RL_STARTS.map((s) => evaluateReinforcement(current!.policy, s)),
-      ],
-      previous: !!previous,
-    };
-    const [before, after] = comparison.runs.map(
-      (runs) => `${runs.filter((run) => run.success).length}/${RL_STARTS.length}`,
+    comparison = comparePolicies(current.policy, previous?.policy);
+    if (basePreset !== current.policy.preset) milestones.compare(true);
+    const [before, after] = comparison.sides.map(
+      ({ reached, runs }) => `${reached}/${runs.length}`,
     );
-    const baseline = rewards[base.preset];
+    const baseline = rewards[basePreset];
     const trained = rewards[current.policy.preset];
     g.publish(
       "/rl/evaluation",
-      `data: ${JSON.stringify(`event=evaluation_complete preset=${current.policy.preset} baseline=${previous ? "previous" : "untrained"} baseline_preset=${base.preset} baseline_success=${before} current_success=${after} episodes=${current.policy.episodes} exploration=false`)}`,
+      `data: ${JSON.stringify(`event=evaluation_complete preset=${current.policy.preset} baseline=${baseName} baseline_preset=${basePreset} baseline_success=${before} current_success=${after} episodes=${current.policy.episodes} exploration=false`)}`,
       {
         ja: `ゴール到達　${previous ? "前回（" + baseline.ja + "）" : "学習前"} ${before}　今回（${trained.ja}）${after}`,
         en: `Goals reached · ${previous ? "Previous (" + baseline.en + ")" : "Untrained"} ${before} · Current (${trained.en}) ${after}`,
       },
     );
     playPreview(0);
-    evaluated = true;
     settings = false;
     renderResults();
   }
@@ -622,14 +591,11 @@ export function makeReinforcementLearning(): Stage {
       refresh();
       return;
     }
-    if (
-      (action === "always" || action === "depends") &&
-      evaluated &&
-      !dirty() &&
-      mode !== "training"
-    ) {
+    if ((action === "always" || action === "depends") && visibleComparison()) {
       reflection = action === "depends";
+      if (!cleared) milestones.answer(reflection);
       renderReflection();
+      refresh();
       return;
     }
     if (action === "pause" && busy()) {
@@ -704,12 +670,12 @@ export function makeReinforcementLearning(): Stage {
       restore?.();
       build();
       return;
-    } else if (action === "finish" && evaluated && !dirty()) {
+    } else if (action === "finish" && visibleComparison()) {
       cleared = true;
       completionActive = true;
       details = false;
       g.awardStars(
-        3,
+        milestones.stars,
         tx(
           "報酬を使って学習し、学習前後の動きを3地点で比較しました。",
           "Learned from rewards and compared behavior before and after training at three starts.",
@@ -736,10 +702,10 @@ export function makeReinforcementLearning(): Stage {
       const saved = {
         current,
         previous,
-        comparison: evaluated ? comparison : undefined,
+        comparison,
         selected,
-        evaluated,
         reflection,
+        milestones,
         details,
         settings,
         trial,
@@ -751,8 +717,8 @@ export function makeReinforcementLearning(): Stage {
           previous,
           comparison,
           selected,
-          evaluated,
           reflection,
+          milestones,
           details,
           settings,
           trial,
@@ -761,6 +727,11 @@ export function makeReinforcementLearning(): Stage {
         note = "restored";
       };
     } else undo = undefined;
+    clearExperiment();
+    build();
+  }
+  function clearExperiment(): void {
+    milestones = new TrainingMilestones();
     selected = "goal";
     current = undefined;
     previous = undefined;
@@ -771,7 +742,6 @@ export function makeReinforcementLearning(): Stage {
     paused = false;
     cleared = false;
     completionActive = false;
-    evaluated = false;
     details = false;
     settings = true;
     reflection = undefined;
@@ -780,7 +750,6 @@ export function makeReinforcementLearning(): Stage {
     clock = 0;
     uiClock = 0;
     note = "";
-    build();
   }
   function pauseHidden(): void {
     if (busy()) {
@@ -794,7 +763,8 @@ export function makeReinforcementLearning(): Stage {
   function update(dt: number): void {
     if (cleared) return;
     if (!paused) {
-      clock += Math.min(dt, 0.1);
+      // Store elapsed simulation time so changing speed never rescales a partial move.
+      clock += Math.min(dt, 0.1) * (mode === "compare" ? speed : 1);
       if (mode === "training" && trainer && clock >= 1 / TRAINING_EPISODES_PER_SECOND) {
         const count = Math.floor(clock * TRAINING_EPISODES_PER_SECOND);
         clock -= count / TRAINING_EPISODES_PER_SECOND;
@@ -833,16 +803,15 @@ export function makeReinforcementLearning(): Stage {
           trainer = undefined;
           comparison = undefined;
           mode = "idle";
-          evaluated = false;
           reflection = undefined;
           renderEvidence();
           renderResults();
           refresh();
           if (!isStageInteractionBlocked()) focusAction("compare");
         }
-      } else if (mode === "compare" && comparison && clock >= PREVIEW_STEP_SECONDS / speed) {
-        const steps = Math.floor(clock / (PREVIEW_STEP_SECONDS / speed));
-        clock -= (steps * PREVIEW_STEP_SECONDS) / speed;
+      } else if (mode === "compare" && comparison && clock >= PREVIEW_STEP_SECONDS) {
+        const steps = Math.floor(clock / PREVIEW_STEP_SECONDS);
+        clock -= steps * PREVIEW_STEP_SECONDS;
         frame += steps;
         if (frame >= previewLength()) {
           endPreview();
@@ -869,169 +838,32 @@ export function makeReinforcementLearning(): Stage {
       }
     }
   }
-  function text(value: string, x: number, y: number, size = 20, color = "#172b4d"): void {
-    const c = g.ctx;
-    c.fillStyle = stageColor(color);
-    c.font = `600 ${size}px system-ui, sans-serif`;
-    c.textAlign = "center";
-    c.fillText(value, x, y);
-  }
-  function board(
-    x: number,
-    y: number,
-    cell: number,
-    run: Run | undefined,
-    at: number,
-    color: string,
-    policy?: Policy,
-  ): void {
-    const c = g.ctx;
-    for (let row = 0; row < RL_HEIGHT; row++)
-      for (let col = 0; col < RL_WIDTH; col++) {
-        const p = { x: col, y: row };
-        c.fillStyle = stageColor(
-          RL_WALLS.some((w) => same(w, p))
-            ? "#475569"
-            : same(p, RL_GOAL)
-              ? "#cbe9df"
-              : same(p, RL_BONUS)
-                ? "#f6e5be"
-                : "#e8eff7",
-        );
-        c.fillRect(x + col * cell + 1, y + row * cell + 1, cell - 2, cell - 2);
-        c.strokeStyle = themeColor("#8194ae", "#3b506d");
-        c.lineWidth = 1;
-        c.strokeRect(x + col * cell + 1, y + row * cell + 1, cell - 2, cell - 2);
-        if (same(p, RL_GOAL)) {
-          const gx = x + (col + 0.34) * cell,
-            gy = y + (row + 0.22) * cell;
-          c.strokeStyle = stageColor("#28664c");
-          c.lineWidth = 3;
-          c.beginPath();
-          c.moveTo(gx, gy);
-          c.lineTo(gx, gy + cell * 0.56);
-          c.stroke();
-          c.fillStyle = stageColor("#087764");
-          c.beginPath();
-          c.moveTo(gx, gy);
-          c.lineTo(gx + cell * 0.4, gy + cell * 0.15);
-          c.lineTo(gx, gy + cell * 0.3);
-          c.fill();
-        } else if (same(p, RL_BONUS))
-          text("★", x + (col + 0.5) * cell, y + (row + 0.66) * cell, cell * 0.48, "#925b00");
-        else if (policy && !RL_WALLS.some((w) => same(w, p))) {
-          const arrow = { up: "↑", right: "→", down: "↓", left: "←" }[policy(p)];
-          text(arrow, x + (col + 0.5) * cell, y + (row + 0.65) * cell, cell * 0.36, "#586a82");
-        }
-      }
-    const position = Math.min(Math.floor(at), run?.steps ?? 0);
-    const path = run?.path.slice(0, position + 1) ?? [RL_STARTS[0]];
-    if (path.length) {
-      c.strokeStyle = stageColor(color);
-      c.lineWidth = 3;
-      c.beginPath();
-      path.forEach((p, i) => {
-        const a = x + (p.x + 0.5) * cell,
-          b = y + (p.y + 0.5) * cell;
-        if (!i) c.moveTo(a, b);
-        else c.lineTo(a, b);
-      });
-      c.stroke();
-      const p = path.at(-1)!;
-      const next = run?.path[position + 1] ?? p;
-      const fraction = Math.min(1, at - position);
-      const rx = x + (p.x + (next.x - p.x) * fraction + 0.5) * cell,
-        ry = y + (p.y + (next.y - p.y) * fraction + 0.5) * cell;
-      const previousPosition = path.at(-2) ?? p;
-      const dx = next.x !== p.x || next.y !== p.y ? next.x - p.x : p.x - previousPosition.x;
-      const dy = next.x !== p.x || next.y !== p.y ? next.y - p.y : p.y - previousPosition.y;
-      c.save();
-      c.translate(rx, ry);
-      c.rotate(dx || dy ? Math.atan2(dy, dx) : 0);
-      c.scale(cell / 36, cell / 36);
-      drawRobotBody(c, 0, at * PREVIEW_STEP_SECONDS);
-      c.restore();
-    }
-  }
   function draw(): void {
-    const c = g.ctx;
-    clearBackground(c);
-    if (comparison && mode !== "training" && !dirty()) {
-      text(tx(`同じ開始地点 ${trial + 1} / 3`, `Same start ${trial + 1} / 3`), 400, 47, 25);
-      [0, 1].forEach((i) => {
-        const x = 35 + i * 395;
-        text(label(i), x + 168, 94, 23, i ? "#075f93" : "#6d42b5");
-        board(
-          x,
-          120,
-          48,
-          comparison!.runs[i][trial],
-          Math.min(
-            previewLength(),
-            frame + (mode === "compare" && !paused ? (clock * speed) / PREVIEW_STEP_SECONDS : 0),
-          ),
-          i ? "#075f93" : "#6d42b5",
-          details ? comparison!.models[i] : undefined,
-        );
-        const run = comparison!.runs[i][trial];
-        text(`${Math.min(frame, run.steps)} ${tx("手", "moves")}`, x + 168, 396, 21);
-        if (frame >= run.steps)
-          text(
-            run.success ? tx("ゴール到達", "Goal reached") : tx("打切り", "Move limit"),
-            x + 168,
-            429,
-            22,
-            run.success ? "#087764" : "#925b00",
-          );
-        else if (mode === "idle")
-          text(tx("続きは省略", "Rest omitted"), x + 168, 429, 22, "#925b00");
-      });
-      text(
-        tx(
-          `最初の${previewLength()}手を抜粋。全3地点の結果は下へ`,
-          `First ${previewLength()} moves. All 3 results are below.`,
-        ),
-        400,
-        478,
-        19,
+    const result = visibleComparison();
+    if (result) {
+      drawScene(
+        g.ctx,
+        {
+          kind: "comparison",
+          result,
+          trial,
+          frame,
+          playing: mode === "compare",
+          details,
+          elapsed: clock,
+        },
+        paused,
       );
     } else {
-      text(
-        mode === "training"
-          ? tx("試して、報酬から学ぶ", "Try actions. Learn from rewards.")
-          : tx("旗のゴールへ行けるかな？", "Can the robot reach the flag?"),
-        400,
-        48,
-        27,
+      drawScene(
+        g.ctx,
+        {
+          kind: mode === "training" ? "training" : current && !dirty() ? "trained" : "ready",
+          sample: trainer?.lastEpisode ?? current?.lastRun ?? undefined,
+          episode: trainer?.episode ?? 0,
+        },
+        paused,
       );
-      const sample = trainer?.lastEpisode ?? current?.lastRun ?? undefined;
-      board(204, 92, 56, sample, sample?.steps ?? 0, "#075f93");
-      text(
-        mode === "training"
-          ? tx(
-              `直近の1試行 · ${trainer?.episode ?? 0}/${RL_EPISODES}`,
-              `Latest trial · ${trainer?.episode ?? 0}/${RL_EPISODES}`,
-            )
-          : tx("旗 = ゴール ／ ★ = 寄り道", "Flag = goal / ★ = detour"),
-        400,
-        415,
-        23,
-      );
-      text(
-        mode === "training"
-          ? tx("軌跡は実際の学習記録です", "Path from an actual training trial")
-          : current && !dirty()
-            ? tx("学習完了。「動きを見る」を押そう", "Learning complete. Choose Watch the robots.")
-            : tx("操作パネルから学習を始めます", "Start learning in the control panel"),
-        400,
-        458,
-        20,
-      );
-    }
-    if (paused) {
-      c.fillStyle = withA(theme.scrim, 0.75);
-      c.fillRect(240, 205, 320, 68);
-      text(tx("一時停止中", "Paused"), 400, 249, 28, "#172b4d");
     }
   }
   return {
@@ -1086,7 +918,7 @@ export function makeReinforcementLearning(): Stage {
     init(ctx) {
       g = ctx;
       restoreWorkbench = mountLabWorkbench(g.canvas);
-      reset();
+      build();
       restoreCompletion = mountLabCompletion(onCompletionClose);
       offLang = onLangChange(build);
       window.addEventListener("blur", pauseHidden);
@@ -1101,7 +933,8 @@ export function makeReinforcementLearning(): Stage {
       restoreWorkbench();
       window.removeEventListener("blur", pauseHidden);
       document.removeEventListener("visibilitychange", visibility);
-      trainer = undefined;
+      // The stage instance is cached. Only an explicit reset can create an undo snapshot.
+      clearExperiment();
       undo = undefined;
       if (root) {
         unregisterOverlayPad(root);

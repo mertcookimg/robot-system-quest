@@ -3,13 +3,12 @@
 
 import test, { after, afterEach, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { Window } from "happy-dom";
-import { createServer, type ViteDevServer } from "vite";
+import { TestBrowser, DOM_GLOBALS, loadPageBody } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 import type { ClearOptions, GameContext, Stage } from "../src/types";
 import { StorageKeys } from "../src/core/storage";
 
-let browser: Window;
+let browser: TestBrowser;
 let server: ViteDevServer;
 let clear: typeof import("../src/core/clear_overlay");
 let ghost: typeof import("../src/core/ghost");
@@ -21,41 +20,21 @@ let i18n: typeof import("../src/i18n");
 let ui: (typeof import("../src/core/dom"))["ui"];
 let makePickPlace: (typeof import("../src/stages/lesson/pick_place"))["makePickPlace"];
 let activeStage: Stage | undefined;
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 
 before(async () => {
-  browser = new Window({ url: "http://localhost/" });
-  for (const key of [
-    "window",
-    "document",
-    "navigator",
-    "localStorage",
+  browser = new TestBrowser({ url: "http://localhost/" });
+  browser.installGlobals([
+    ...DOM_GLOBALS,
     "Element",
-    "HTMLElement",
     "HTMLInputElement",
     "HTMLSelectElement",
     "MouseEvent",
     "MutationObserver",
-  ]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    Object.defineProperty(globalThis, key, {
-      configurable: true,
-      value: key === "window" ? browser : Reflect.get(browser, key),
-    });
-  }
+  ]);
   Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => [] });
-  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  document.body.innerHTML = html
-    .match(/<body[^>]*>([\s\S]*?)<\/body>/i)![1]
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+  await loadPageBody();
   localStorage.setItem(StorageKeys.audio, "off");
-  server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  });
+  server = await createTestServer();
   ui = (await server.ssrLoadModule("/src/core/dom.ts")).ui;
   clear = (await server.ssrLoadModule("/src/core/clear_overlay.ts")) as typeof clear;
   ghost = (await server.ssrLoadModule("/src/core/ghost.ts")) as typeof ghost;
@@ -84,12 +63,7 @@ afterEach(() => {
 });
 
 after(async () => {
-  await server?.close();
-  await browser?.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose(server);
 });
 
 function stage(id: string): Stage {
@@ -165,6 +139,31 @@ test("score-only and invalid timed results save stars without inventing a time o
   }
 });
 
+test("a zero-star attempt cannot create progress, a ranking or a replay", () => {
+  recordPose(10);
+  show("racing", "unfinished", { timeSeconds: 12 }, 0);
+  assert.deepEqual(rankings.getTopTimes("racing"), []);
+  assert.equal(progress.loadProgress().racing, undefined);
+  assert.equal(localStorage.getItem(StorageKeys.ghosts), null);
+  assert.equal(document.querySelector("#clear-next-star"), null);
+});
+
+test("result hints follow the current attempt and language, never the saved high score", () => {
+  i18n.setLang("ja");
+  show("racing", "finish", {}, 3);
+  assert.equal(document.querySelector("#clear-next-star"), null);
+  clear.close();
+  show("racing", "finish", {}, 1);
+  const hint = () => document.querySelector("#clear-next-star")?.textContent;
+  assert.match(hint()!, /★2.*2位/);
+  i18n.setLang("en");
+  assert.match(hint()!, /2 stars.*Top 2/);
+  assert.equal(progress.loadProgress().racing.stars, 3);
+  clear.close();
+  show("racing", "local", { record: false }, 1);
+  assert.equal(hint(), undefined);
+});
+
 test("local 2P results cannot change single-player time, stars or best ghost", () => {
   recordPose(10);
   show("racing", "Time <b>30.00 s</b>", { timeSeconds: 30 }, 2);
@@ -183,14 +182,17 @@ test("local 2P results cannot change single-player time, stars or best ghost", (
   assert.equal(ui.clearStats.querySelector(".rankings"), null);
 });
 
-test("awardStars forwards the captured completion time through its delayed result", async () => {
+test("awardStars snapshots the score before the stage can reuse its options", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   manager.setStages([stage("delayed"), stage("uncleared")]);
   const game = manager.buildGameContext(ui.canvas, {} as CanvasRenderingContext2D);
-  let elapsed = 12.345;
-  game.awardStars(3, "完了", 0, { timeSeconds: elapsed });
-  elapsed += 5;
+  const options = { timeSeconds: 12.345, record: true };
+  game.awardStars(3, "完了", 500, options);
+  options.timeSeconds += 5;
+  options.record = false;
+  t.mock.timers.tick(499);
   assert.equal(rankings.getBestTime("delayed"), undefined);
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  t.mock.timers.tick(1);
   assert.equal(rankings.getBestTime("delayed"), 12.345);
   assert.equal(progress.loadProgress().delayed.stars, 3);
 });
@@ -251,4 +253,45 @@ test("Pick & Place's real completion ranks elapsed time plus the mistake penalty
   assert.equal(result.options?.timeSeconds, elapsed + 2);
   show(activeStage.id, result.stats, result.options, result.stars);
   assert.equal(rankings.getBestTime(activeStage.id), elapsed + 2);
+});
+
+test("a failed ranking write cannot advertise a best or overwrite its replay", (t) => {
+  recordPose(10);
+  show("racing", "First attempt", { timeSeconds: 30 }, 2);
+  clear.close();
+  const write = localStorage.setItem.bind(localStorage);
+  t.mock.method(localStorage, "setItem", (key: string, value: string) => {
+    if (key === StorageKeys.rankings) throw new DOMException("full", "QuotaExceededError");
+    write(key, value);
+  });
+  recordPose(90);
+  show("racing", "Second attempt", { timeSeconds: 25 }, 3);
+  assert.equal(ui.clearStats.querySelectorAll(".new-record").length, 0);
+  assert.equal(ui.clearStats.querySelectorAll(".row.current").length, 0);
+  assert.deepEqual(rankings.getTopTimes("racing"), [30]);
+  assert.equal(JSON.parse(localStorage.getItem(StorageKeys.ghosts)!).racing[0].x, 10);
+  assert.equal(progress.loadProgress().racing.stars, 3, "Independent star progress can still save");
+});
+
+test("a tie highlights only the newly inserted time and preserves the best ghost", () => {
+  for (const x of [10, 20]) {
+    clear.close();
+    recordPose(x);
+    show("racing", "Same time", { timeSeconds: 12 });
+  }
+  assert.equal(ui.clearStats.querySelectorAll(".new-record").length, 0);
+  assert.equal(ui.clearStats.querySelectorAll(".row.current").length, 1);
+  assert.equal(ui.clearStats.querySelector(".row.current .rk")!.textContent, "#2");
+  assert.equal(JSON.parse(localStorage.getItem(StorageKeys.ghosts)!).racing[0].x, 10);
+});
+
+test("changing language updates the new-record label without saving twice", () => {
+  i18n.setLang("ja");
+  show("racing", "First attempt", { timeSeconds: 10 });
+  i18n.setLang("en");
+  assert.equal(
+    ui.clearStats.querySelector(".new-record")!.textContent,
+    `★ ${i18n.t("ui.toast.newrecord")} ★`,
+  );
+  assert.deepEqual(rankings.getTopTimes("racing"), [10]);
 });

@@ -4,9 +4,9 @@
 // Canvas stubs record labels, circles and line endpoints without rendering pixels.
 import test, { before, beforeEach, afterEach, after } from "node:test";
 import assert from "node:assert/strict";
-import { readFile, readdir } from "node:fs/promises";
-import { Window } from "happy-dom";
-import { createServer, type ViteDevServer } from "vite";
+import { readdir } from "node:fs/promises";
+import { TestBrowser, LAB_GLOBALS, loadPageBody } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 import type { Stage, Ros2State } from "../src/types";
 
 const files = (
@@ -18,7 +18,7 @@ const files = (
     ),
   )
 ).flat();
-let browser: Window;
+let browser: TestBrowser;
 let server: ViteDevServer;
 let manager: typeof import("../src/core/stage_manager");
 let terminal: typeof import("../src/core/terminal_ui");
@@ -29,7 +29,6 @@ let input: typeof import("../src/core/input");
 let commands: typeof import("../src/lib/terminal_commands");
 let ui: (typeof import("../src/core/dom"))["ui"];
 const factories = new Map<string, () => Stage>();
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 let current: Stage | undefined;
 let published: Array<{ topic: string; msg: string }> = [];
 
@@ -74,24 +73,13 @@ function canvasContext(
 }
 
 before(async () => {
-  browser = new Window({ url: "http://localhost/" });
-  for (const key of [
-    "window",
-    "document",
-    "navigator",
+  browser = new TestBrowser({ url: "http://localhost/" });
+  browser.installGlobals([
+    ...LAB_GLOBALS,
     "history",
-    "localStorage",
     "Element",
-    "HTMLElement",
-    "HTMLButtonElement",
-    "HTMLInputElement",
-    "HTMLSelectElement",
     "HTMLCanvasElement",
-    "Event",
     "CustomEvent",
-    "MouseEvent",
-    "FocusEvent",
-    "KeyboardEvent",
     "PointerEvent",
     "MutationObserver",
     "ResizeObserver",
@@ -101,38 +89,13 @@ before(async () => {
     "cancelAnimationFrame",
     "getComputedStyle",
     "matchMedia",
-  ]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    const value = key === "window" ? browser : Reflect.get(browser, key);
-    Object.defineProperty(globalThis, key, {
-      configurable: true,
-      value:
-        typeof value === "function" &&
-        [
-          "requestAnimationFrame",
-          "cancelAnimationFrame",
-          "getComputedStyle",
-          "matchMedia",
-        ].includes(key)
-          ? value.bind(browser)
-          : value,
-    });
-  }
+  ]);
   browser.HTMLCanvasElement.prototype.getContext = function () {
     return canvasContext(this as unknown as HTMLCanvasElement);
   } as typeof browser.HTMLCanvasElement.prototype.getContext;
-  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  document.body.innerHTML = html
-    .match(/<body[^>]*>([\s\S]*?)<\/body>/i)![1]
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+  await loadPageBody();
   localStorage.setItem("robot_audio", "off");
-  server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  });
+  server = await createTestServer();
   for (const { mode, id } of files) {
     const module = await server.ssrLoadModule(`/src/stages/${mode}/${id}.ts`);
     factories.set(id, module.default.build);
@@ -193,12 +156,7 @@ afterEach(() => {
 });
 
 after(async () => {
-  await server?.close();
-  await browser?.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose(server);
 });
 
 function load(id: string, labels?: string[], drawing?: WireDrawing): Stage {
@@ -1150,6 +1108,79 @@ for (const [id, secondTopic] of [
   });
 }
 
+test("tag keeps the displayed graph and live chasers in sync after changing difficulty and mode", () => {
+  const stage = load("tag_chase");
+  const graph = stage.ros2!.state!;
+  const easy = overlayButton(/Easy/);
+  assert.equal(overlayButton(/Normal/).getAttribute("aria-pressed"), "true");
+  assert.deepEqual(graph.nodes, ["/runner", "/tagger1", "/tagger2"]);
+  easy.click();
+  assert.deepEqual(graph.nodes, ["/runner", "/tagger1"]);
+  advance(stage, 3);
+  expectTopics("/tagger1/pose");
+  checkEmitted(stage);
+  hold(stage, "2");
+  assert.equal(easy.parentElement!.style.display, "none");
+  assert.deepEqual(graph.nodes, ["/runner", "/p2"]);
+  overlayButton(/1P/).click();
+  assert.notEqual(easy.parentElement!.style.display, "none");
+  assert.equal(easy.getAttribute("aria-pressed"), "true");
+  assert.deepEqual(graph.nodes, ["/runner", "/tagger1"]);
+});
+
+test("soccer can change AI strength mid-match without clearing telemetry in either mode", () => {
+  const stage = load("robo_soccer");
+  for (const [mode, level] of [
+    [/1P/, /Hard/],
+    [/2P/, /Easy/],
+  ]) {
+    overlayButton(mode).click();
+    advance(stage, 2);
+    const previous = monitor.recentMessages();
+    assert.ok(previous.length > 0);
+    const button = overlayButton(level);
+    assert.notEqual(button.parentElement!.style.display, "none");
+    button.click();
+    assert.equal(button.getAttribute("aria-pressed"), "true");
+    assert.deepEqual(monitor.recentMessages(), previous);
+  }
+});
+
+test("multiplayer controls refresh translations while active and release input when leaving", async () => {
+  const language = await server.ssrLoadModule("/src/i18n/index.ts");
+  const players = await server.ssrLoadModule("/src/lib/two_player.ts");
+  const tennis = load("robo_tennis");
+  const dock = document.getElementById("stage-controls-dock")!;
+  assert.equal(overlayButton(/Easy/).getAttribute("aria-pressed"), "true");
+  assert.ok(players.isActive());
+  const versus = overlayButton(/2P/);
+  try {
+    language.setLang("ja");
+    assert.equal(versus.textContent, "2P 対戦");
+    tennis.dispose();
+    current = undefined;
+    assert.equal(players.isActive(), false);
+    assert.equal(dock.hidden, true);
+    assert.equal(dock.childElementCount, 0);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "2" }));
+    assert.equal(players.pollToggleEdge(), false, "The inactive stage must not listen for 2");
+  } finally {
+    language.setLang("en");
+  }
+  assert.equal(
+    versus.textContent,
+    "2P 対戦",
+    "Detached controls should not receive language updates",
+  );
+  load("racing");
+  assert.equal(
+    dock.querySelectorAll(".overlay-choice").length,
+    1,
+    "Racing only offers player count",
+  );
+  assert.equal(overlayButton(/1P/).getAttribute("aria-pressed"), "true");
+});
+
 test("baseball swing and pitch observations come from actual play", () => {
   const stage = load("robo_baseball");
   advance(stage, 1);
@@ -1356,8 +1387,6 @@ test("L2 ignores Enter auto-repeat after the focused answer disappears", async (
   keyboard.setupKeyboard({
     getCurrentStageId: manager.getCurrentId,
     resetCurrentStage: manager.resetCurrent,
-    startGame() {},
-    restartFromAllClear() {},
   });
   const stage = load("service_builder");
   connectBuilder();

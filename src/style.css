@@ -5,6 +5,7 @@
 @import "./styles/theme-tokens.css";
 @import "./styles/theme-switcher.css";
 @import "./styles/00-base.css";
+@import "./styles/star-goals.css";
 @import "./styles/01-header.css";
 @import "./styles/02-mode-tabs.css";
 @import "./styles/03-stage-selector.css";

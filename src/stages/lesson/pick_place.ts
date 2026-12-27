@@ -1,6 +1,7 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
+import { sortingStars } from "../../lib/lesson_stars";
 import { lessonFlow } from "../../learning/lesson_flow";
 import { stageColor } from "../../lib/stage_colors";
 
@@ -286,7 +287,7 @@ export function makePickPlace(): Stage {
   function finish() {
     cleared = true;
     const scoreTime = elapsed + penalty;
-    const stars = mistakes === 0 && scoreTime < 38 ? 3 : mistakes <= 2 && scoreTime < 58 ? 2 : 1;
+    const stars = sortingStars(mistakes, elapsed);
     g.setStatus(t("pick_place.status.clear"), "var(--ok)");
     g.awardStars(
       stars,

@@ -4,16 +4,16 @@
 import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { Window } from "happy-dom";
-import { createServer, type ViteDevServer } from "vite";
+import { TestBrowser } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 
-let browser: Window;
+let browser: TestBrowser;
 let server: ViteDevServer;
 let disposed: Array<() => void> = [];
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 
 type CanvasRecord = {
   contexts: number;
+  clears: number;
   paints: number;
   width: number;
   height: number;
@@ -21,7 +21,7 @@ type CanvasRecord = {
 };
 
 async function openPage() {
-  browser = new Window({ url: "http://localhost/?lang=ja" });
+  browser = new TestBrowser({ url: "http://localhost/?lang=ja" });
   const frames = new Map<number, FrameRequestCallback>();
   const records = new WeakMap<HTMLCanvasElement, CanvasRecord>();
   const contexts = new WeakMap<HTMLCanvasElement, unknown>();
@@ -78,35 +78,35 @@ async function openPage() {
       this.callback([{ target } as ResizeObserverEntry], this as unknown as ResizeObserver);
     }
   }
-  const globals: Record<string, unknown> = {
-    window: browser,
-    document: browser.document,
-    localStorage: browser.localStorage,
-    navigator: browser.navigator,
-    location: browser.location,
-    history: browser.history,
-    matchMedia: () => motion,
-    IntersectionObserver: Intersection,
-    ResizeObserver: Resize,
-    requestAnimationFrame: (callback: FrameRequestCallback) => {
-      const id = nextFrame++;
-      frames.set(id, callback);
-      return id;
+  browser.installGlobals(
+    ["window", "document", "localStorage", "navigator", "location", "history", "MutationObserver"],
+    {
+      matchMedia: () => motion,
+      IntersectionObserver: Intersection,
+      ResizeObserver: Resize,
+      requestAnimationFrame: (callback: FrameRequestCallback) => {
+        const id = nextFrame++;
+        frames.set(id, callback);
+        return id;
+      },
+      cancelAnimationFrame: (id: number) => frames.delete(id),
+      __cardPreviewAssetPrepare: (id: string) => {
+        prepareCalls.push(id);
+        return id === "image_processing" ? photoReady : undefined;
+      },
     },
-    cancelAnimationFrame: (id: number) => frames.delete(id),
-    __cardPreviewAssetPrepare: (id: string) => {
-      prepareCalls.push(id);
-      return id === "image_processing" ? photoReady : undefined;
-    },
-  };
-  for (const [key, value] of Object.entries(globals)) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    Object.defineProperty(globalThis, key, { configurable: true, value });
-  }
+  );
   function recordFor(canvas: HTMLCanvasElement): CanvasRecord {
     const existing = records.get(canvas);
     if (existing) return existing;
-    const record = { contexts: 0, paints: 0, width: 320, height: 160, transform: [] as number[] };
+    const record = {
+      contexts: 0,
+      clears: 0,
+      paints: 0,
+      width: 320,
+      height: 160,
+      transform: [] as number[],
+    };
     records.set(canvas, record);
     canvas.getBoundingClientRect = () =>
       ({ width: record.width, height: record.height }) as DOMRect;
@@ -122,6 +122,7 @@ async function openPage() {
     const context = new Proxy(state, {
       get(target, key) {
         if (key in target) return target[String(key)];
+        if (key === "clearRect") return () => record.clears++;
         if (key === "setTransform")
           return (...args: number[]) => {
             record.paints++;
@@ -137,12 +138,7 @@ async function openPage() {
     return context;
   } as typeof browser.HTMLCanvasElement.prototype.getContext;
 
-  server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
+  server = await createTestServer({
     plugins: [
       {
         name: "controlled-preview-assets",
@@ -231,13 +227,7 @@ async function openPage() {
 afterEach(async () => {
   disposed.forEach((dispose) => dispose());
   disposed = [];
-  await server?.close();
-  await browser?.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
-  descriptors.clear();
+  await browser?.dispose(server);
 });
 
 test("every executable stage has its own registered preview", async () => {
@@ -460,6 +450,55 @@ test("a card reentering before assets finish gets one fresh completion instead o
   assert.equal(page.record(canvas).paints, paints + 1);
   assert.equal(canvas.width, 640);
   assert.equal(page.frames.size, 0);
+});
+
+test("Home pauses offscreen and repaints a frozen preview on theme or color changes", async () => {
+  const page = await openPage();
+  const screen = document.createElement("div");
+  screen.id = "intro-screen";
+  screen.className = "show";
+  document.body.append(screen);
+  const robot = page.canvas("delivery", screen);
+  robot.id = "intro-robot-canvas";
+  page.reduced(true);
+  const { setupIntroRobot } = await server.ssrLoadModule("/src/core/intro_robot.ts");
+  const refresh = setupIntroRobot();
+  assert.equal(page.frames.size, 0);
+  assert.equal(page.record(robot).clears, 1);
+  page.theme.setTheme("light");
+  refresh();
+  assert.equal(page.record(robot).clears, 3);
+  assert.equal(page.frames.size, 0);
+  page.reduced(false);
+  page.frame(1000);
+  assert.equal(page.frames.size, 1);
+  page.hidden(true);
+  assert.equal(page.frames.size, 0);
+  page.hidden(false);
+  assert.equal(page.frames.size, 1);
+  page.intersections[0].emit(robot, false);
+  assert.equal(page.frames.size, 0);
+  page.intersections[0].emit(robot, true);
+  assert.equal(page.frames.size, 1);
+  page.reduced(true);
+  assert.equal(page.frames.size, 0);
+});
+
+test("the ambient canvas stops painting while reduced motion is enabled", async () => {
+  const page = await openPage();
+  const canvas = page.canvas();
+  page.reduced(true);
+  const ambient = await server.ssrLoadModule("/src/core/ambient.ts");
+  ambient.setupAmbient(canvas);
+  ambient.spawnConfetti();
+  ambient.tick(1 / 60);
+  assert.equal(page.record(canvas).clears, 0);
+  page.reduced(false);
+  ambient.tick(1 / 60);
+  assert.equal(page.record(canvas).clears, 1);
+  page.reduced(true);
+  ambient.tick(1 / 60);
+  assert.equal(page.record(canvas).clears, 1);
 });
 
 test("the hero follows live motion preferences and pauses offscreen or in a hidden tab", async () => {

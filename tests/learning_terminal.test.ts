@@ -4,9 +4,8 @@
 // transition machinery. This verifies simulated ROS behavior, not a real ROS graph.
 import test, { before, beforeEach, afterEach, after } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { Window } from "happy-dom";
-import { createServer, type ViteDevServer } from "vite";
+import { TestBrowser, LAB_GLOBALS, loadPageBody } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 import type { Stage } from "../src/types";
 import type { RuntimeState } from "../src/lib/terminal";
 import { evaluateWorldAction, WORLD_INITIAL } from "../src/lib/world_model";
@@ -34,7 +33,7 @@ const contracts = {
     subscribers: ["/world_simulator", "/world_evaluator"],
   },
 } as const;
-let browser: Window;
+let browser: TestBrowser;
 let server: ViteDevServer;
 let manager: typeof import("../src/core/stage_manager");
 let terminal: typeof import("../src/core/terminal_ui");
@@ -45,47 +44,20 @@ let ui: (typeof import("../src/core/dom"))["ui"];
 let setLang: (lang: "en" | "ja") => void;
 let stageDisplayName: (typeof import("../src/core/stage_labels"))["stageDisplayName"];
 const factories = new Map<LessonId, () => Stage>();
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 let active = false;
 
 before(async () => {
-  browser = new Window({ url: "http://localhost/" });
-  for (const key of [
-    "window",
-    "document",
-    "navigator",
+  browser = new TestBrowser({ url: "http://localhost/" });
+  browser.installGlobals([
+    ...LAB_GLOBALS,
     "history",
-    "localStorage",
-    "HTMLElement",
-    "HTMLButtonElement",
-    "HTMLInputElement",
-    "HTMLSelectElement",
-    "Event",
     "CustomEvent",
-    "MouseEvent",
-    "FocusEvent",
-    "KeyboardEvent",
     "PointerEvent",
     "MutationObserver",
-  ]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    Object.defineProperty(globalThis, key, {
-      configurable: true,
-      value: key === "window" ? browser : Reflect.get(browser, key),
-    });
-  }
-  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  document.body.innerHTML = html
-    .match(/<body[^>]*>([\s\S]*?)<\/body>/i)![1]
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+  ]);
+  await loadPageBody();
   localStorage.setItem("robot_audio", "off");
-  server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  });
+  server = await createTestServer();
   for (const [id, factory] of [
     ["imitation_learning", "makeImitationLearning"],
     ["reinforcement_learning", "makeReinforcementLearning"],
@@ -148,12 +120,7 @@ afterEach(() => {
 });
 
 after(async () => {
-  await server?.close();
-  await browser?.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose(server);
 });
 
 function load(id: LessonId): void {

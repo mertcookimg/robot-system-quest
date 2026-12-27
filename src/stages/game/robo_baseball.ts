@@ -194,6 +194,15 @@ export function makeRoboBaseball(): Stage {
     phase = "finished";
     fly.active = false;
     const stars = baseballStars(score);
+    if (!stars) {
+      g.crash(
+        tx(
+          "10球で安打なし。照準とタイミングを合わせてみよう",
+          "No hits in 10 pitches. Try adjusting aim and timing.",
+        ),
+      );
+      return;
+    }
     g.setStatus(t("robo_baseball.status.finished"), "var(--ok)");
     g.awardStars(
       stars,
@@ -1261,8 +1270,8 @@ export default defineStage({
       en: "Experience fast object tracking by aiming at the predicted crossing point published by the vision node.",
     },
     goal: {
-      ja: "10球の投球で高得点を狙いましょう。照準とタイミングがどちらも正確ならホームランです。ストライクゾーンを外れた球は見送れます。",
-      en: "Score high over ten pitches. Accurate aim plus timing makes a home run; you can take pitches outside the zone.",
+      ja: "10球のうち1球以上をヒットかホームランにしましょう。照準とタイミングがどちらも正確ならホームランです。ストライクゾーンを外れた球は見送れます。",
+      en: "Get at least one hit or home run in ten pitches. Accurate aim plus timing makes a home run; you can take pitches outside the zone.",
     },
     first: {
       ja: "WASD・矢印キー・ゲームパッド・マウス・画面タッチで黄色い照準を動かし、ボールが届く直前にE・Space・Shift・ゲームパッドのA/X・クリックまたはタップでスイングします。",

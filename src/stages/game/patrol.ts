@@ -30,6 +30,7 @@ import { Trail } from "../../lib/trail";
 import { formatPose, formatTwist } from "../../lib/hud";
 import { canMoveTo as inWalls } from "../../lib/walls";
 import { t, tx } from "../../i18n";
+import { timedGameStars } from "../../lib/game_stars";
 
 const ROBOT_R = 16;
 const BASE_LIN = 220;
@@ -217,7 +218,7 @@ export function makeWarden(): Stage {
         g.sfx.deliver();
         g.shake(0.8);
         g.setStatus(t("patrol.status.escape_complete"), "var(--ok)");
-        const stars = elapsed < 30 ? 3 : elapsed < 50 ? 2 : 1;
+        const stars = timedGameStars("patrol", elapsed);
         const stats =
           `Time     <b>${elapsed.toFixed(2)} s</b><br>` +
           `Hacks    <b>${hacked.size} / 3</b><br>` +

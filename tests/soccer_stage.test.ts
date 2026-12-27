@@ -3,36 +3,23 @@
 
 import test, { after, afterEach, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { Window } from "happy-dom";
-import { createServer, type ViteDevServer } from "vite";
+import { TestBrowser, DOM_GLOBALS } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 import type { GameContext, GhostPose, Stage } from "../src/types";
 
-let browser: Window;
+let browser: TestBrowser;
 let server: ViteDevServer;
 let makeSoccer: () => Stage;
 let stage: Stage | undefined;
 let pose: GhostPose;
 let hud: string[];
 let messages: Map<string, string>;
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 
 before(async () => {
-  browser = new Window({ url: "http://localhost/" });
-  for (const key of ["window", "document", "navigator", "localStorage", "HTMLElement"]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    Object.defineProperty(globalThis, key, {
-      configurable: true,
-      value: key === "window" ? browser : Reflect.get(browser, key),
-    });
-  }
+  browser = new TestBrowser({ url: "http://localhost/" });
+  browser.installGlobals(DOM_GLOBALS);
   Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => [] });
-  server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  });
+  server = await createTestServer();
   makeSoccer = (await server.ssrLoadModule("/src/stages/game/robo_soccer.ts")).makeRoboSoccer;
   (await server.ssrLoadModule("/src/i18n/index.ts")).setLang("en");
 });
@@ -50,12 +37,7 @@ afterEach(() => {
 });
 
 after(async () => {
-  await server?.close();
-  await browser?.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose(server);
 });
 
 function key(key: string, down: boolean): void {

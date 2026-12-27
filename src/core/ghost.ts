@@ -5,7 +5,15 @@
 // at RECORD_HZ. When they beat their previous best we persist the run, and on
 // subsequent attempts the ghost is rendered alongside the live robot.
 
-import { StorageKeys, isRecord, loadJson, saveJson, loadString, saveString } from "./storage";
+import { normalizeAngle } from "../lib/control_math";
+import {
+  StorageKeys,
+  isRecord,
+  loadStageRecords,
+  saveJson,
+  loadString,
+  saveString,
+} from "./storage";
 
 export interface PoseSnap {
   t: number;
@@ -33,13 +41,11 @@ function isPoseSnap(value: unknown): value is PoseSnap {
   );
 }
 
-function isGhostStore(value: unknown): value is GhostStore {
-  return (
-    isRecord(value) &&
-    Object.values(value).every(
-      (recording) =>
-        Array.isArray(recording) && recording.length <= MAX_SAMPLES && recording.every(isPoseSnap),
-    )
+function readGhosts(): GhostStore | undefined {
+  return loadStageRecords(
+    StorageKeys.ghosts,
+    (recording): recording is PoseSnap[] =>
+      Array.isArray(recording) && recording.length <= MAX_SAMPLES && recording.every(isPoseSnap),
   );
 }
 
@@ -47,13 +53,6 @@ let currentRecording: PoseSnap[] = [];
 let activeGhost: PoseSnap[] = [];
 let lastRecordT = -1;
 let on = loadString(StorageKeys.ghostOn) !== "off";
-
-function angleDiff(a: number, b: number): number {
-  let d = b - a;
-  while (d > Math.PI) d -= Math.PI * 2;
-  while (d < -Math.PI) d += Math.PI * 2;
-  return d;
-}
 
 export function isGhostOn(): boolean {
   return on;
@@ -86,8 +85,10 @@ export function startRecording(): void {
 
 export function recordPose(t: number, x: number, y: number, theta: number): void {
   if (t - lastRecordT < 1 / RECORD_HZ) return;
+  const pose = { t, x, y, theta };
+  if (!isPoseSnap(pose)) return;
   lastRecordT = t;
-  currentRecording.push({ t, x, y, theta });
+  currentRecording.push(pose);
   if (currentRecording.length > MAX_SAMPLES) currentRecording.shift();
 }
 
@@ -111,7 +112,7 @@ export function getPose(t: number): { x: number; y: number; theta: number } | un
       return {
         x: a.x + (b.x - a.x) * f,
         y: a.y + (b.y - a.y) * f,
-        theta: a.theta + angleDiff(a.theta, b.theta) * f,
+        theta: a.theta + normalizeAngle(b.theta - a.theta) * f,
       };
     }
   }
@@ -123,19 +124,14 @@ export function hasReplay(): boolean {
 }
 
 export function loadGhostFor(stageId: string): void {
-  const all = loadJson(StorageKeys.ghosts, {}, isGhostStore);
-  activeGhost = all[stageId] ?? [];
+  activeGhost = readGhosts()?.[stageId] ?? [];
 }
 
 /** Save the current run as the new replay for the stage. */
 export function saveCurrentAsBest(stageId: string): void {
   if (currentRecording.length === 0) return;
-  const all = loadJson(StorageKeys.ghosts, {}, isGhostStore);
+  const all = readGhosts();
+  if (!all) return;
   all[stageId] = currentRecording;
-  saveJson(StorageKeys.ghosts, all);
-  activeGhost = currentRecording.slice();
-}
-
-export function getCurrentRecordingLength(): number {
-  return currentRecording.length;
+  if (saveJson(StorageKeys.ghosts, all)) activeGhost = currentRecording.slice();
 }

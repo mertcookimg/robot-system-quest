@@ -7,7 +7,7 @@ import { sfx } from "./audio";
 import { ui } from "./dom";
 import { releaseStageInputs } from "./input_reset";
 import { onLangChange, t, tx } from "../i18n";
-import { setDialogVisible } from "./modal_visibility";
+import { nextDialogControl, restoreDialogFocus, setDialogVisible } from "./modal_visibility";
 import { currentLearningHint, focusLearningSupport } from "../learning/support";
 
 let previousFocus: HTMLElement | null = null;
@@ -43,15 +43,7 @@ export function close(): void {
   const wasOpen = isOpen();
   ui.helpModal.classList.remove("show");
   setDialogVisible(ui.helpModal, false);
-  if (wasOpen) {
-    const target =
-      previousFocus?.isConnected &&
-      !previousFocus.matches(":disabled") &&
-      !previousFocus.closest("[hidden], [inert]")
-        ? previousFocus
-        : ui.helpToggle;
-    target.focus({ preventScroll: true });
-  }
+  if (wasOpen) restoreDialogFocus(previousFocus, ui.helpToggle);
   previousFocus = null;
 }
 
@@ -95,9 +87,7 @@ export function setupHelp(): void {
     if (event.key === "Tab") {
       event.preventDefault();
       event.stopPropagation();
-      const controls = helpControls();
-      const index = controls.indexOf(document.activeElement as HTMLElement);
-      controls[(index + (event.shiftKey ? -1 : 1) + controls.length) % controls.length]?.focus();
+      nextDialogControl(helpControls(), event.shiftKey ? -1 : 1)?.focus();
     }
   });
   ui.helpToggle.addEventListener("click", () => {

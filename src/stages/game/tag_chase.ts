@@ -5,7 +5,7 @@ import { stageColor } from "../../lib/stage_colors";
 import { drawCanvasLabel } from "../../lib/canvas_text";
 
 // tag_chase: a game of tag
-// 1P: player runs; 2 AI taggers chase. Survive 60s to win.
+// 1P: player runs from one or two AI taggers. Survive 30s to win.
 // 2P: P1 runs, P2 chases. Tagger wins by tagging within 30s; runner wins by surviving.
 // ROS 2 hook: multi-robot pursuit — each agent publishes /<name>/pose on a
 // shared topic, opponents subscribe to compute reactive control.
@@ -26,8 +26,9 @@ import { rosAngularFromCanvas } from "../../lib/control_math";
 import { Particles } from "../../lib/particles";
 import { formatPose, formatTwist } from "../../lib/hud";
 import { canMoveTo, type Aabb } from "../../lib/walls";
-import { makeOverlayPanel, type OverlayPanelHandle } from "../../lib/overlay_panel";
-import { t, tx, onLangChange } from "../../i18n";
+import { makeMatchControls, type Difficulty } from "../../lib/match_controls";
+import { t, tx } from "../../i18n";
+import { BAND_CROSSINGS, tagStars } from "../../lib/game_stars";
 import * as twoPlayer from "../../lib/two_player";
 import type { PlayerInput } from "../../lib/two_player";
 
@@ -35,8 +36,6 @@ const ROBOT_R = 13;
 const RUNNER_LIN = 215;
 const TAGGER_LIN_HUMAN = 215; // 2P: equal — obstacles give the runner the edge
 const BASE_ANG = 3.0;
-
-type Difficulty = "easy" | "normal" | "hard";
 
 interface DifficultyParams {
   taggerCount: number;
@@ -47,7 +46,6 @@ interface DifficultyParams {
   wallAvoid: boolean; // probe ahead and swing around walls
   itemSeek: boolean; // detour to nearby items
   itemSeekRange: number; // px — only seek items closer than this
-  cleardStars: number; // stars awarded on 1P clear
 }
 
 const DIFFICULTY: Record<Difficulty, DifficultyParams> = {
@@ -60,7 +58,6 @@ const DIFFICULTY: Record<Difficulty, DifficultyParams> = {
     wallAvoid: false,
     itemSeek: false,
     itemSeekRange: 0,
-    cleardStars: 1,
   },
   normal: {
     taggerCount: 2,
@@ -71,7 +68,6 @@ const DIFFICULTY: Record<Difficulty, DifficultyParams> = {
     wallAvoid: true,
     itemSeek: false,
     itemSeekRange: 0,
-    cleardStars: 2,
   },
   hard: {
     taggerCount: 2,
@@ -82,12 +78,10 @@ const DIFFICULTY: Record<Difficulty, DifficultyParams> = {
     wallAvoid: true,
     itemSeek: true,
     itemSeekRange: 140,
-    cleardStars: 3,
   },
 };
 const TAG_DIST = ROBOT_R * 2 - 2; // contact to count as tagged
-const ROUND_TIME_1P = 30;
-const ROUND_TIME_2P = 30;
+const ROUND_TIME = 30;
 const COUNTDOWN_LEN = 2.4;
 
 // Items + mines.
@@ -103,6 +97,7 @@ const MINE_R = 14;
 const STUN_DURATION = 1.2;
 
 const ARENA = { x: 30, y: 60, w: 740, h: 380 };
+const BAND_HEIGHT = 100;
 
 // Boundary walls (so canMoveTo can confine bots to the arena interior).
 const BOUNDS: Aabb[] = [
@@ -163,6 +158,9 @@ export function makeTagChase(): Stage {
   let g!: GameContext;
   let elapsed = 0;
   let timeLeft = 0;
+  let lastBand: "top" | "bottom" | null = null;
+  let crossings = 0;
+  const playingForBands = () => !match.twoPlayers && match.difficulty === "hard";
   let cleared = false;
   let pubAcc = 0;
   let countdownT = 0;
@@ -177,11 +175,7 @@ export function makeTagChase(): Stage {
   let mines: Mine[] = [];
   let itemSpawnT = 0;
 
-  // 2P toggle / overlay state.
-  let mode2P = false;
-  let difficulty: Difficulty = "normal";
-  let overlayPanel: OverlayPanelHandle | null = null;
-  let disposeLangSync: (() => void) | null = null;
+  const match = makeMatchControls("tag_chase", { initial: "normal" });
 
   function makeBody(
     name: string,
@@ -223,7 +217,9 @@ export function makeTagChase(): Stage {
     itemSpawnT = 3.0; // first item appears ~3s after the round starts
     twoPlayer.resetEdges();
 
-    timeLeft = mode2P ? ROUND_TIME_2P : ROUND_TIME_1P;
+    timeLeft = ROUND_TIME;
+    lastBand = null;
+    crossings = 0;
 
     runner = makeBody("P1", true, true, false, "#075f93", "#dce8f5");
     const rs = findSpawnSpot(ARENA.x + 90, ARENA.y + ARENA.h / 2);
@@ -231,7 +227,7 @@ export function makeTagChase(): Stage {
     runner.y = rs.y;
     runner.theta = 0;
 
-    if (mode2P) {
+    if (match.twoPlayers) {
       const p2 = makeBody("P2", false, true, true, "#be2949", "#7f1d1d");
       const ps = findSpawnSpot(ARENA.x + ARENA.w - 90, ARENA.y + ARENA.h / 2);
       p2.x = ps.x;
@@ -239,7 +235,7 @@ export function makeTagChase(): Stage {
       p2.theta = Math.PI;
       bots = [runner, p2];
     } else {
-      const params = DIFFICULTY[difficulty];
+      const params = DIFFICULTY[match.difficulty];
       const aiList: Body[] = [];
       // Spread AI starting positions vertically across the right side.
       for (let i = 0; i < params.taggerCount; i++) {
@@ -283,68 +279,8 @@ export function makeTagChase(): Stage {
 
   function init(ctx: GameContext) {
     g = ctx;
-
-    overlayPanel?.dispose();
-    disposeLangSync?.();
-    overlayPanel = makeOverlayPanel(
-      g.overlay,
-      [
-        {
-          kind: "choice",
-          label: () => t("tag_chase.overlay.players"),
-          choices: [
-            { key: "1p", label: () => t("tag_chase.overlay.1p") },
-            { key: "2p", label: () => t("tag_chase.overlay.2p") },
-          ],
-          active: () => (mode2P ? "2p" : "1p"),
-          onSelect: (key) => setMode2P(key === "2p"),
-        },
-        {
-          kind: "choice",
-          label: () => t("tag_chase.overlay.difficulty"),
-          choices: (["easy", "normal", "hard"] as Difficulty[]).map((lvl) => ({
-            key: lvl,
-            label: () => t(`tag_chase.overlay.${lvl}`),
-          })),
-          active: () => difficulty,
-          onSelect: (key) => setDifficulty(key as Difficulty),
-          dividerBefore: true,
-          // Difficulty only applies in 1P mode.
-          visible: () => !mode2P,
-        },
-      ],
-      { placement: "dock" },
-    );
-    disposeLangSync = onLangChange(() => overlayPanel?.refresh());
-
-    twoPlayer.installToggleListener();
-    twoPlayer.setActive(true);
+    match.init(g, reset);
     reset();
-  }
-
-  function dispose() {
-    overlayPanel?.dispose();
-    overlayPanel = null;
-    disposeLangSync?.();
-    disposeLangSync = null;
-    twoPlayer.setActive(false);
-    twoPlayer.uninstallToggleListener();
-  }
-
-  function setMode2P(active: boolean) {
-    if (mode2P === active) return;
-    mode2P = active;
-    overlayPanel?.refresh();
-    g.sfx.click();
-    (g.resetStage ?? reset)();
-  }
-
-  function setDifficulty(d: Difficulty) {
-    if (difficulty === d) return;
-    difficulty = d;
-    overlayPanel?.refresh();
-    g.sfx.click();
-    if (!mode2P) (g.resetStage ?? reset)();
   }
 
   function speedMult(b: Body): number {
@@ -397,7 +333,7 @@ export function makeTagChase(): Stage {
       b.w = 0;
       return;
     }
-    const params = DIFFICULTY[difficulty];
+    const params = DIFFICULTY[match.difficulty];
 
     // Pick target: runner (with optional lead), or detour to a nearby item.
     const lead = b.aiKind === "flanker" ? params.flankLead : 0;
@@ -531,7 +467,7 @@ export function makeTagChase(): Stage {
   }
 
   function update(dt: number) {
-    if (twoPlayer.pollToggleEdge()) setMode2P(!mode2P);
+    match.pollToggle();
 
     particles.update(dt);
     if (cleared) return;
@@ -550,7 +486,7 @@ export function makeTagChase(): Stage {
     if (stage === "over") return;
 
     elapsed += dt;
-    timeLeft = Math.max(0, (mode2P ? ROUND_TIME_2P : ROUND_TIME_1P) - elapsed);
+    timeLeft = Math.max(0, ROUND_TIME - elapsed);
 
     // Tick per-bot buff/debuff timers.
     for (const b of bots) {
@@ -560,10 +496,22 @@ export function makeTagChase(): Stage {
     }
 
     // Drive the runner (always P1).
-    humanStep(runner, twoPlayer.pollP1({ arrowKeys: !mode2P }), dt);
+    humanStep(runner, match.pollP1(), dt);
+    if (playingForBands()) {
+      const band =
+        runner.y <= ARENA.y + BAND_HEIGHT
+          ? "top"
+          : runner.y >= ARENA.y + ARENA.h - BAND_HEIGHT
+            ? "bottom"
+            : null;
+      if (band && band !== lastBand) {
+        if (lastBand) crossings++;
+        lastBand = band;
+      }
+    }
 
     // Drive the taggers.
-    if (mode2P) {
+    if (match.twoPlayers) {
       humanStep(bots[1], twoPlayer.pollP2(), dt);
     } else {
       for (let i = 1; i < bots.length; i++) aiTaggerStep(bots[i], dt);
@@ -633,11 +581,11 @@ export function makeTagChase(): Stage {
       particles.burst(runner.x, runner.y, "#be2949", 30, 180);
       g.shake(0.6);
 
-      if (mode2P) {
+      if (match.twoPlayers) {
         const stats =
           `Winner    <b>P2 (tagger)</b><br>` +
           `Caught at <b>${elapsed.toFixed(2)} s</b><br>` +
-          `Survived  <b>${elapsed.toFixed(1)}</b> / ${ROUND_TIME_2P} s`;
+          `Survived  <b>${elapsed.toFixed(1)}</b> / ${ROUND_TIME} s`;
         g.setTimeout(() => {
           g.sfx.clear();
           g.showClear(2, stats, { record: false });
@@ -657,22 +605,25 @@ export function makeTagChase(): Stage {
       g.sfx.deliver();
       g.shake(0.5);
 
-      if (mode2P) {
+      if (match.twoPlayers) {
         const stats =
-          `Winner    <b>P1 (runner)</b><br>` + `Survived  <b>${ROUND_TIME_2P.toFixed(0)} s</b>`;
+          `Winner    <b>P1 (runner)</b><br>` + `Survived  <b>${ROUND_TIME.toFixed(0)} s</b>`;
         g.setTimeout(() => {
           g.sfx.clear();
           g.showClear(3, stats, { record: false });
         }, 700);
       } else {
-        const params = DIFFICULTY[difficulty];
+        const stars = tagStars(match.difficulty, crossings);
         const stats =
-          `Survived   <b>${ROUND_TIME_1P.toFixed(0)} s</b><br>` +
-          `Difficulty <b>${difficulty.toUpperCase()}</b><br>` +
-          `Threats    <b>${bots.length - 1}</b> AI tagger(s)`;
+          `Survived   <b>${ROUND_TIME.toFixed(0)} s</b><br>` +
+          `Difficulty <b>${match.difficulty.toUpperCase()}</b><br>` +
+          `Threats    <b>${bots.length - 1}</b> AI tagger(s)` +
+          (playingForBands()
+            ? `<br>${tx("横断回数", "Crossings")} <b>${crossings} / ${BAND_CROSSINGS}</b>`
+            : "");
         g.setTimeout(() => {
           g.sfx.clear();
-          g.showClear(params.cleardStars, stats);
+          g.showClear(stars, stats);
         }, 700);
       }
       publishOnce();
@@ -688,22 +639,26 @@ export function makeTagChase(): Stage {
     g.ghost.recordPose(elapsed, runner.x, runner.y, runner.theta);
 
     g.setStatus(
-      t(mode2P ? "tag_chase.status.run2p" : "tag_chase.status.run", { left: timeLeft.toFixed(1) }),
+      t(match.twoPlayers ? "tag_chase.status.run2p" : "tag_chase.status.run", {
+        left: timeLeft.toFixed(1),
+      }),
       "",
     );
 
     const buffP1 = formatBuffs(runner);
-    const modeLine = mode2P ? "2P (P1 vs P2)" : `1P [${difficulty}] you vs ${bots.length - 1} AI`;
+    const modeLine = match.twoPlayers
+      ? "2P (P1 vs P2)"
+      : `1P [${match.difficulty}] you vs ${bots.length - 1} AI`;
     const hudLines = [
       `mode:    ${modeLine}`,
-      `survive: ${timeLeft.toFixed(1)} / ${(mode2P ? ROUND_TIME_2P : ROUND_TIME_1P).toFixed(0)} s`,
+      `survive: ${timeLeft.toFixed(1)} / ${ROUND_TIME.toFixed(0)} s`,
       `pose:${formatPose(runner)}`,
       `cmd_vel:${formatTwist({ v: runner.v, w: rosAngularFromCanvas(runner.w) }, { pxPerM: RUNNER_LIN })}`,
       `nearest_tagger: ${nearestTaggerDist().toFixed(0)} px`,
       `items: ${items.length} on field · mines: ${mines.length}`,
       `P1 buffs: ${buffP1}`,
     ];
-    if (mode2P) hudLines.push(`P2 buffs: ${formatBuffs(bots[1])}`);
+    if (match.twoPlayers) hudLines.push(`P2 buffs: ${formatBuffs(bots[1])}`);
     g.setHud(hudLines);
   }
 
@@ -723,13 +678,21 @@ export function makeTagChase(): Stage {
     return best;
   }
 
+  function chaserNode(index: number): string {
+    return match.twoPlayers ? "/p2" : `/tagger${index}`;
+  }
+
+  function chaserNodes(): string[] {
+    const count = match.twoPlayers ? 1 : DIFFICULTY[match.difficulty].taggerCount;
+    return Array.from({ length: count }, (_, i) => chaserNode(i + 1));
+  }
+
   function publishOnce() {
     g.publish("/runner/pose", `x=${runner.x.toFixed(1)} y=${runner.y.toFixed(1)}`);
     g.publish("/runner/cmd_vel", fmtCanvasTwist(runner.v / RUNNER_LIN, runner.w));
     for (let i = 1; i < bots.length; i++) {
       const tb = bots[i];
-      const topic = mode2P ? "/p2/pose" : `/tagger${i}/pose`;
-      g.publish(topic, `x=${tb.x.toFixed(1)} y=${tb.y.toFixed(1)}`);
+      g.publish(`${chaserNode(i)}/pose`, `x=${tb.x.toFixed(1)} y=${tb.y.toFixed(1)}`);
     }
   }
 
@@ -739,6 +702,10 @@ export function makeTagChase(): Stage {
     clearBackground(c);
 
     drawArena(c);
+    if (playingForBands()) {
+      drawBand(c, true, lastBand === "top" || crossings >= BAND_CROSSINGS);
+      drawBand(c, false, lastBand === "bottom" || crossings >= BAND_CROSSINGS);
+    }
     drawObstacles(c);
 
     // Subtle leash line from each tagger to the runner (active stage only).
@@ -758,7 +725,7 @@ export function makeTagChase(): Stage {
     drawTimer(c, elapsed, g.getBestTime());
     drawHint(
       c,
-      t(mode2P ? "tag_chase.hint2p" : "tag_chase.hint", {
+      t(match.twoPlayers ? "tag_chase.hint2p" : "tag_chase.hint", {
         pads: twoPlayer.padCount(),
       }),
     );
@@ -785,6 +752,32 @@ export function makeTagChase(): Stage {
       c.lineTo(ARENA.x + ARENA.w, y);
       c.stroke();
     }
+  }
+
+  function drawBand(c: CanvasRenderingContext2D, top: boolean, visited: boolean) {
+    const y = top ? ARENA.y : ARENA.y + ARENA.h - BAND_HEIGHT;
+    const lineY = top ? y + BAND_HEIGHT : y;
+    c.save();
+    c.fillStyle = stageColor(visited ? "#087764" : "#925b00");
+    c.globalAlpha = 0.11;
+    c.fillRect(ARENA.x, y, ARENA.w, BAND_HEIGHT);
+    c.globalAlpha = 1;
+    c.strokeStyle = c.fillStyle;
+    c.lineWidth = 2;
+    if (!visited) c.setLineDash([6, 6]);
+    c.beginPath();
+    c.moveTo(ARENA.x, lineY);
+    c.lineTo(ARENA.x + ARENA.w, lineY);
+    c.stroke();
+    const label = top ? tx("上の帯", "TOP") : tx("下の帯", "BOTTOM");
+    c.font = "bold 18px ui-monospace, monospace";
+    c.textAlign = "left";
+    c.fillText(
+      (visited ? "✓ " : "☆ ") + label + ` ${Math.min(crossings, BAND_CROSSINGS)}/${BAND_CROSSINGS}`,
+      ARENA.x + 10,
+      top ? y + 23 : y + BAND_HEIGHT - 10,
+    );
+    c.restore();
   }
 
   function drawObstacles(c: CanvasRenderingContext2D) {
@@ -1019,8 +1012,7 @@ export function makeTagChase(): Stage {
   }
 
   function drawTimerBar(c: CanvasRenderingContext2D) {
-    const total = mode2P ? ROUND_TIME_2P : ROUND_TIME_1P;
-    const frac = Math.max(0, Math.min(1, timeLeft / total));
+    const frac = Math.max(0, Math.min(1, timeLeft / ROUND_TIME));
     const barW = 320,
       barH = 14;
     const bx = (W - barW) / 2,
@@ -1041,7 +1033,7 @@ export function makeTagChase(): Stage {
     c.font = "700 11px ui-monospace, monospace";
     c.textAlign = "center";
     c.fillText(
-      `${t("tag_chase.label.survive")}  ${timeLeft.toFixed(1)} / ${total.toFixed(0)} s`,
+      `${t("tag_chase.label.survive")}  ${timeLeft.toFixed(1)} / ${ROUND_TIME.toFixed(0)} s`,
       W / 2,
       by + barH + 17,
     );
@@ -1116,17 +1108,10 @@ class Tagger(Node):
       ),
       state: {
         get nodes() {
-          return [
-            "/runner",
-            ...(mode2P ? ["/p2"] : difficulty === "easy" ? ["/tagger1"] : ["/tagger1", "/tagger2"]),
-          ];
+          return ["/runner", ...chaserNodes()];
         },
         get topics() {
-          const chasers = mode2P
-            ? ["/p2"]
-            : difficulty === "easy"
-              ? ["/tagger1"]
-              : ["/tagger1", "/tagger2"];
+          const chasers = chaserNodes();
           return [
             {
               name: "/runner/pose",
@@ -1149,12 +1134,13 @@ class Tagger(Node):
     update,
     draw,
     reset,
-    dispose,
+    dispose: match.dispose,
   };
 }
 
 export default defineStage({
   mode: "game",
+  localMultiplayer: true,
   order: 8,
   diagram: `
 <svg viewBox="0 0 420 120" role="img" aria-label="runner publishes pose, two taggers subscribe and chase">
@@ -1197,8 +1183,8 @@ export default defineStage({
       en: "A minimum multi-robot pursuit setup. Each robot publishes its pose to a topic; the others subscribe to compute relative positions and pick their cmd_vel. Pure-pursuit and evasion share the same data flow.",
     },
     goal: {
-      ja: "1P：AIの鬼につかまらず30秒間逃げ切ればクリアです。難易度は「弱め（AI 1体）」「ふつう（AI 2体）」「強め（高速のAI 2体がアイテムも狙う）」から選べます。\n2P：P1が逃げ手、P2が鬼です。30秒以内につかまえれば鬼の勝ち、逃げ切れば逃げ手の勝ちです。\n\nアイテム：⚡ DASHは速度が2.5秒間60%上昇します。✦ PULSEは、逃げ手が拾うと鬼を1.2秒間停止させる地雷を設置し、鬼が拾うとタッチ範囲が3秒間40%広がります。",
-      en: "1P: Survive 30s without being tagged by AI taggers. Pick a difficulty (Easy=1 AI / Normal=2 AI / Hard=2 fast item-seeking AI).\n2P: P1 runs, P2 chases. Tagger wins by tagging within 30s; runner wins by surviving.\n\nItems: ⚡ DASH = +60% speed (2.5s) / ✦ PULSE = runner drops a stun mine (1.2s tagger stun); tagger gets +40% tag reach (3s).",
+      ja: "1P：AIの鬼につかまらず30秒間逃げ切ればクリアです。難易度は「弱め（AI 1体）」「ふつう（AI 2体）」「強め（高速のAI 2体がアイテムも狙う）」から選べます。強めでは、上の帯から下の帯へ、または下から上へ移るごとに横断1回です。\n2P：P1が逃げ手、P2が鬼です。30秒以内につかまえれば鬼の勝ち、逃げ切れば逃げ手の勝ちです。\n\nアイテム：⚡ DASHは速度が2.5秒間60%上昇します。✦ PULSEは、逃げ手が拾うと鬼を1.2秒間停止させる地雷を設置し、鬼が拾うとタッチ範囲が3秒間40%広がります。",
+      en: "1P: Survive 30s without being tagged by AI taggers. Pick a difficulty (Easy=1 AI / Normal=2 AI / Hard=2 fast item-seeking AI). On Hard, moving from one band to the opposite band counts as one crossing.\n2P: P1 runs, P2 chases. Tagger wins by tagging within 30s; runner wins by surviving.\n\nItems: ⚡ DASH = +60% speed (2.5s) / ✦ PULSE = runner drops a stun mine (1.2s tagger stun); tagger gets +40% tag reach (3s).",
     },
     first: {
       ja: "1PではWASD / 矢印キーで移動します。障害物の周りで進行方向を変え、鬼を迂回させて距離を確保しましょう。2キー、P1のゲームパッドのY、または対戦モードボタンで1P/2Pを切り替えます。2PではP1は逃げ手でWASD、P2は鬼で矢印キーを使います。ゲームパッドでは各プレイヤーが左スティックで移動します。",

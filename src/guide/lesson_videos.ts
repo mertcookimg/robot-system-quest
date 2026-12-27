@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { getLang } from "../i18n";
-import type { StageMeta } from "../types";
+import type { GuideStage } from "./stages";
 import { guideText as gt } from "./localization";
 import { setupStageVideos } from "./stage_videos";
 import { getLessonChapterStart, getLessonVideo, LESSON_VIDEO_IDS } from "../learning/lesson_videos";
@@ -11,11 +11,10 @@ export function lessonVideoFor(stageId: string): { href: string; time: string } 
   return getLessonVideo(stageId, getLang());
 }
 
-export function setupLessonVideos(lessons: StageMeta[], numbers: Map<string, number>): void {
+export function setupLessonVideos(lessons: readonly GuideStage[]): void {
   setupStageVideos({
     mode: "lesson",
     stages: lessons,
-    numbers,
     chapterStart: getLessonChapterStart,
     videos: LESSON_VIDEO_IDS,
     copy: () => ({

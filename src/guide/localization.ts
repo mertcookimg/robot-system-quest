@@ -1,7 +1,7 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
-import { getLang } from "../i18n";
+import { getLang, onLangChange } from "../i18n";
 
 export const guideText = (ja: string, en: string): string => (getLang() === "ja" ? ja : en);
 
@@ -193,17 +193,18 @@ function normalize(value: string): string {
   return value.trim().replace(/\s+/g, " ");
 }
 
-/** Translate the static guide shell. Dynamic stage content uses guideText(). */
+/** Capture the original copy once, before dynamic cards and videos are mounted. */
 export function localizeStaticGuide(root: ParentNode = document): void {
-  document.documentElement.lang = getLang();
-  if (getLang() !== "en") return;
-
+  const updates: (() => void)[] = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  let node: Node | null;
-  while ((node = walker.nextNode())) {
-    const text = normalize(node.nodeValue ?? "");
-    const translated = STATIC_EN[text];
-    if (translated) node.nodeValue = translated;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const target = node;
+    const original = target.nodeValue ?? "";
+    const translated = STATIC_EN[normalize(original)];
+    if (translated)
+      updates.push(() => {
+        target.nodeValue = guideText(original, translated);
+      });
   }
 
   root.querySelectorAll<HTMLElement>("[aria-label], [placeholder], [title]").forEach((element) => {
@@ -211,7 +212,11 @@ export function localizeStaticGuide(root: ParentNode = document): void {
       const value = element.getAttribute(attr);
       if (!value) continue;
       const translated = ATTRIBUTE_EN[normalize(value)];
-      if (translated) element.setAttribute(attr, translated);
+      if (translated) updates.push(() => element.setAttribute(attr, guideText(value, translated)));
     }
   });
+
+  const refresh = () => updates.forEach((update) => update());
+  if (getLang() === "en") refresh();
+  onLangChange(refresh);
 }

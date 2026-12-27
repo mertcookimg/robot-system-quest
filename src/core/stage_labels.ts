@@ -64,3 +64,8 @@ export function stageDisplayLesson(stage: StageMeta): string {
   if (getLang() !== "ja") return stage.lesson;
   return JAPANESE_STAGE_LABELS[stage.id]?.lesson ?? stage.lesson;
 }
+
+/** Shared by the picker and the all-clear summary. */
+export function starsMarkup(stars: number): string {
+  return [0, 1, 2].map((i) => `<span class="${i < stars ? "on" : ""}">★</span>`).join("");
+}

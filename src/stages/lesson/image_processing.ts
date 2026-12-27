@@ -3,6 +3,7 @@
 
 import type { GameContext, Stage } from "../../types";
 import { defineStage } from "../../core/stage_def";
+import { createGuidedQuiz } from "../../lib/guided_stars";
 import { lessonFlow } from "../../learning/lesson_flow";
 import { tx, onLangChange } from "../../i18n";
 import { createImageBasicsModel } from "../../lib/image_basics";
@@ -29,6 +30,7 @@ const modeName = (mode: Mode) =>
   })[mode];
 
 export function makeImageProcessing(): Stage {
+  const quiz = createGuidedQuiz("image_processing");
   let g: GameContext;
   let root: HTMLElement | undefined;
   let model: ReturnType<typeof createImageBasicsModel>;
@@ -503,7 +505,7 @@ export function makeImageProcessing(): Stage {
     refresh();
     g.sfx.clear();
     g.showClear(
-      3,
+      quiz.finish(),
       tx(
         "画像は画素の集まりで、色や明るさを数値で表せます。<br>その値を変える画像処理で、見え方も変わりました。",
         "Images are collections of pixels whose colours and brightness can be represented by numbers.<br>Processing those values changed how the image looked.",
@@ -511,6 +513,7 @@ export function makeImageProcessing(): Stage {
     );
   }
   function reset() {
+    quiz.reset();
     mode = "pixels";
     sigma = 0;
     px = INITIAL_PIXEL.x;
@@ -525,6 +528,7 @@ export function makeImageProcessing(): Stage {
   }
   function init(ctx: GameContext) {
     g = ctx;
+    quiz.mount();
     model = createImageBasicsModel(createImageBasicsScene().cleanRgba, WIDTH, HEIGHT);
     filtered = model.smooth(0);
     canvasWrap = g.canvas.closest<HTMLElement>(".canvas-wrap");
@@ -562,6 +566,7 @@ export function makeImageProcessing(): Stage {
       movePixel(Math.abs(x) > 0.35 ? Math.sign(x) : 0, Math.abs(y) > 0.35 ? Math.sign(y) : 0);
   }
   function dispose() {
+    quiz.dispose();
     offLang();
     restoreCompletion();
     if (canvasWrap) canvasWrap.style.display = oldDisplay;

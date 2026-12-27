@@ -26,7 +26,7 @@ html:has(.lab-workbench) {
   /* The scene never overlays the controls in this layout. */
   scroll-padding-top: var(--scene-sticky-top);
 }
-/* Keep the board and playback controls together while a single-column experiment runs. */
+/* Keep the board and playback controls together in a compact workbench. */
 @media (max-width: 1099px) {
   .lab-workbench:has([data-action="pause"]:not([hidden]))
     :is(h3, .rl-intro, .vla-intro, .vla-card p) {
@@ -39,9 +39,26 @@ html:has(.lab-workbench) {
     flex-basis: 100px;
   }
 }
+@media (max-width: 1099px) and (max-height: 800px) {
+  /* Keep the running controls above the live report on short screens. */
+  :is(.reinforcement-lab, .vla-lab):has([data-action="pause"]:not([hidden])) {
+    display: flex;
+    flex-direction: column;
+  }
+  :is(.vla-actions, .rl-actions):has([data-action="pause"]:not([hidden])) {
+    order: -1;
+    margin: 0 0 8px;
+  }
+}
 @media (max-width: 1099px) and (max-height: 620px) {
   .vla-lab:has([data-action="pause"]:not([hidden])) .vla-change {
     display: none;
+  }
+}
+/* On a landscape phone the full-width board alone can exceed the viewport. */
+@media (min-width: 540px) and (max-width: 1099px) and (max-height: 620px) {
+  .lab-workbench {
+    grid-template-columns: minmax(0, 1.2fr) minmax(260px, 1fr);
   }
 }
 @media (min-width: 1100px) {
@@ -51,9 +68,10 @@ html:has(.lab-workbench) {
     gap: 14px;
   }
 }
-@media (min-width: 1100px) and (min-height: 600px) {
+@media (min-width: 1100px), (min-width: 540px) and (max-height: 620px) {
   .lab-workbench > .canvas-wrap {
     position: sticky;
     top: var(--scene-sticky-top);
+    max-width: calc((100svh - 24px) * var(--scene-aspect, 1.6));
   }
 }

@@ -56,3 +56,18 @@ export function restoreDialogFocus(previous: HTMLElement | null, fallback?: HTML
   const target = available(previous) ? previous : available(fallback) ? fallback : null;
   target?.focus({ preventScroll: true });
 }
+
+/** Cycle through the visible actions. On entry from outside the dialog,
+ * forward movement picks the first control and backward movement the last. */
+export function nextDialogControl(
+  controls: readonly HTMLElement[],
+  direction: -1 | 1,
+  fallback?: HTMLElement | null,
+): HTMLElement | undefined {
+  if (!controls.length) return;
+  const active = document.activeElement as HTMLElement | null;
+  let index = active ? controls.indexOf(active) : -1;
+  if (index < 0 && fallback) index = controls.indexOf(fallback);
+  if (index < 0) return direction > 0 ? controls[0] : controls.at(-1);
+  return controls[(index + direction + controls.length) % controls.length];
+}

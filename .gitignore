@@ -6,16 +6,26 @@ dist/
 vite.config.ts.timestamp-*.mjs
 *.tsbuildinfo
 
-# Local video renders, YouTube upload materials and Playwright captures
+# Local verification reports, browser captures and video exports
 /output/
 
-# Local test output and Playwright browser state
+# Test reports and coverage data
 coverage/
+/.nyc_output/
 /test-results/
 /playwright-report/
 /blob-report/
+
+# Local Playwright sessions, traces and browser state
+/.playwright-cli/
+/.playwright-mcp/
 /playwright/.cache/
 /playwright/.auth/
+
+# Node.js profiles and memory snapshots
+/*.cpuprofile
+/*.heapprofile
+/*.heapsnapshot
 
 # Generated source is versioned: src/core/stages.generated.json, src/guide/stages.generated.json,
 # src/lib/vla_weights.ts, and src/lib/world_model_weights.ts.

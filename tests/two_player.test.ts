@@ -3,26 +3,15 @@
 
 import test, { after, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { Window } from "happy-dom";
+import { TestBrowser } from "./helpers/browser";
 import * as twoPlayer from "../src/lib/two_player";
 
-let browser: Window;
+let browser: TestBrowser;
 let pads: Array<Gamepad | null> = [];
-const originals = new Map(
-  ["window", "document", "navigator"].map((key) => [
-    key,
-    Object.getOwnPropertyDescriptor(globalThis, key),
-  ]),
-);
 
 before(() => {
-  browser = new Window({ url: "http://localhost/" });
-  for (const [key, value] of Object.entries({
-    window: browser,
-    document: browser.document,
-    navigator: { getGamepads: () => pads },
-  }))
-    Object.defineProperty(globalThis, key, { configurable: true, value });
+  browser = new TestBrowser({ url: "http://localhost/" });
+  browser.installGlobals(["window", "document"], { navigator: { getGamepads: () => pads } });
 });
 
 beforeEach(() => {
@@ -35,11 +24,7 @@ beforeEach(() => {
 
 after(async () => {
   twoPlayer.setActive(false);
-  for (const [key, descriptor] of originals) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
-  await browser.happyDOM.abort();
+  await browser?.dispose();
 });
 
 function controller(index: number, axes = [0, 0], pressed: number[] = []): Gamepad {

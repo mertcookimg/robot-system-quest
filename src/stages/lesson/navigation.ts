@@ -1,6 +1,12 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
+import {
+  navigationStars,
+  GOAL_SPACING_M,
+  EXPERT_GOAL_SPACING_M,
+  NAV_GOAL_COUNT,
+} from "../../lib/lesson_stars";
 import { stageColor } from "../../lib/stage_colors";
 import { getTheme, theme, themeColor, withA } from "../../core/theme";
 
@@ -90,7 +96,14 @@ export function makeNav2Goal(): Stage {
   let pubAcc = 0;
   let bumpFlash = 0;
   let goalsReached = 0;
-  const GOALS_FOR_CLEAR = 5;
+  const spacedGoals: Pt[] = [];
+  const expertGoals: Pt[] = [];
+
+  function countLocation(locations: Pt[], point: Pt, metres: number) {
+    if (locations.every((p) => Math.hypot(point.x - p.x, point.y - p.y) >= metres * PX_PER_M)) {
+      locations.push({ x: point.x, y: point.y });
+    }
+  }
   let cleared = false;
 
   // Drag state — click → drag → release commits the goal pose.
@@ -120,6 +133,8 @@ export function makeNav2Goal(): Stage {
     dragCurrent = null;
     lastPlanInfo = "";
     goalsReached = 0;
+    spacedGoals.length = 0;
+    expertGoals.length = 0;
     cleared = false;
     g.ghost.startRecording();
     g.setStatus(t("navigation.status.tip"), "");
@@ -493,6 +508,7 @@ export function makeNav2Goal(): Stage {
     if (!isFollowing) {
       g.setHud([
         `mode:    nav2 (waiting for goal)`,
+        `goals: ${goalsReached}/${NAV_GOAL_COUNT} · ≥${GOAL_SPACING_M}m: ${spacedGoals.length} · ≥${EXPERT_GOAL_SPACING_M}m: ${expertGoals.length}`,
         `pose:    ${formatPose(robot, { pxPerM: PX_PER_M })}`,
         `tip:     ${t("navigation.tip_hud")}`,
       ]);
@@ -504,24 +520,32 @@ export function makeNav2Goal(): Stage {
     if (r.done) {
       isFollowing = false;
       goalsReached++;
+      // Count the requested destinations, not the small tracking error at each stop.
+      if (goal) {
+        countLocation(spacedGoals, goal, GOAL_SPACING_M);
+        countLocation(expertGoals, goal, EXPERT_GOAL_SPACING_M);
+      }
       particles.burst(robot.x, robot.y, COLORS.OK, 28);
       g.shake(0.3);
       g.sfx.deliver();
       g.publish(TOPIC_CMD, fmtCanvasTwist(0, 0));
-      if (goalsReached >= GOALS_FOR_CLEAR && !cleared) {
+      if (goalsReached >= NAV_GOAL_COUNT && !cleared) {
         cleared = true;
         g.setStatus(t("navigation.status.cleared"), "var(--ok)");
         const stats =
           `Time      <b>${elapsed.toFixed(2)} s</b><br>` +
-          `Goals     <b>${goalsReached} / ${GOALS_FOR_CLEAR}</b>`;
+          `Goals     <b>${goalsReached} / ${NAV_GOAL_COUNT}</b><br>` +
+          `Locations ≥ ${GOAL_SPACING_M} m apart <b>${spacedGoals.length}</b><br>` +
+          `Locations ≥ ${EXPERT_GOAL_SPACING_M} m apart <b>${expertGoals.length}</b>`;
+        const stars = navigationStars(spacedGoals.length, expertGoals.length);
         const timeSeconds = elapsed;
         g.setTimeout(() => {
           g.sfx.clear();
-          g.showClear(3, stats, { timeSeconds });
+          g.showClear(stars, stats, { timeSeconds });
         }, 700);
       } else {
         g.setStatus(
-          t("navigation.status.reached_n", { n: goalsReached, total: GOALS_FOR_CLEAR }),
+          t("navigation.status.reached_n", { n: goalsReached, total: NAV_GOAL_COUNT }),
           "var(--ok)",
         );
       }

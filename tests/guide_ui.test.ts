@@ -3,15 +3,14 @@
 // Real Guide DOM and stage metadata; canvas pixels are not evaluated here.
 import test, { before, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { Window } from "happy-dom";
-import { createServer, type ViteDevServer } from "vite";
+import { TestBrowser, SHELL_GLOBALS, loadPageBody } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 
-let browser: Window;
+let browser: TestBrowser;
 let server: ViteDevServer;
 let setLang: (lang: "ja" | "en") => void;
 let mobileQuery: { matches: boolean; dispatchEvent(event: Event): boolean };
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
+let notifyHeaderResize: () => void;
 
 const element = <T extends HTMLElement = HTMLElement>(id: string): T =>
   document.getElementById(id) as T;
@@ -39,7 +38,7 @@ function resizeMobile(matches: boolean): void {
 }
 
 before(async () => {
-  browser = new Window({
+  browser = new TestBrowser({
     url: "http://localhost/guide/",
   });
   class Query extends browser.EventTarget {
@@ -60,48 +59,17 @@ before(async () => {
       : new Query(query, query.includes("prefers-reduced-motion"))) as typeof browser.matchMedia;
   browser.requestAnimationFrame = () => 0;
   browser.cancelAnimationFrame = () => {};
-  for (const key of [
-    "window",
-    "document",
-    "navigator",
-    "location",
-    "history",
-    "localStorage",
-    "HTMLElement",
-    "HTMLButtonElement",
-    "HTMLInputElement",
-    "HTMLSelectElement",
-    "HTMLCanvasElement",
-    "Event",
-    "CustomEvent",
-    "MouseEvent",
-    "KeyboardEvent",
-    "NodeFilter",
-    "MutationObserver",
-    "ResizeObserver",
-    "IntersectionObserver",
-    "DOMRect",
-    "getComputedStyle",
-    "matchMedia",
-    "requestAnimationFrame",
-    "cancelAnimationFrame",
-  ]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    const value = key === "window" ? browser : Reflect.get(browser, key);
-    Object.defineProperty(globalThis, key, {
-      configurable: true,
-      value:
-        typeof value === "function" &&
-        [
-          "getComputedStyle",
-          "matchMedia",
-          "requestAnimationFrame",
-          "cancelAnimationFrame",
-        ].includes(key)
-          ? value.bind(browser)
-          : value,
-    });
+  // Happy DOM has no layout engine. Deliver header resizes explicitly.
+  class Resize extends browser.ResizeObserver {
+    constructor(private callback: ResizeObserverCallback) {
+      super();
+    }
+    observe(target?: Element) {
+      if (target?.matches(".guide-header"))
+        notifyHeaderResize = () => this.callback([], this as unknown as ResizeObserver);
+    }
   }
+  browser.installGlobals([...SHELL_GLOBALS, "NodeFilter"], { ResizeObserver: Resize });
   browser.HTMLCanvasElement.prototype.getContext = function () {
     const pixels = (width: number, height: number) => ({
       width,
@@ -124,17 +92,8 @@ before(async () => {
       },
     );
   } as typeof browser.HTMLCanvasElement.prototype.getContext;
-  const html = await readFile(new URL("../guide/index.html", import.meta.url), "utf8");
-  document.body.innerHTML = html
-    .match(/<body[^>]*>([\s\S]*?)<\/body>/i)![1]
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
-  server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  });
+  await loadPageBody("guide");
+  server = await createTestServer();
   ({ setLang } = await server.ssrLoadModule("/src/i18n/index.ts"));
   setLang("ja");
   await server.ssrLoadModule("/src/guide/main.ts");
@@ -148,12 +107,7 @@ beforeEach(() => {
 });
 
 after(async () => {
-  await server?.close();
-  await browser?.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose(server);
 });
 
 test("Guide renders all 38 stages and preserves direct Lesson/Game links", () => {
@@ -173,6 +127,55 @@ test("Guide renders all 38 stages and preserves direct Lesson/Game links", () =>
     assert.equal(new URL(link.href).searchParams.get("direct"), "stage");
     assert.equal(link.hash.slice(1), link.dataset.guidePlayStage);
   }
+});
+
+test("cards, video chapters and guide headings use the same catalog numbering", () => {
+  for (const mode of ["game", "lesson"]) {
+    const cards = element(`${mode}-grid`).querySelectorAll(".stage-card");
+    for (const [index, card] of cards.entries()) {
+      const id = card.querySelector<HTMLButtonElement>("[data-stage-id]")!.dataset.stageId!;
+      const code = `${mode === "game" ? "G" : "L"}${String(index + 1).padStart(2, "0")}`;
+      assert.equal(card.querySelector(".stage-code")!.textContent, code, id);
+      const chapter = element(`${mode}-video-content`).querySelector(
+        `[data-video-chapter="${id}"] .video-chapter-number`,
+      );
+      assert.equal(chapter?.textContent, code, id);
+      openStage(id);
+      assert.equal(
+        content().querySelector(".dialog-kicker")!.textContent,
+        `${mode.toUpperCase()} ${index + 1}`,
+        id,
+      );
+    }
+  }
+});
+
+test("guide articles escape stage and graph text, including entries without a video or diagram", async () => {
+  const { stageArticle } = await server.ssrLoadModule("/src/guide/stage_article.ts");
+  const { getStage } = await server.ssrLoadModule("/src/guide/stages.ts");
+  const stage = getStage("action_builder");
+  const name = `<strong>Look & "listen"</strong>`;
+  const channel = { name, type: "example/<em>Reading</em>" };
+  const article = document.createElement("div");
+  article.innerHTML = stageArticle({
+    ...stage,
+    id: "fixture",
+    name,
+    diagram: "",
+    ros2: {
+      ...stage.ros2,
+      state: { nodes: [name], topics: [channel], services: [channel], actions: [channel] },
+    },
+  });
+  assert.equal(article.querySelector("h2")!.textContent, name);
+  assert.equal(article.querySelector(".dialog-video-link"), null);
+  assert.ok(article.querySelector(".guide-diagram .generic-flow"));
+  assert.equal(article.querySelector(".node-strip strong, .topic-list em"), null);
+  assert.deepEqual(
+    [...article.querySelectorAll(".topic-list code")].map((el) => el.textContent),
+    [name, name, name],
+  );
+  assert.match(article.querySelector(".action-graph-entry p")!.textContent!, /Client —.*Server —/);
 });
 
 test("each lesson exposes full term names and optional meanings in both languages", () => {
@@ -291,18 +294,15 @@ test("Guide states the feedback and vision simplifications in both languages", (
   }
 });
 
-test("Guide translates its introductions and keeps the selected language on app links", async () => {
-  const { localizeStaticGuide } = await server.ssrLoadModule("/src/guide/localization.ts");
+test("Guide translates its introductions and keeps the selected language on app links", () => {
   for (const lang of ["en", "ja"] as const) {
     setLang(lang);
     if (lang === "en") {
-      // The real language switch reloads the static shell. Translate a fresh
-      // copy here so other UI tests can keep their original Japanese shell.
-      const shell = document.querySelector("main")!.cloneNode(true) as HTMLElement;
-      localizeStaticGuide(shell);
-      for (const introduction of shell.querySelectorAll(
-        ".hero-copy > p, .hero-learn-tags, .section-heading > p, .skill-card, .catalogue-guide, .flow-card",
-      )) {
+      for (const introduction of document
+        .querySelector("main")!
+        .querySelectorAll(
+          ".hero-copy > p, .hero-learn-tags, .section-heading > p, .skill-card, .catalogue-guide, .flow-card",
+        )) {
         assert.doesNotMatch(introduction.textContent!, /[ぁ-んァ-ヶ一-龥]/);
       }
     }
@@ -362,6 +362,24 @@ test("static diagrams and example commands do not claim to execute live communic
   assert.equal(content().querySelector(".topic-pulse"), null);
   openStage("delivery");
   assert.match(content().querySelector(".lesson-visual-bar")!.textContent!, /DEMO ANIMATION/);
+});
+
+test("mini lab cards pair the translated action with the first goal in the matching article", () => {
+  for (const lang of ["en", "ja"] as const) {
+    setLang(lang);
+    for (const [id, ja, en] of [
+      ["imitation_learning", /自分の操作を記録/, /Record your controls/],
+      ["reinforcement_learning", /報酬を設定/, /Choose rewards/],
+      ["vla_lab", /画像 ＋ 指示/, /Image \+ instruction/],
+      ["world_model", /結果を予想/, /Predict the outcome/],
+    ] as const) {
+      const card = document.querySelector(`[data-stage-id="${id}"]`)!.closest(".stage-card")!;
+      const [action, goal] = card.querySelectorAll(".stage-at-glance strong");
+      assert.match(action.textContent!, lang === "ja" ? ja : en, id);
+      openStage(id);
+      assert.equal(goal.textContent, content().querySelector(".goal-grid p")!.textContent, id);
+    }
+  }
 });
 
 test("World Model starts with a short insight and keeps technical scope in closed details", () => {
@@ -424,6 +442,22 @@ test("opening the next Guide returns its scroll and stage query to the new intro
   assert.equal(new URL(location.href).searchParams.get("stage"), "pubsub_builder");
 });
 
+test("the native dialog can restore focus to the card that opened it", (t) => {
+  const button = document.querySelector<HTMLButtonElement>('[data-stage-id="delivery"]')!;
+  element("menu-toggle").focus();
+  // Happy DOM doesn't implement native dialog focus restoration. Check what
+  // the browser would record as the previous focus when opening the dialog.
+  const showModal = dialog().showModal.bind(dialog());
+  let openedFromCard = false;
+  t.mock.method(dialog(), "showModal", () => {
+    openedFromCard = document.activeElement === button;
+    showModal();
+  });
+  button.click();
+  assert.equal(openedFromCard, true);
+  assert.equal(document.activeElement?.id, "dialog-stage-title");
+});
+
 test("mobile menu hides closed links, traps focus while open and restores it on Escape", () => {
   const sidebar = element("guide-sidebar");
   const toggle = element<HTMLButtonElement>("menu-toggle");
@@ -450,6 +484,10 @@ test("mobile menu hides closed links, traps focus while open and restores it on 
   assert.equal(sidebar.inert, true);
   assert.equal(document.querySelector<HTMLElement>(".guide-shell")!.inert, false);
   assert.equal(document.activeElement, toggle);
+  sidebar.scrollTop = 450;
+  toggle.click();
+  assert.equal(sidebar.scrollTop, 0, "Reopening shows the focused close button");
+  close.click();
 });
 
 test("menu links focus their section and resizing restores desktop navigation", () => {
@@ -466,6 +504,50 @@ test("menu links focus their section and resizing restores desktop navigation", 
   resizeMobile(true);
   assert.equal(element("guide-sidebar").inert, true);
   assert.equal(document.activeElement, element("menu-toggle"));
+});
+
+test("closing the mobile menu returns focus to the opener even for pointer activation", () => {
+  const toggle = element<HTMLButtonElement>("menu-toggle");
+  for (const dismiss of ["menu-close", "mobile-scrim"]) {
+    element("guide-lang").querySelector<HTMLButtonElement>("button")!.focus();
+    // Pointer activation does not always focus the button that opened the menu.
+    toggle.click();
+    element(dismiss).click();
+    assert.equal(document.activeElement?.id, "menu-toggle");
+  }
+});
+
+test("section links and videos share the current sticky header height across rotation", () => {
+  const header = document.querySelector<HTMLElement>(".guide-header")!;
+  try {
+    for (const height of [125, 71, 76]) {
+      Object.defineProperty(header, "offsetHeight", { configurable: true, value: height });
+      notifyHeaderResize();
+      assert.equal(
+        document.documentElement.style.getPropertyValue("--guide-header-height"),
+        `${height}px`,
+      );
+    }
+  } finally {
+    Reflect.deleteProperty(header, "offsetHeight");
+    notifyHeaderResize();
+  }
+});
+
+test("opening a link in another tab or widening the page preserves the focused menu link", () => {
+  const sidebar = element("guide-sidebar");
+  const link = sidebar.querySelector<HTMLAnchorElement>('a[href="#lesson-videos"]')!;
+  setVideoOpen("lesson", false);
+  element("menu-toggle").click();
+  link.focus();
+  // Suppress Happy DOM's default navigation after the app has handled the click.
+  document.addEventListener("click", (event) => event.preventDefault(), { once: true });
+  link.dispatchEvent(new MouseEvent("click", { ctrlKey: true, bubbles: true, cancelable: true }));
+  assert.equal(sidebar.inert, false);
+  assert.equal(videoDisclosure("lesson").open, false);
+  assert.equal(document.activeElement === link, true);
+  resizeMobile(false);
+  assert.equal(document.activeElement === link, true);
 });
 
 test("all Lesson guides and chapters use the selected walkthrough's timestamps", () => {
@@ -840,6 +922,23 @@ test("video navigation opens only its compact panel without starting playback", 
   assert.equal(element("lesson-video-content").querySelector("iframe"), null);
 });
 
+test("returning to a video section through history reveals its panel without autoplay", () => {
+  const previous = location.href;
+  try {
+    for (const mode of ["game", "lesson"] as const) {
+      setVideoOpen("game", false);
+      setVideoOpen("lesson", false);
+      history.replaceState(history.state, "", `#${mode}-videos`);
+      window.dispatchEvent(new Event("hashchange"));
+      assert.equal(videoDisclosure(mode).open, true);
+      assert.equal(videoDisclosure(mode === "lesson" ? "game" : "lesson").open, false);
+      assert.equal(element(`${mode}-video-content`).querySelector("iframe"), null);
+    }
+  } finally {
+    history.replaceState(history.state, "", previous);
+  }
+});
+
 test("every Lesson flow keeps readable text in the selected Guide language", async () => {
   const stages = await server.ssrLoadModule("/src/guide/stages.ts");
   const modes = stages.getStageModes() as Map<string, string>;
@@ -934,5 +1033,51 @@ test("closing or replacing a guide cancels its pending or active game demo", () 
       configurable: true,
       value: previousCancel,
     });
+  }
+});
+
+test("the header switch keeps the current chapter while translating cards and shell both ways", () => {
+  setVideoOpen("lesson", true);
+  const videos = element("lesson-video-content");
+  const chapters = () => videos.querySelector<HTMLDetailsElement>(".lesson-video-chapters")!;
+  chapters().open = true;
+  chapters().dispatchEvent(new Event("toggle"));
+  videos.querySelector<HTMLButtonElement>('[data-video-chapter="world_model"]')!.click();
+  for (const lang of ["en", "ja"] as const) {
+    element("guide-lang").querySelector<HTMLButtonElement>(`[data-lang="${lang}"]`)!.click();
+    assert.equal(document.documentElement.lang, lang);
+    assert.equal(videoDisclosure("lesson").open, true);
+    assert.equal(chapters().open, true);
+    assert.equal(
+      videos.querySelector<HTMLElement>(".lesson-video-lesson")!.dataset.guidePlayStage,
+      "world_model",
+    );
+    const link = videos.querySelector<HTMLAnchorElement>(".lesson-video-youtube")!;
+    assert.equal(new URL(link.href).searchParams.get("t"), lang === "en" ? "1679s" : "1678s");
+    assert.match(
+      element("lesson-grid").querySelector(".stage-detail-button")!.getAttribute("aria-label")!,
+      lang === "en" ? /Read guide/ : /説明を読む/,
+    );
+    assert.equal(
+      element("menu-toggle").getAttribute("aria-label"),
+      lang === "en" ? "Open menu" : "メニューを開く",
+    );
+    assert.equal(
+      /[ぁ-んァ-ヶ一-龥]/.test(document.querySelector(".hero-copy > p")!.textContent!),
+      lang === "ja",
+    );
+  }
+  setVideoOpen("lesson", false);
+});
+
+test("browser history restores the language of a Guide section and its app links", () => {
+  for (const lang of ["en", "ja"] as const) {
+    history.replaceState(null, "", `?lang=${lang}#games`);
+    window.dispatchEvent(new Event("popstate"));
+    assert.equal(document.documentElement.lang, lang);
+    assert.equal(location.hash, "#games");
+    const links = document.querySelectorAll<HTMLAnchorElement>(".stage-open-button");
+    assert.equal(links.length, 38);
+    for (const link of links) assert.equal(new URL(link.href).searchParams.get("lang"), lang);
   }
 });

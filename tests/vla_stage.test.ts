@@ -4,8 +4,8 @@
 // layout or real-device input. The real stage is loaded through Vite SSR.
 import test, { after, afterEach, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { Window } from "happy-dom";
-import { createServer, type ViteDevServer } from "vite";
+import { TestBrowser, LAB_GLOBALS } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 import type { GameContext, Stage } from "../src/types";
 import {
   VLA_SCENES,
@@ -19,7 +19,7 @@ import {
   type VlaScene,
 } from "../src/lib/vla_model";
 
-let browser: Window;
+let browser: TestBrowser;
 let server: ViteDevServer;
 let makeStage: () => Stage;
 let setLang: (lang: "ja" | "en") => void;
@@ -30,37 +30,11 @@ let published: Array<{ topic: string; message: string }>;
 const actionLog = () => published.filter((event) => event.topic === "/vla/action");
 let translations: Array<[number, number]>;
 let scrolls = 0;
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 
 before(async () => {
-  browser = new Window({ url: "http://localhost/" });
-  for (const key of [
-    "window",
-    "document",
-    "navigator",
-    "localStorage",
-    "HTMLElement",
-    "HTMLButtonElement",
-    "HTMLInputElement",
-    "HTMLSelectElement",
-    "Event",
-    "MouseEvent",
-    "FocusEvent",
-    "KeyboardEvent",
-  ]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    Object.defineProperty(globalThis, key, {
-      configurable: true,
-      value: key === "window" ? browser : Reflect.get(browser, key),
-    });
-  }
-  server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  });
+  browser = new TestBrowser({ url: "http://localhost/" });
+  browser.installGlobals(LAB_GLOBALS);
+  server = await createTestServer();
   makeStage = (await server.ssrLoadModule("/src/stages/lesson/vla_lab.ts")).makeVlaLab;
   setLang = (await server.ssrLoadModule("/src/i18n/index.ts")).setLang;
   browser.HTMLElement.prototype.scrollIntoView = () => {
@@ -115,12 +89,7 @@ beforeEach(() => {
 
 afterEach(() => stage?.dispose());
 after(async () => {
-  await server?.close();
-  await browser?.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose(server);
 });
 
 const panel = () => document.querySelector<HTMLElement>(".vla-lab")!;
@@ -309,10 +278,52 @@ test("the guided three runs isolate language then vision and permit completing t
   assert.equal(visible(button("finish")), true);
   click("finish");
   assert.equal(awards.length, 1);
-  assert.equal(awards[0].stars, 3);
+  assert.equal(awards[0].stars, 1);
   frames(10);
   button("finish").click();
   assert.equal(awards.length, 1);
+});
+
+for (const expected of [2, 3]) {
+  test(`comparing instructions on ${expected} different layouts with both colors held fixed earns ${expected} stars`, () => {
+    guidedComparison();
+    click("red");
+    run();
+    assert.match(button("finish").textContent!, /★2/);
+    click("details");
+    click("layout");
+    run();
+    click("blue");
+    if (expected === 3) run();
+    else {
+      click("run");
+      frames(1);
+      click("stop");
+    }
+    assert.ok(button("finish").textContent?.includes(`★${expected}`));
+    click("finish");
+    assert.deepEqual(
+      awards.map((award) => award.stars),
+      [expected],
+    );
+  });
+}
+
+test("three paired layouts still need a layout-only comparison for each color", () => {
+  guidedComparison();
+  click("red");
+  run();
+  click("blue");
+  run();
+  click("details");
+  click("layout");
+  run();
+  click("red");
+  run();
+  assert.match(button("finish").textContent!, /★2/);
+  click("layout");
+  run();
+  assert.match(button("finish").textContent!, /★3/);
 });
 
 test("same-input replay is available after each guided run and preserves inputs, outcomes and earned comparisons", () => {

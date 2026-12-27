@@ -1,6 +1,7 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
+import { timedLessonStars } from "../../lib/lesson_stars";
 import { stageColor } from "../../lib/stage_colors";
 
 // lidar_avoidance: LiDAR Avoidance
@@ -189,6 +190,7 @@ export function makeLidarAvoidance(): Stage {
     particles.reset();
     trail.reset();
     elapsed = 0;
+    scanAcc = lastV = lastW = 0;
     bumpFlash = 0;
     cleared = false;
     isRunning = true;
@@ -220,7 +222,7 @@ export function makeLidarAvoidance(): Stage {
     const timeSeconds = elapsed;
     g.setTimeout(() => {
       g.sfx.clear();
-      g.showClear(3, stats, { timeSeconds });
+      g.showClear(timedLessonStars("lidar_avoidance", timeSeconds), stats, { timeSeconds });
     }, 500);
     refreshProgramUI();
   }

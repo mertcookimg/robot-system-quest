@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { lessonFlow } from "../../learning/lesson_flow";
+import { labFinishLabel, worldStars } from "../../lib/lab_stars";
 import { stageColor } from "../../lib/stage_colors";
 import type { GameContext, Stage } from "../../types";
 import { defineStage } from "../../core/stage_def";
@@ -122,6 +123,9 @@ export function makeWorldModel(): Stage {
   let prediction: Rollout;
   let actual: Rollout | undefined;
   let records: Partial<Record<Experiment, Comparison>> = {};
+  const variedTrials = new Set<Experiment>();
+  const trialsWithBaseline = new Set<Experiment>();
+  const stars = () => worldStars(variedTrials.size, trialsWithBaseline.size);
   let running = false,
     paused = false,
     details = false,
@@ -287,8 +291,8 @@ export function makeWorldModel(): Stage {
     if (note === "done")
       return complete()
         ? tx(
-            "3回の比較ができました。Lessonを完了できます。",
-            "Three trials checked. You can complete the lesson.",
+            `3実験完了。押す・押さないの比較は${trialsWithBaseline.size}/3件。「補足」で実験と押し方を選べます。`,
+            `All 3 trials complete. Push versus no push compared in ${trialsWithBaseline.size}/3 trials. Choose a trial and another action in More.`,
           )
         : tx(
             "表の同じ行で、予想と実際を見比べましょう。",
@@ -430,7 +434,7 @@ export function makeWorldModel(): Stage {
           : tx("一時停止", "Pause")
         : note === "done"
           ? complete()
-            ? tx("Lessonを完了", "Complete lesson")
+            ? labFinishLabel(stars())
             : tx("次の条件を試す", "Try the next setup")
           : selection
             ? action === "none"
@@ -495,6 +499,11 @@ export function makeWorldModel(): Stage {
       ja: `${WORLD_HORIZON}秒後の箱の位置は x = ${actual.finalX.toFixed(3)} m。実際の移動量は ${movement(actual.finalX)} です。`,
       en: `After ${WORLD_HORIZON} s the simulated box is at x = ${actual.finalX.toFixed(3)} m and has moved ${movement(actual.finalX)}.`,
     });
+    const prior = records[experiment];
+    if (prior && prior.action !== action) {
+      variedTrials.add(experiment);
+      if (prior.action === "none" || action === "none") trialsWithBaseline.add(experiment);
+    }
     records[experiment] = {
       experiment,
       goal,
@@ -619,7 +628,7 @@ export function makeWorldModel(): Stage {
       details = false;
       refresh();
       g.awardStars(
-        3,
+        stars(),
         tx(
           "目標と初速を分けて変え、同じ世界モデルの予測と動作の結果を3つの実験で比べました。",
           "Changed target and initial velocity separately, then compared the same world model's forecasts with action outcomes in three trials.",
@@ -637,6 +646,8 @@ export function makeWorldModel(): Stage {
     runNumber = 0;
     const wasMounted = !!root;
     records = {};
+    variedTrials.clear();
+    trialsWithBaseline.clear();
     running = false;
     paused = false;
     details = false;

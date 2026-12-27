@@ -1,30 +1,46 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
-// Per-player input polling for stages that opt into local 2-player mode
-// (G5 racing, G6 robo_soccer). Bypasses the global input.ts merge layer so
-// pad #0's d-pad writes ("arrowup", "w", ...) do not bleed into P2's keys.
+// Local matches bypass the global input.ts merge layer so pad #0's d-pad
+// writes ("arrowup", "w", ...) do not bleed into P2's keys.
 //
-// Activation is per-stage: call setActive(true) when entering 2P mode and
-// setActive(false) on dispose / when toggling back to 1P.
+// Match controls keep the listeners installed in both 1P and 2P modes.
 //
-// P1 reads pad slot 0 OR WASD / E (kick) / Shift (boost).
+// P1 reads pad slot 0 OR WASD / E or Space (kick) / Shift or X (boost).
 // P2 reads pad slot 1 OR Arrows / Enter (kick) / RShift (boost).
 //
 // RShift is disambiguated from LShift via KeyboardEvent.location === 2.
 
-import { isStageInteractionBlocked, isTypingTarget, ownsNativeKey } from "./input_guard";
+import { isStageInteractionBlocked, ownsNativeKey } from "./input_guard";
 import { consumeStageGamepadButtons, readStageGamepads } from "./stage_gamepads";
+import { createHeldKeys } from "./touch_keys";
 
 const STICK_DEAD = 0.35;
 const MOVE_DEAD = 0.18;
 
-const p1Keys = new Set<string>();
-const p2Keys = new Set<string>();
+const PLAYER_KEYS = new Set([
+  "w",
+  "a",
+  "s",
+  "d",
+  "e",
+  " ",
+  "x",
+  "shift",
+  "arrowup",
+  "arrowdown",
+  "arrowleft",
+  "arrowright",
+  "enter",
+  "rshift",
+]);
+const heldKeys = createHeldKeys();
 let installed = false;
 
 let prevP1Action = false;
 let prevP2Action = false;
+let prevToggleY = false;
+let key2Pending = false;
 
 export interface PlayerInput {
   /** Screen-space movement vector with a maximum length of one. */
@@ -44,67 +60,27 @@ export interface PlayerInput {
   hasPad: boolean;
 }
 
+function playerKey(e: KeyboardEvent): string {
+  const value = e.key.toLowerCase();
+  return value === "shift" && e.location === 2 ? "rshift" : value;
+}
+
 function onKeyDown(e: KeyboardEvent): void {
+  // A key held across a dialog dismissal must be released before it can play.
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   if (isStageInteractionBlocked() || ownsNativeKey(e)) return;
-  // Browser and OS shortcuts (Ctrl/Cmd/Alt + key) are never player input.
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
-  const k = e.key.toLowerCase();
-  if (k === "shift") {
-    if (e.location === 2) p2Keys.add("rshift");
-    else p1Keys.add("shift");
-    return;
-  }
-  switch (k) {
-    case "arrowup":
-    case "arrowdown":
-    case "arrowleft":
-    case "arrowright":
-    case "enter":
-      p2Keys.add(k);
-      return;
-    case "w":
-    case "a":
-    case "s":
-    case "d":
-    case "e":
-    case " ":
-    case "x":
-      p1Keys.add(k);
-      return;
-  }
+  const key = playerKey(e);
+  if (key === "2") key2Pending = true;
+  else if (PLAYER_KEYS.has(key)) heldKeys.update(e, key);
 }
 
 function onKeyUp(e: KeyboardEvent): void {
   // macOS drops keyup for letters released while Cmd is held; release all.
   if (e.key === "Meta") {
-    p1Keys.clear();
-    p2Keys.clear();
+    heldKeys.clear();
     return;
   }
-  const k = e.key.toLowerCase();
-  if (k === "shift") {
-    if (e.location === 2) p2Keys.delete("rshift");
-    else p1Keys.delete("shift");
-    return;
-  }
-  switch (k) {
-    case "arrowup":
-    case "arrowdown":
-    case "arrowleft":
-    case "arrowright":
-    case "enter":
-      p2Keys.delete(k);
-      return;
-    case "w":
-    case "a":
-    case "s":
-    case "d":
-    case "e":
-    case " ":
-    case "x":
-      p1Keys.delete(k);
-      return;
-  }
+  heldKeys.update(e, playerKey(e));
 }
 
 export function setActive(active: boolean): void {
@@ -116,10 +92,7 @@ export function setActive(active: boolean): void {
     window.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("keyup", onKeyUp);
     installed = false;
-    p1Keys.clear();
-    p2Keys.clear();
-    prevP1Action = false;
-    prevP2Action = false;
+    clearPlayerState();
   }
 }
 
@@ -134,15 +107,17 @@ export function resetEdges(): void {
   prevP2Action = false;
 }
 
-/** Drop held keys and consume currently held pad actions across UI transitions. */
-export function releasePlayerInput(): void {
-  p1Keys.clear();
-  p2Keys.clear();
-  consumeStageGamepadButtons();
-  prevP1Action = false;
-  prevP2Action = false;
+function clearPlayerState(): void {
+  heldKeys.clear();
+  resetEdges();
   prevToggleY = false;
   key2Pending = false;
+}
+
+/** Drop held keys and consume currently held pad actions across UI transitions. */
+export function releasePlayerInput(pads?: (Gamepad | null)[]): void {
+  clearPlayerState();
+  consumeStageGamepadButtons(pads);
 }
 
 function findPads(): { p1: Gamepad | null; p2: Gamepad | null } {
@@ -150,7 +125,7 @@ function findPads(): { p1: Gamepad | null; p2: Gamepad | null } {
   let p1: Gamepad | null = null;
   let p2: Gamepad | null = null;
   for (const p of pads) {
-    if (!p) continue;
+    if (!p || p.connected === false) continue;
     if (!p1) p1 = p;
     else if (!p2) {
       p2 = p;
@@ -245,12 +220,12 @@ export function pollP1(options: { arrowKeys?: boolean } = {}): PlayerInput {
   const pad = p1 ? readPad(p1) : null;
   const arrows = options.arrowKeys === true;
   const kb: DigitalInput = {
-    fwd: p1Keys.has("w") || (arrows && p2Keys.has("arrowup")),
-    back: p1Keys.has("s") || (arrows && p2Keys.has("arrowdown")),
-    left: p1Keys.has("a") || (arrows && p2Keys.has("arrowleft")),
-    right: p1Keys.has("d") || (arrows && p2Keys.has("arrowright")),
-    action: p1Keys.has("e") || p1Keys.has(" "),
-    boost: p1Keys.has("shift") || p1Keys.has("x"),
+    fwd: heldKeys.has("w") || (arrows && heldKeys.has("arrowup")),
+    back: heldKeys.has("s") || (arrows && heldKeys.has("arrowdown")),
+    left: heldKeys.has("a") || (arrows && heldKeys.has("arrowleft")),
+    right: heldKeys.has("d") || (arrows && heldKeys.has("arrowright")),
+    action: heldKeys.has("e") || heldKeys.has(" "),
+    boost: heldKeys.has("shift") || heldKeys.has("x"),
   };
   const m = blend(pad, kb);
   const actionEdge = m.action && !prevP1Action;
@@ -266,12 +241,12 @@ export function pollP2(): PlayerInput {
   const { p2 } = findPads();
   const pad = p2 ? readPad(p2) : null;
   const kb: DigitalInput = {
-    fwd: p2Keys.has("arrowup"),
-    back: p2Keys.has("arrowdown"),
-    left: p2Keys.has("arrowleft"),
-    right: p2Keys.has("arrowright"),
-    action: p2Keys.has("enter"),
-    boost: p2Keys.has("rshift"),
+    fwd: heldKeys.has("arrowup"),
+    back: heldKeys.has("arrowdown"),
+    left: heldKeys.has("arrowleft"),
+    right: heldKeys.has("arrowright"),
+    action: heldKeys.has("enter"),
+    boost: heldKeys.has("rshift"),
   };
   const m = blend(pad, kb);
   const actionEdge = m.action && !prevP2Action;
@@ -302,35 +277,6 @@ function neutralInput(): PlayerInput {
     boost: false,
     hasPad: false,
   };
-}
-
-// 1P/2P toggle: pad-1 Y button (button 3) + keyboard "2".
-let prevToggleY = false;
-let key2Pending = false;
-let toggleListenerInstalled = false;
-
-function key2Listener(e: KeyboardEvent): void {
-  // Ctrl/Cmd/Alt+2 are browser tab shortcuts, not the 1P/2P toggle.
-  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.key === "2" && !isStageInteractionBlocked() && !isTypingTarget(e.target))
-    key2Pending = true;
-}
-
-/** Install the "2" key listener (call from stage init regardless of 1P/2P). */
-export function installToggleListener(): void {
-  if (!toggleListenerInstalled) {
-    window.addEventListener("keydown", key2Listener);
-    toggleListenerInstalled = true;
-  }
-}
-
-export function uninstallToggleListener(): void {
-  if (toggleListenerInstalled) {
-    window.removeEventListener("keydown", key2Listener);
-    toggleListenerInstalled = false;
-  }
-  prevToggleY = false;
-  key2Pending = false;
 }
 
 /**

@@ -22,6 +22,7 @@
 //   B             — exit edit mode
 
 import { tx, onLangChange } from "../i18n";
+import { makePanelInput, PAD_DIRECTIONS } from "./pad_controls";
 
 const listHint = () =>
   tx("🎮 ↑↓ 選ぶ · A 決定 · B キャンセル", "🎮 ↑↓ Choose · A Confirm · B Cancel");
@@ -30,11 +31,12 @@ onLangChange(() => {
   if (foot) foot.textContent = listHint();
 });
 
-const STICK_DEAD = 0.4;
-const REPEAT_FIRST_MS = 360;
-const REPEAT_INTERVAL_MS = 80;
-const REPEAT_FAST_AFTER = 6;
-const REPEAT_FAST_INTERVAL_MS = 35;
+const panelInput = makePanelInput({
+  delayMs: 360,
+  intervalMs: 80,
+  fastAfter: 6,
+  fastIntervalMs: 35,
+});
 
 let container: HTMLElement | null = null;
 let capturing = false;
@@ -59,34 +61,9 @@ let expandedIdx = 0;
 // Slider edit-mode state. When editingSlider is non-null, ←→↑↓ all adjust
 // that slider's value instead of navigating between items.
 let editingSlider: HTMLInputElement | null = null;
-const prev: Record<string, boolean> = {};
-const heldSince: Record<string, number> = {};
-const lastFire: Record<string, number> = {};
-const fireCount: Record<string, number> = {};
-// UI dismissal must stay consumed even if selecting a lesson recreates the panel.
-const consumed = new Set<string>();
 
-export function consumeOverlayPadButtons(pad: Gamepad): void {
-  const ax = pad.axes[0] ?? 0;
-  const ay = pad.axes[1] ?? 0;
-  const held = {
-    up: (pad.buttons[12]?.pressed ?? false) || ay < -STICK_DEAD,
-    down: (pad.buttons[13]?.pressed ?? false) || ay > STICK_DEAD,
-    left: (pad.buttons[14]?.pressed ?? false) || ax < -STICK_DEAD,
-    right: (pad.buttons[15]?.pressed ?? false) || ax > STICK_DEAD,
-    a: pad.buttons[0]?.pressed ?? false,
-    b: pad.buttons[1]?.pressed ?? false,
-  };
-  for (const [key, pressed] of Object.entries(held)) {
-    // Track releases while another surface owns the pad, and discard old repeats.
-    prev[key] = pressed;
-    delete heldSince[key];
-    delete lastFire[key];
-    delete fireCount[key];
-    if (pressed) consumed.add(key);
-    else consumed.delete(key);
-  }
-}
+// UI dismissal must stay consumed even if selecting a lesson recreates the panel.
+export const consumeOverlayPadButtons = panelInput.consume;
 
 /**
  * Register a panel for gamepad navigation. Full-screen lesson editors capture
@@ -117,10 +94,7 @@ export function unregisterOverlayPad(expected?: HTMLElement): void {
   focusIdx = 0;
   lastFocusedEl = null;
   lastFocusedRow = null;
-  for (const k in prev) delete prev[k];
-  for (const k in heldSince) delete heldSince[k];
-  for (const k in lastFire) delete lastFire[k];
-  for (const k in fireCount) delete fireCount[k];
+  panelInput.pause();
 }
 
 function ensureStyle(): void {
@@ -221,7 +195,7 @@ export function isOverlayPadAvailable(): boolean {
 export function activateOverlayPad(): void {
   if (!container) return;
   capturing = true;
-  prev.a = true;
+  panelInput.consumeConfirm();
   focusCurrent();
 }
 
@@ -233,10 +207,7 @@ export function deactivateOverlayPad(): void {
   capturing = false;
   const ae = document.activeElement;
   if (ae instanceof HTMLElement) ae.blur();
-  for (const k in prev) delete prev[k];
-  for (const k in heldSince) delete heldSince[k];
-  for (const k in lastFire) delete lastFire[k];
-  for (const k in fireCount) delete fireCount[k];
+  panelInput.pause();
 }
 
 function getItems(): HTMLElement[] {
@@ -352,150 +323,49 @@ function adjust(el: HTMLElement, dir: -1 | 1): void {
   }
 }
 
-type FireKind = "edge" | "repeat" | null;
-
-function shouldFire(key: string, held: boolean): FireKind {
-  if (consumed.has(key)) {
-    if (held) return null;
-    consumed.delete(key);
-  }
-  const wasHeld = prev[key] ?? false;
-  prev[key] = held;
-  if (!held) {
-    delete heldSince[key];
-    delete lastFire[key];
-    delete fireCount[key];
-    return null;
-  }
-  const now = performance.now();
-  if (!wasHeld) {
-    heldSince[key] = now;
-    lastFire[key] = now;
-    fireCount[key] = 1;
-    return "edge";
-  }
-  const start = heldSince[key] ?? now;
-  const last = lastFire[key] ?? 0;
-  const count = fireCount[key] ?? 0;
-  if (now - start < REPEAT_FIRST_MS) return null;
-  const interval = count >= REPEAT_FAST_AFTER ? REPEAT_FAST_INTERVAL_MS : REPEAT_INTERVAL_MS;
-  if (now - last < interval) return null;
-  lastFire[key] = now;
-  fireCount[key] = count + 1;
-  return "repeat";
-}
-
 /** Poll the active panel. Returns true when B requests leaving SETTINGS. */
 export function pollOverlayPad(pad: Gamepad, click: () => void): boolean {
+  const { edge, steps } = panelInput.poll(pad);
   const list = getItems();
   if (!list.length && !expandedSel) return false;
   // Disabled/hidden controls can change the list while focus stays on the same item.
   const focusedIndex = list.indexOf(document.activeElement as HTMLElement);
   if (focusedIndex >= 0) focusIdx = focusedIndex;
 
-  const ax = pad.axes[0] ?? 0;
-  const ay = pad.axes[1] ?? 0;
-  const dpUp = pad.buttons[12]?.pressed ?? false;
-  const dpDown = pad.buttons[13]?.pressed ?? false;
-  const dpLeft = pad.buttons[14]?.pressed ?? false;
-  const dpRight = pad.buttons[15]?.pressed ?? false;
-  const up = dpUp || ay < -STICK_DEAD;
-  const down = dpDown || ay > STICK_DEAD;
-  const left = dpLeft || ax < -STICK_DEAD;
-  const right = dpRight || ax > STICK_DEAD;
-  const a = pad.buttons[0]?.pressed ?? false;
-  const b = pad.buttons[1]?.pressed ?? false;
+  for (const direction of PAD_DIRECTIONS) {
+    const count = steps[direction];
+    if (!count) continue;
+    const step = direction === "up" || direction === "left" ? -1 : 1;
+    if (expandedSel) {
+      // Still sample horizontal input to avoid a fresh press on closing.
+      if (direction === "left" || direction === "right") continue;
+      moveExpanded(step);
+    } else if (editingSlider) {
+      adjust(editingSlider, direction === "up" || direction === "right" ? 1 : -1);
+    } else {
+      focusIdx = (focusIdx + step + list.length) % list.length;
+      focusCurrent();
+    }
+    if (count === 1) click();
+  }
 
-  // === Expanded select list mode ===
+  const confirm = edge(0);
+  const cancel = edge(1);
   if (expandedSel) {
-    const upEv = shouldFire("up", up);
-    if (upEv) {
-      moveExpanded(-1);
-      if (upEv === "edge") click();
-    }
-    const downEv = shouldFire("down", down);
-    if (downEv) {
-      moveExpanded(1);
-      if (downEv === "edge") click();
-    }
-    // Drain ←→ so we don't accumulate held-state for the next mode change.
-    shouldFire("left", left);
-    shouldFire("right", right);
-    const aEv = shouldFire("a", a);
-    if (aEv === "edge") {
-      commitExpanded();
-      click();
-    }
-    const bEv = shouldFire("b", b);
-    if (bEv === "edge") {
-      closeExpanded();
-      click();
-    }
+    if (confirm) commitExpanded();
+    else if (cancel) closeExpanded();
+    if (confirm || cancel) click();
     return false;
   }
-
-  // === Slider edit mode ===
   if (editingSlider) {
-    const upEv = shouldFire("up", up);
-    if (upEv) {
-      adjust(editingSlider, +1);
-      if (upEv === "edge") click();
-    }
-    const downEv = shouldFire("down", down);
-    if (downEv) {
-      adjust(editingSlider, -1);
-      if (downEv === "edge") click();
-    }
-    const leftEv = shouldFire("left", left);
-    if (leftEv) {
-      adjust(editingSlider, -1);
-      if (leftEv === "edge") click();
-    }
-    const rightEv = shouldFire("right", right);
-    if (rightEv) {
-      adjust(editingSlider, +1);
-      if (rightEv === "edge") click();
-    }
-    const aEv = shouldFire("a", a);
-    if (aEv === "edge") {
-      exitSliderEdit();
-      click();
-    }
-    const bEv = shouldFire("b", b);
-    if (bEv === "edge") {
+    if (confirm || cancel) {
       exitSliderEdit();
       click();
     }
     return false;
   }
 
-  // === Normal panel-cursor mode === (any of ↑↓←→ navigates between items)
-  const upEv = shouldFire("up", up);
-  if (upEv) {
-    focusIdx = (focusIdx - 1 + list.length) % list.length;
-    focusCurrent();
-    if (upEv === "edge") click();
-  }
-  const downEv = shouldFire("down", down);
-  if (downEv) {
-    focusIdx = (focusIdx + 1) % list.length;
-    focusCurrent();
-    if (downEv === "edge") click();
-  }
-  const leftEv = shouldFire("left", left);
-  if (leftEv) {
-    focusIdx = (focusIdx - 1 + list.length) % list.length;
-    focusCurrent();
-    if (leftEv === "edge") click();
-  }
-  const rightEv = shouldFire("right", right);
-  if (rightEv) {
-    focusIdx = (focusIdx + 1) % list.length;
-    focusCurrent();
-    if (rightEv === "edge") click();
-  }
-  const aEv = shouldFire("a", a);
-  if (aEv === "edge") {
+  if (confirm) {
     const el = list[Math.min(focusIdx, list.length - 1)];
     if (el instanceof HTMLInputElement && el.type === "range") {
       enterSliderEdit(el);
@@ -508,8 +378,7 @@ export function pollOverlayPad(pad: Gamepad, click: () => void): boolean {
       click();
     }
   }
-  const bEv = shouldFire("b", b);
-  if (bEv === "edge") {
+  if (cancel) {
     click();
     return true;
   }

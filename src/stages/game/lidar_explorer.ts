@@ -24,6 +24,7 @@ import { rosAngularFromCanvas } from "../../lib/control_math";
 import { teleop } from "../../lib/teleop";
 import { formatPose, formatTwist } from "../../lib/hud";
 import { t, tx } from "../../i18n";
+import { explorationStars } from "../../lib/game_stars";
 
 const TILE = 50;
 const COLS = 16;
@@ -105,7 +106,7 @@ export function makeLidarExplorer(): Stage {
     const reach = bfsReachable(START);
     for (const c of [GOAL, ...DATA_POINTS]) {
       if (!reach.has(`${c.col},${c.row}`)) {
-        console.warn("[Stage2] Unreachable critical cell:", c);
+        console.warn("[lidar_explorer] Unreachable critical cell:", c);
       }
     }
     reset();
@@ -184,7 +185,13 @@ export function makeLidarExplorer(): Stage {
 
     if (cmd.lin !== 0 || cmd.ang !== 0) battery -= dt * 1.0;
     else battery -= dt * 0.2;
-    battery = Math.max(0, battery);
+    // An empty battery cannot also schedule a successful exit this frame.
+    if (battery <= 0) {
+      battery = 0;
+      cleared = true;
+      g.crash(t("lidar_explorer.crash.battery"));
+      return;
+    }
 
     const nx = robot.x + cmd.lin * Math.cos(robot.theta) * dt;
     const ny = robot.y + cmd.lin * Math.sin(robot.theta) * dt;
@@ -278,7 +285,7 @@ export function makeLidarExplorer(): Stage {
         g.setStatus(t("lidar_explorer.status.complete"), "var(--ok)");
         g.sfx.deliver();
         g.shake(0.6);
-        const stars = elapsed < 60 && battery > 50 ? 3 : elapsed < 120 ? 2 : 1;
+        const stars = explorationStars("lidar_explorer", elapsed, battery);
         const stats =
           `Time     <b>${elapsed.toFixed(2)} s</b><br>` +
           `Battery  <b>${battery.toFixed(0)}%</b><br>` +
@@ -290,13 +297,6 @@ export function makeLidarExplorer(): Stage {
           g.showClear(stars, stats, { timeSeconds });
         }, 700);
       }
-    }
-
-    // Battery empty = game over.
-    if (battery <= 0) {
-      cleared = true;
-      g.crash(t("lidar_explorer.crash.battery"));
-      return;
     }
 
     g.setHud([

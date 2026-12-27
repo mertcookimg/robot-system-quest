@@ -38,7 +38,7 @@
   background: var(--bg);
 }
 .touchpad-switcher button {
-  min-height: 30px;
+  min-height: 44px;
   padding: 0 11px;
   border: 0;
   border-radius: 999px;
@@ -233,6 +233,16 @@
   color: var(--warn);
 }
 
+/* The English title otherwise wraps the switcher onto a second row. */
+@media (max-width: 360px) {
+  .touchpad-toolbar {
+    justify-content: center;
+  }
+  .touchpad-title {
+    display: none;
+  }
+}
+
 @media (max-width: 380px) {
   .touchpad {
     padding: 8px;
@@ -318,9 +328,6 @@
 }
 .touch-play-row .touchpad-switcher {
   padding: 2px;
-}
-.touch-play-row .touchpad-switcher button {
-  min-height: 44px;
 }
 .touch-play-row .touchpad-controls {
   min-height: 140px;

@@ -2,10 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { drawRobotBody } from "../lib/draw";
-import { theme, withA } from "./theme";
-
-let raf = 0;
-let startedAt = 0;
+import { onThemeChange, theme, withA } from "./theme";
 
 function roundedRect(
   ctx: CanvasRenderingContext2D,
@@ -19,10 +16,9 @@ function roundedRect(
   ctx.roundRect(x, y, w, h, r);
 }
 
-function draw(now: number, canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D): void {
+function draw(t: number, canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D): void {
   const W = canvas.width;
   const H = canvas.height;
-  const t = (now - startedAt) / 1000;
 
   ctx.clearRect(0, 0, W, H);
 
@@ -136,28 +132,44 @@ function draw(now: number, canvas: HTMLCanvasElement, ctx: CanvasRenderingContex
   ctx.font = "700 10px ui-monospace, monospace";
   ctx.textAlign = "left";
   ctx.fillText(`X ${robotX.toFixed(1).padStart(5, "0")}  V 0.25 m/s`, 14, H - 9);
-
-  raf = requestAnimationFrame((next) => draw(next, canvas, ctx));
 }
 
-export function setupIntroRobot(): void {
+/** Repaint the frozen preview when the player picks a color or a new theme. */
+export function setupIntroRobot(): () => void {
   const canvas = document.getElementById("intro-robot-canvas") as HTMLCanvasElement | null;
   const screen = document.getElementById("intro-screen");
   const ctx = canvas?.getContext("2d");
-  if (!canvas || !screen || !ctx) return;
+  if (!canvas || !screen || !ctx) return () => {};
 
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  let inView = true;
+  let raf = 0;
+  let startedAt = 0;
+
+  const frame = (now: number) => {
+    draw((now - startedAt) / 1000, canvas, ctx);
+    raf = requestAnimationFrame(frame);
+  };
   const sync = (): void => {
-    const shouldRun = screen.classList.contains("show") && !document.hidden;
-    if (shouldRun && !raf) {
-      startedAt = performance.now();
-      raf = requestAnimationFrame((now) => draw(now, canvas, ctx));
-    } else if (!shouldRun && raf) {
-      cancelAnimationFrame(raf);
+    const visible = inView && screen.classList.contains("show") && !document.hidden;
+    if (!visible || motion.matches) {
+      if (raf) cancelAnimationFrame(raf);
       raf = 0;
+      if (visible) draw(2.5, canvas, ctx);
+    } else if (!raf) {
+      startedAt = performance.now();
+      raf = requestAnimationFrame(frame);
     }
   };
 
   new MutationObserver(sync).observe(screen, { attributes: true, attributeFilter: ["class"] });
+  new IntersectionObserver(([entry]) => {
+    inView = entry.isIntersecting;
+    sync();
+  }).observe(canvas);
   document.addEventListener("visibilitychange", sync);
+  motion.addEventListener("change", sync);
+  onThemeChange(sync);
   sync();
+  return sync;
 }

@@ -1,0 +1,44 @@
+/* Copyright 2026 Masato Kobayashi */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+.star-goals {
+  margin-block: 12px 4px;
+  padding-block-start: 10px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--fg);
+  font: 14px/1.55 var(--sans);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.star-goals dl {
+  display: grid;
+  gap: 5px;
+  margin: 7px 0 0;
+}
+.star-goals dl > div {
+  display: grid;
+  grid-template-columns: 3.4em minmax(0, 1fr);
+  gap: 6px;
+}
+.star-goals dt {
+  color: var(--warn);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.star-goals dd {
+  margin: 0;
+}
+.lesson-page > .star-goals,
+.help-card .star-goals {
+  border: 1px solid var(--line-soft);
+  padding: 12px 16px;
+  background: var(--panel-2);
+  border-radius: 10px;
+}
+#clear-next-star {
+  text-align: left;
+  font: 600 14px/1.5 var(--sans);
+  color: var(--accent);
+  margin-block: 10px;
+  overflow-wrap: anywhere;
+}

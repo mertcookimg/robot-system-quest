@@ -5,17 +5,16 @@ import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
-import { Window } from "happy-dom";
-import { createServer, type ViteDevServer } from "vite";
+import { TestBrowser } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 import { StorageKeys } from "../src/core/storage";
 
-let browser: Window;
+let browser: TestBrowser;
 let server: ViteDevServer;
 let dispose: (() => void) | undefined;
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 
 async function openPage(saved?: string, blocked = false) {
-  browser = new Window({ url: "https://example.org/robot-system-quest/?lang=ja" });
+  browser = new TestBrowser({ url: "https://example.org/robot-system-quest/?lang=ja" });
   if (saved) browser.localStorage.setItem(StorageKeys.theme, saved);
   browser.document.head.innerHTML =
     '<meta name="theme-color" content="#0f172a"><meta name="color-scheme" content="dark">';
@@ -27,30 +26,22 @@ async function openPage(saved?: string, blocked = false) {
       </div>`,
     )
     .join("");
-  for (const key of ["window", "document", "localStorage", "navigator", "location", "history"]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    const value =
-      key === "window"
-        ? browser
-        : key === "localStorage" && blocked
-          ? {
-              getItem() {
-                throw new Error("Storage blocked");
-              },
-              setItem() {
-                throw new Error("Storage blocked");
-              },
-            }
-          : Reflect.get(browser, key);
-    Object.defineProperty(globalThis, key, { configurable: true, value });
-  }
-  server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  });
+  browser.installGlobals(
+    ["window", "document", "localStorage", "navigator", "location", "history"],
+    {
+      localStorage: blocked
+        ? {
+            getItem() {
+              throw new Error("Storage blocked");
+            },
+            setItem() {
+              throw new Error("Storage blocked");
+            },
+          }
+        : browser.localStorage,
+    },
+  );
+  server = await createTestServer();
   const theme = (await server.ssrLoadModule(
     "/src/core/theme.ts",
   )) as typeof import("../src/core/theme");
@@ -64,13 +55,7 @@ async function openPage(saved?: string, blocked = false) {
 afterEach(async () => {
   dispose?.();
   dispose = undefined;
-  await server?.close();
-  await browser?.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
-  descriptors.clear();
+  await browser?.dispose(server);
 });
 
 test("first visit defaults to dark, including native controls and browser color", async () => {
@@ -212,7 +197,7 @@ for (const entry of ["../index.html", "../guide/index.html"]) {
     const script = html.match(/<script>([\s\S]*?)<\/script>/)!;
     assert.ok(script);
     assert.ok(html.indexOf(script[0]) < html.indexOf('rel="stylesheet"'));
-    const page = new Window();
+    const page = new TestBrowser();
     page.document.head.innerHTML = '<meta name="color-scheme"><meta name="theme-color">';
     try {
       for (const saved of [null, "invalid", "dark", "light"]) {
@@ -234,7 +219,7 @@ for (const entry of ["../index.html", "../guide/index.html"]) {
       });
       assert.equal(page.document.documentElement.dataset.theme, "dark");
     } finally {
-      await page.happyDOM.close();
+      await page.dispose();
     }
   });
 }

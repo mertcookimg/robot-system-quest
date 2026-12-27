@@ -1,10 +1,13 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
-import { getLang, onLangChange, withLang, type Lang } from "../i18n";
+import { getLang, onLangChange, type Lang } from "../i18n";
 import { stageDisplayName } from "../core/stage_labels";
-import type { StageMeta } from "../types";
+import { playHref, type GuideStage } from "./stages";
 import { guideText as gt } from "./localization";
+import { playerUrls, prepareChapters, timestamp, type VideoSource } from "./video_chapters";
+
+export { stageVideoLink } from "./video_chapters";
 
 interface VideoCopy {
   title: string;
@@ -16,66 +19,36 @@ interface VideoCopy {
   badges: string[];
 }
 
-interface StageVideoOptions {
-  mode: "game" | "lesson";
-  stages: StageMeta[];
-  numbers: ReadonlyMap<string, number>;
-  chapterStart(stageId: string, edition: Lang): number | undefined;
-  videos: Partial<Record<Lang, string>>;
+interface StageVideoOptions extends VideoSource<GuideStage> {
+  mode: GuideStage["mode"];
   copy(): VideoCopy;
   format(edition: Lang): string;
 }
 
-function timestamp(seconds: number): string {
-  return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
-}
-
-function watchUrl(videoId: string, start = 0): string {
-  return `https://www.youtube.com/watch?v=${videoId}&t=${start}s`;
-}
-
-export function stageVideoLink(
-  starts: Readonly<Record<string, number>>,
-  videoId: string,
-  stageId: string,
-): { href: string; time: string } | undefined {
-  const start = starts[stageId];
-  if (start === undefined) return;
-  return { href: watchUrl(videoId, start), time: timestamp(start) };
-}
-
 /** One player implementation keeps Game and Lesson chapter navigation consistent. */
 export function setupStageVideos(options: StageVideoOptions): void {
-  const { mode, numbers, chapterStart, videos } = options;
+  const { mode, videos } = options;
+  const catalog = prepareChapters(options, getLang());
+  if (!catalog) return;
+  const { chapters, editions, preferredEdition, start } = catalog;
   const root = document.getElementById(`${mode}-video-content`)!;
-  const editions = (Object.keys(videos) as Lang[]).filter((lang) => videos[lang]);
-  if (!editions.length) return;
-  const preferredEdition = () => (videos[getLang()] ? getLang() : editions[0]);
-  let edition = preferredEdition();
-  // The editions share the chapter order, but each has its own timings.
-  const chapters = options.stages
-    .filter((stage) => editions.every((lang) => chapterStart(stage.id, lang) !== undefined))
-    .sort((a, b) => chapterStart(a.id, edition)! - chapterStart(b.id, edition)!);
-  if (!chapters.length) return;
+  let edition = catalog.initialEdition;
   let selected = chapters[0];
   let loaded = false;
-  const stageCode = (stage: StageMeta) =>
-    `${mode === "game" ? "G" : "L"}${String(numbers.get(stage.id)).padStart(2, "0")}`;
   const editionName = (lang: Lang) =>
     lang === "ja" ? gt("日本語版", "Japanese edition") : gt("英語版", "English edition");
 
   function renderPlayer(autoplay = false): void {
     const player = root.querySelector<HTMLElement>(".lesson-video-player")!;
-    const start = chapterStart(selected.id, edition)!;
-    const videoId = videos[edition]!;
+    const urls = playerUrls(videos[edition]!, start(selected.id, edition), autoplay);
     const label = `${options.copy().playerLabel} — ${editionName(edition)}`;
     root.querySelector<HTMLImageElement>(".stage-video-summary-thumbnail img")!.src =
-      `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+      urls.thumbnail;
     player.replaceChildren();
     player.setAttribute("aria-label", label);
     if (loaded) {
       const iframe = document.createElement("iframe");
-      iframe.src = `https://www.youtube-nocookie.com/embed/${videoId}?start=${start}&autoplay=${autoplay ? 1 : 0}&rel=0`;
+      iframe.src = urls.embed;
       iframe.title = `${label} — ${stageDisplayName(selected)}`;
       iframe.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
       iframe.allowFullscreen = true;
@@ -88,7 +61,7 @@ export function setupStageVideos(options: StageVideoOptions): void {
       poster.dataset.videoPlay = "";
       poster.setAttribute("aria-label", `${label}${gt("を再生", ": play video")}`);
       const thumbnail = document.createElement("img");
-      thumbnail.src = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+      thumbnail.src = urls.thumbnail;
       thumbnail.alt = "";
       thumbnail.width = 480;
       thumbnail.height = 360;
@@ -108,23 +81,23 @@ export function setupStageVideos(options: StageVideoOptions): void {
     });
     root.querySelector(".lesson-video-format")!.textContent = options.format(edition);
     const youtube = root.querySelector<HTMLAnchorElement>(".lesson-video-youtube")!;
-    youtube.href = watchUrl(videoId, start);
+    youtube.href = urls.watch;
     youtube.textContent = `${gt("YouTubeで見る", "Watch on YouTube")} · ${editionName(edition)} ↗`;
     const playStage = root.querySelector<HTMLAnchorElement>(".lesson-video-lesson")!;
-    playStage.href = withLang(`../?direct=stage#${encodeURIComponent(selected.id)}`);
+    playStage.href = playHref(selected.id);
     playStage.dataset.guidePlayStage = selected.id;
     const tryLabel =
       mode === "game"
         ? gt("このGameを試す", "Try this game")
         : gt("このLessonを試す", "Try this lesson");
-    playStage.textContent = `${tryLabel} · ${stageCode(selected)} ↗`;
+    playStage.textContent = `${tryLabel} · ${selected.code} ↗`;
     playStage.setAttribute(
       "aria-label",
       `${playStage.textContent} — ${stageDisplayName(selected)}`,
     );
     root.querySelectorAll<HTMLButtonElement>("[data-video-chapter]").forEach((button) => {
       const id = button.dataset.videoChapter!;
-      const seconds = chapterStart(id, edition)!;
+      const seconds = start(id, edition);
       const time = button.querySelector("time")!;
       time.dateTime = `PT${seconds}S`;
       time.textContent = timestamp(seconds);
@@ -137,8 +110,7 @@ export function setupStageVideos(options: StageVideoOptions): void {
     const expanded =
       root.querySelector<HTMLDetailsElement>(".lesson-video-chapters")?.open ?? false;
     const panelOpen =
-      root.querySelector<HTMLDetailsElement>(".stage-video-disclosure")?.open ??
-      window.location.hash === `#${mode}-videos`;
+      root.querySelector<HTMLDetailsElement>(".stage-video-disclosure")?.open ?? false;
     if (!panelOpen) loaded = false;
     const copy = options.copy();
     root.innerHTML = `
@@ -209,7 +181,7 @@ export function setupStageVideos(options: StageVideoOptions): void {
       button.dataset.videoChapter = stage.id;
       const number = document.createElement("span");
       number.className = "video-chapter-number";
-      number.textContent = stageCode(stage);
+      number.textContent = stage.code;
       const name = document.createElement("span");
       name.className = "video-chapter-name";
       name.textContent = stageDisplayName(stage);
@@ -249,16 +221,8 @@ export function setupStageVideos(options: StageVideoOptions): void {
     });
   });
 
-  document.addEventListener("click", (event) => {
-    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    const link = (event.target as HTMLElement).closest<HTMLAnchorElement>(
-      `a[href="#${mode}-videos"]`,
-    );
-    if (link) root.querySelector<HTMLDetailsElement>(".stage-video-disclosure")!.open = true;
-  });
-
-  onLangChange(() => {
-    edition = preferredEdition();
+  onLangChange((lang) => {
+    edition = preferredEdition(lang);
     render();
   });
   render();

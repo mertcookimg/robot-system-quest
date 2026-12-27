@@ -29,18 +29,23 @@ export interface LessonModalContent {
   details?: Bilingual;
 }
 
-export interface StageDefinition {
+/** Menu fields shared by eager definitions and the generated lazy catalog. */
+interface StageMenuMetadata {
   /** Mode tab the stage belongs to. */
   mode: Mode;
   /** Sort key within the mode. Smaller values appear first. */
   order: number;
+  /** Show the local two-player badge before loading the stage implementation. */
+  localMultiplayer?: boolean;
+}
 
+export interface StageDefinition extends StageMenuMetadata {
   /** Diagram markup; a function localizes its labels whenever the guide opens. */
   diagram?: string | (() => string);
 
   /**
    * Optional lesson modal content. When provided, the modal auto-opens on
-   * the first visit to a LESSON stage. Strings are registered as
+   * the first visit to a stage. Strings are registered as
    * `${stage.id}.lesson.title`, `${stage.id}.lesson.learn`, etc.
    */
   lessonModal?: LessonModalContent;
@@ -61,21 +66,76 @@ export interface StageDefinition {
 }
 
 interface StageRecord {
-  def: Pick<StageDefinition, "mode" | "order">;
+  def: StageMenuMetadata;
   stage: Stage;
   setImplementation?: (stage: Stage) => void;
   prepare?: () => Promise<void> | undefined;
 }
 
-const records: StageRecord[] = [];
+const records = new Map<string, StageRecord>();
 const diagrams = new Map<string, string | (() => string)>();
+let order: { ids: Record<Mode, readonly string[]>; codes: ReadonlyMap<string, string> } | undefined;
+
+function register(record: StageRecord): void {
+  records.set(record.stage.id, record);
+  order = undefined;
+}
+
+/** Menu order and display numbers change only when a new manifest is registered.
+ * Loading a catalog handle fills its implementation without changing its position. */
+function stageOrder() {
+  if (!order) {
+    const ids: Record<Mode, string[]> = { game: [], lesson: [] };
+    const codes = new Map<string, string>();
+    const sorted = [...records.values()].sort((a, b) => a.def.order - b.def.order);
+    for (const {
+      stage,
+      def: { mode },
+    } of sorted) {
+      const number = ids[mode].push(stage.id);
+      codes.set(stage.id, `${mode === "game" ? "G" : "L"}${number}`);
+    }
+    order = { ids, codes };
+  }
+  return order;
+}
+
+export function modeIds(mode: Mode): readonly string[] {
+  return stageOrder().ids[mode];
+}
+
+export function getStageMode(id: string): Mode | undefined {
+  return records.get(id)?.def.mode;
+}
+
+export function supportsLocalMultiplayer(id: string): boolean {
+  return records.get(id)?.def.localMultiplayer === true;
+}
+
+export function getStageCode(id: string): string {
+  return stageOrder().codes.get(id) ?? "";
+}
+
+export function getStage(id: string): Stage | undefined {
+  return records.get(id)?.stage;
+}
+
+/** Both the result card and its Next action must follow the active stage list.
+ * A missing successor means the end of this mode. Standalone stages wrap around. */
+export function nextStageId(stages: readonly Stage[], currentId: string): string | undefined {
+  const mode = getStageMode(currentId);
+  const index = stages.findIndex((stage) => stage.id === currentId);
+  if (!mode) return stages[index + 1]?.id ?? stages[0]?.id;
+  return stages.find((stage, i) => i > index && getStageMode(stage.id) === mode)?.id;
+}
 
 /**
  * Declare a stage. Side effects: builds the stage instance once, registers
  * its i18n entries (prefixed by `${stage.id}.`) and its diagram into runtime
- * registries. Returns the definition so the file can `export default defineStage(...)`.
+ * registries. Expose the actual ID on the default export so build tools can
+ * validate the source file without invoking the stage factory twice.
  */
-export function defineStage(def: StageDefinition): StageDefinition {
+export function defineStage(def: StageDefinition): StageDefinition & { readonly id: string } {
   const stage = def.build();
   const id = stage.id;
 
@@ -99,27 +159,27 @@ export function defineStage(def: StageDefinition): StageDefinition {
 
   if (def.diagram) diagrams.set(id, def.diagram);
 
-  const existing = records.find((record) => record.stage.id === id);
+  const existing = records.get(id);
   if (existing?.setImplementation) {
     // Keep the generated ordering stable as individual modules arrive.
     existing.setImplementation(stage);
   } else {
-    records.push({ def, stage });
+    register({ def, stage });
   }
-  return def;
+  return { ...def, id };
 }
 
 /** Lightweight menu data; executable manifests remain the source of truth. */
-export interface StageListing {
+export interface StageListing extends StageMenuMetadata {
   id: string;
-  mode: Mode;
-  order: number;
   ja: { name: string; lesson: string };
   en: { name: string; lesson: string };
 }
 
 /** Register a stable stage handle without evaluating its implementation. */
 export function registerStageLoader(listing: StageListing, load: () => Promise<unknown>): void {
+  // An eagerly imported module will not execute defineStage a second time.
+  if (records.has(listing.id)) return;
   let implementation: Stage | undefined;
   let pending: Promise<void> | undefined;
   const stage: Stage = {
@@ -156,19 +216,23 @@ export function registerStageLoader(listing: StageListing, load: () => Promise<u
       implementation?.dispose();
     },
   };
-  records.push({
+  register({
     def: listing,
     stage,
     setImplementation(value) {
       implementation = value;
     },
     prepare() {
-      if (implementation) return;
-      pending ??= load()
+      // Registration can run before import() settles. All concurrent callers
+      // must observe the same success or failure, even after defineStage().
+      if (pending || implementation) return pending;
+      pending = load()
         .then(() => {
           if (!implementation) throw new Error(`Stage ${listing.id} did not register`);
+          pending = undefined;
         })
         .catch((error: unknown) => {
+          implementation = undefined;
           pending = undefined;
           throw error;
         });
@@ -179,7 +243,8 @@ export function registerStageLoader(listing: StageListing, load: () => Promise<u
 
 /** Already loaded stages and standalone test stages need no asynchronous work. */
 export function prepareStage(stage: Stage): Promise<void> | undefined {
-  return records.find((record) => record.stage === stage)?.prepare?.();
+  const record = records.get(stage.id);
+  return record?.stage === stage ? record.prepare?.() : undefined;
 }
 
 /**
@@ -187,31 +252,16 @@ export function prepareStage(stage: Stage): Promise<void> | undefined {
  * by `order`. Both eager registration and lazy catalog handles use this order.
  */
 export function getStages(): Stage[] {
-  const modeRank = (m: Mode): number => (m === "game" ? 0 : 1);
-  return [...records]
-    .sort((a, b) => modeRank(a.def.mode) - modeRank(b.def.mode) || a.def.order - b.def.order)
-    .map((r) => r.stage);
+  return [...modeIds("game"), ...modeIds("lesson")].map((id) => records.get(id)!.stage);
 }
 
-/**
- * Lesson numbering derived from `order` — the single source of truth.
- * Stage files declare only the concept text in `stage.lesson`; the display
- * label `L{n}` is computed here so numbers can never duplicate or drift.
- */
+/** Catalog generators receive snapshots, never a mutable reference to the registry. */
 export function getLessonNumbers(): Map<string, number> {
-  const lessons = records
-    .filter((r) => r.def.mode === "lesson")
-    .sort((a, b) => a.def.order - b.def.order);
-  const map = new Map<string, number>();
-  lessons.forEach((r, i) => map.set(r.stage.id, i + 1));
-  return map;
+  return new Map(modeIds("lesson").map((id, i) => [id, i + 1]));
 }
 
-/** Lookup table: stage id → mode. Used by core/modes.ts. */
 export function getStageModes(): Map<string, Mode> {
-  const map = new Map<string, Mode>();
-  for (const r of records) map.set(r.stage.id, r.def.mode);
-  return map;
+  return new Map([...records].map(([id, { def }]) => [id, def.mode]));
 }
 
 /** Lesson modal looks up the diagram in the currently selected language. */

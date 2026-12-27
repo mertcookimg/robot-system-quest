@@ -25,6 +25,7 @@ interface Conf {
   life: number;
 }
 
+let reducedMotion = false;
 let canvas: HTMLCanvasElement | null = null;
 let ctx: CanvasRenderingContext2D | null = null;
 const stars: Star[] = [];
@@ -40,7 +41,7 @@ const confettiColors = () => [
 ];
 
 function reseed(): void {
-  if (!canvas) return;
+  if (!canvas || reducedMotion) return;
   canvas.width = window.innerWidth;
   canvas.height = window.innerHeight;
   stars.length = 0;
@@ -58,12 +59,19 @@ function reseed(): void {
 export function setupAmbient(canvasEl: HTMLCanvasElement): void {
   canvas = canvasEl;
   ctx = canvasEl.getContext("2d");
-  reseed();
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  const syncMotion = () => {
+    reducedMotion = motion.matches;
+    if (reducedMotion) confetti.length = 0;
+    else reseed();
+  };
+  syncMotion();
+  motion.addEventListener("change", syncMotion);
   window.addEventListener("resize", reseed);
 }
 
 export function spawnConfetti(count = 90): void {
-  if (!canvas) return;
+  if (!canvas || reducedMotion) return;
   const cx = canvas.width / 2;
   const cy = canvas.height / 2;
   for (let i = 0; i < count; i++) {
@@ -82,7 +90,7 @@ export function spawnConfetti(count = 90): void {
 }
 
 export function tick(dt: number): void {
-  if (!canvas || !ctx) return;
+  if (!canvas || !ctx || reducedMotion || document.hidden) return;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
   // Stars

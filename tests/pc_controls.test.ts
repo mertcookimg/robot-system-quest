@@ -3,57 +3,36 @@
 
 import test, { after, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { Window } from "happy-dom";
-import { createServer, type ViteDevServer } from "vite";
+import { TestBrowser, DOM_GLOBALS, loadPageBody } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 
-let browser: Window;
+let browser: TestBrowser;
 let server: ViteDevServer;
 let intro: typeof import("../src/core/intro");
 let menu: typeof import("../src/core/stage_menu");
 let clear: typeof import("../src/core/clear_overlay");
 let input: typeof import("../src/core/input");
 let ui: (typeof import("../src/core/dom"))["ui"];
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 
 before(async () => {
-  browser = new Window({ url: "http://localhost/" });
-  for (const key of [
-    "window",
-    "document",
-    "navigator",
-    "localStorage",
-    "HTMLElement",
-    "HTMLButtonElement",
-    "HTMLCanvasElement",
-    "Event",
-    "CustomEvent",
-    "KeyboardEvent",
-    "MutationObserver",
-    "getComputedStyle",
-    "matchMedia",
-    "requestAnimationFrame",
-    "cancelAnimationFrame",
-  ]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    let value = key === "window" ? browser : Reflect.get(browser, key);
-    if (["getComputedStyle", "matchMedia"].includes(key)) value = value.bind(browser);
-    if (key === "requestAnimationFrame") value = () => 0;
-    if (key === "cancelAnimationFrame") value = () => {};
-    Object.defineProperty(globalThis, key, { configurable: true, value });
-  }
-  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  document.body.innerHTML = html
-    .match(/<body[^>]*>([\s\S]*?)<\/body>/i)![1]
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+  browser = new TestBrowser({ url: "http://localhost/" });
+  browser.installGlobals(
+    [
+      ...DOM_GLOBALS,
+      "HTMLButtonElement",
+      "HTMLCanvasElement",
+      "Event",
+      "CustomEvent",
+      "KeyboardEvent",
+      "MutationObserver",
+      "getComputedStyle",
+      "matchMedia",
+    ],
+    { requestAnimationFrame: () => 0, cancelAnimationFrame: () => {} },
+  );
+  await loadPageBody();
   localStorage.setItem("robot_audio", "off");
-  server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  });
+  server = await createTestServer();
   ui = (await server.ssrLoadModule("/src/core/dom.ts")).ui;
   intro = (await server.ssrLoadModule("/src/core/intro.ts")) as typeof intro;
   menu = (await server.ssrLoadModule("/src/core/stage_menu.ts")) as typeof menu;
@@ -64,8 +43,6 @@ before(async () => {
   (await server.ssrLoadModule("/src/core/keyboard.ts")).setupKeyboard({
     getCurrentStageId: () => "first",
     resetCurrentStage() {},
-    startGame() {},
-    restartFromAllClear() {},
   });
 });
 
@@ -83,12 +60,7 @@ beforeEach(() => {
 });
 
 after(async () => {
-  await server?.close();
-  await browser?.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose(server);
 });
 
 function key(value: string, modifiers: KeyboardEventInit = {}) {

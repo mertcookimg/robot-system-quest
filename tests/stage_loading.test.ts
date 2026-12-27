@@ -4,12 +4,11 @@
 // Exercise asynchronous stage transitions against the real manager, loop and DOM.
 import test, { after, afterEach, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { Window } from "happy-dom";
-import { createServer, type ViteDevServer } from "vite";
+import { TestBrowser, SHELL_GLOBALS, loadPageBody } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 import type { Stage } from "../src/types";
 
-let browser: Window;
+let browser: TestBrowser;
 let server: ViteDevServer;
 let registry: typeof import("../src/core/stage_def");
 let manager: typeof import("../src/core/stage_manager");
@@ -19,62 +18,22 @@ let ui: (typeof import("../src/core/dom"))["ui"];
 let nextId = 0;
 let rafId = 0;
 const raf = new Map<number, FrameRequestCallback>();
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 
 before(async () => {
-  browser = new Window({ url: "http://localhost/" });
-  for (const key of [
-    "window",
-    "document",
-    "navigator",
-    "location",
-    "history",
-    "localStorage",
-    "Element",
-    "HTMLElement",
-    "HTMLButtonElement",
-    "HTMLInputElement",
-    "HTMLSelectElement",
-    "HTMLCanvasElement",
-    "Event",
-    "CustomEvent",
-    "MouseEvent",
-    "KeyboardEvent",
-    "MutationObserver",
-    "IntersectionObserver",
-    "ResizeObserver",
-    "DOMRect",
-    "getComputedStyle",
-    "matchMedia",
-    "requestAnimationFrame",
-    "cancelAnimationFrame",
-  ]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    let value = key === "window" ? browser : Reflect.get(browser, key);
-    if (["getComputedStyle", "matchMedia"].includes(key)) value = value.bind(browser);
-    if (key === "requestAnimationFrame")
-      value = (callback: FrameRequestCallback) => {
-        const id = ++rafId;
-        raf.set(id, callback);
-        return id;
-      };
-    if (key === "cancelAnimationFrame") value = (id: number) => raf.delete(id);
-    Object.defineProperty(globalThis, key, { configurable: true, value });
-  }
+  browser = new TestBrowser({ url: "http://localhost/" });
+  browser.installGlobals(SHELL_GLOBALS, {
+    requestAnimationFrame: (callback: FrameRequestCallback) => {
+      const id = ++rafId;
+      raf.set(id, callback);
+      return id;
+    },
+    cancelAnimationFrame: (id: number) => raf.delete(id),
+  });
   Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => [] });
   Object.defineProperty(document, "hidden", { configurable: true, value: false });
-  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  document.body.innerHTML = html
-    .match(/<body[^>]*>([\s\S]*?)<\/body>/i)![1]
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+  await loadPageBody();
   localStorage.setItem("robot_audio", "off");
-  server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  });
+  server = await createTestServer();
   registry = (await server.ssrLoadModule("/src/core/stage_def.ts")) as typeof registry;
   manager = (await server.ssrLoadModule("/src/core/stage_manager.ts")) as typeof manager;
   loop = (await server.ssrLoadModule("/src/core/loop.ts")) as typeof loop;
@@ -115,12 +74,7 @@ afterEach(() => {
 });
 
 after(async () => {
-  await server?.close();
-  await browser?.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose(server);
 });
 
 function deferred() {
@@ -323,4 +277,125 @@ test("returning to an imported stage initializes synchronously without another i
   assert.equal(other.calls.dispose, 1);
   assert.equal(document.body.classList.contains("stage-loading"), false);
   await reloaded;
+});
+
+test("a blocked history update leaves the selected stage ready and playable", async (t) => {
+  const fixture = stageFixture();
+  manager.setStages([fixture.stage]);
+  t.mock.method(history, "replaceState", () => {
+    throw new DOMException("blocked", "SecurityError");
+  });
+  await manager.loadStage(fixture.stage.id);
+  assert.equal(manager.isStageReady(), true);
+  assert.equal(document.body.classList.contains("stage-loading"), false);
+  assert.equal(ui.stageOverlay.querySelector(".stage-loading-message"), null);
+  manager.resetCurrent();
+  assert.equal(fixture.calls.reset, 1);
+});
+
+test("a partial init is disposed and its timers and listeners cannot leak into Retry", async (t) => {
+  const { stage, calls } = stageFixture();
+  const errors = t.mock.method(console, "error", () => {});
+  let leaked = 0;
+  const onInput = () => leaked++;
+  const { init, dispose } = stage;
+  stage.init = (context) => {
+    init(context);
+    if (calls.init === 1) {
+      window.addEventListener("fixture-input", onInput);
+      context.setTimeout(onInput, 0);
+      context.overlay.style.display = "none";
+      throw new Error("partial init");
+    }
+  };
+  stage.dispose = () => {
+    window.removeEventListener("fixture-input", onInput);
+    dispose();
+  };
+  manager.setStages([stage]);
+  await manager.loadStage(stage.id);
+  assert.equal(manager.isStageReady(), false);
+  assert.equal(calls.dispose, 1);
+  assert.equal(ui.stageOverlay.style.display, "");
+  ui.stageOverlay.querySelector("button")!.click();
+  await manager.whenStageReady();
+  window.dispatchEvent(new Event("fixture-input"));
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(leaked, 0);
+  assert.equal(manager.isStageReady(), true);
+  assert.equal(calls.init, 2);
+  assert.equal(calls.dispose, 1);
+  assert.equal(errors.mock.callCount(), 1);
+});
+
+test("a broken dispose is reported but cannot strand the next selection", async (t) => {
+  const previous = stageFixture();
+  const next = stageFixture();
+  const errors = t.mock.method(console, "error", () => {});
+  previous.stage.dispose = () => {
+    throw new Error("failed to detach");
+  };
+  manager.setStages([previous.stage, next.stage]);
+  await manager.loadStage(previous.stage.id);
+  await manager.loadStage(next.stage.id);
+  assert.equal(manager.getCurrentId(), next.stage.id);
+  assert.equal(manager.isStageReady(), true);
+  assert.equal(next.calls.init, 1);
+  assert.equal(errors.mock.callCount(), 1);
+});
+
+test("pending and failed imports clear stale stage UI and translate Retry in place", async (t) => {
+  const { setLang } = await server.ssrLoadModule("/src/i18n/index.ts");
+  const previous = stageFixture();
+  const lazy = lazyFixture();
+  t.mock.method(console, "error", () => {});
+  manager.setStages([previous.stage, lazy.handle]);
+  await manager.loadStage(previous.stage.id);
+  ui.lessonBrief.hidden = false;
+  ui.info.textContent = "previous HUD";
+  setLang("en");
+  ui.terminalInput.value = "previous command";
+  const loading = manager.loadStage(lazy.handle.id);
+  assert.equal(ui.lessonBrief.hidden, true);
+  assert.equal(ui.info.textContent, "");
+  assert.equal(ui.terminalInput.value, "");
+  assert.equal(ui.lessonCmd.textContent, "");
+  assert.equal(ui.topicLabel.textContent, "");
+  setLang("ja");
+  manager.refreshStageLabels();
+  assert.match(ui.stageOverlay.textContent!, /読み込んでいます/);
+  lazy.attempts[0].reject(new Error("offline"));
+  await loading;
+  const retry = ui.stageOverlay.querySelector("button")!;
+  retry.focus();
+  assert.equal(retry.textContent, "再試行");
+  setLang("en");
+  manager.refreshStageLabels();
+  assert.ok(document.activeElement === retry);
+  assert.equal(retry.textContent, "Retry");
+  assert.match(ui.status.textContent!, /failed/);
+});
+
+test("blocked gamepad access cannot interrupt stage changes or keyboard-only frames", async (t) => {
+  const first = stageFixture();
+  const next = stageFixture();
+  manager.setStages([first.stage, next.stage]);
+  const errors = t.mock.method(console, "error", () => {});
+  const descriptor = Object.getOwnPropertyDescriptor(navigator, "getGamepads")!;
+  t.after(() => Object.defineProperty(navigator, "getGamepads", descriptor));
+  Object.defineProperty(navigator, "getGamepads", {
+    configurable: true,
+    value() {
+      throw new DOMException("gamepads disabled", "SecurityError");
+    },
+  });
+  await manager.loadStage(first.stage.id);
+  loop.startLoop();
+  frame();
+  await manager.loadStage(next.stage.id);
+  frame();
+  assert.equal(first.calls.update, 1);
+  assert.equal(first.calls.dispose, 1);
+  assert.equal(next.calls.update, 1);
+  assert.equal(errors.mock.callCount(), 0);
 });

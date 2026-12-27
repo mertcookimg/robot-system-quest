@@ -3,9 +3,9 @@
 
 import test, { after, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { Window } from "happy-dom";
+import { TestBrowser } from "./helpers/browser";
 
-let browser: Window;
+let browser: TestBrowser;
 let readout: typeof import("../src/lib/canvas_readout");
 let drawing: typeof import("../src/lib/draw");
 let language: typeof import("../src/i18n");
@@ -13,8 +13,7 @@ let compact = true;
 let canvas: HTMLCanvasElement;
 let context: CanvasRenderingContext2D;
 let canvasText: string[];
-let viewportMatchMedia: Window["matchMedia"];
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
+let viewportMatchMedia: TestBrowser["matchMedia"];
 
 function makeContext(target: HTMLCanvasElement): CanvasRenderingContext2D {
   return new Proxy(
@@ -31,14 +30,8 @@ function makeContext(target: HTMLCanvasElement): CanvasRenderingContext2D {
 }
 
 before(async () => {
-  browser = new Window({ url: "http://localhost/" });
-  for (const key of ["window", "document", "navigator", "localStorage"]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    Object.defineProperty(globalThis, key, {
-      configurable: true,
-      value: key === "window" ? browser : Reflect.get(browser, key),
-    });
-  }
+  browser = new TestBrowser({ url: "http://localhost/" });
+  browser.installGlobals(["window", "document", "navigator", "localStorage"]);
   viewportMatchMedia = browser.matchMedia.bind(browser);
   browser.matchMedia = () =>
     ({
@@ -63,11 +56,7 @@ beforeEach(() => {
 });
 
 after(async () => {
-  await browser.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose();
 });
 
 const panel = () => document.querySelector<HTMLElement>(".canvas-readout")!;
@@ -177,4 +166,59 @@ test("short desktop viewports also show time as readable HTML", (t) => {
     "Time 8.5 s · Best 7.25 s",
   );
   assert.deepEqual(canvasText, [], "A height-limited canvas must not be the only timer readout");
+});
+
+test("the first playable game frame reveals the stacked touchpad exactly once", (t) => {
+  const scroll = t.mock.method(browser, "scrollBy", () => {});
+  browser.happyDOM.setWindowSize({ width: 390, height: 844 });
+  const wrap = canvas.closest<HTMLElement>(".canvas-wrap")!;
+  const pad = document.createElement("div");
+  pad.id = "touchpad";
+  wrap.after(pad);
+  wrap.getBoundingClientRect = () => new browser.DOMRect(12, 404, 366, 307);
+  pad.getBoundingClientRect = () => new browser.DOMRect(12, 722, 366, 239);
+  document.body.classList.add("stage-menu-open");
+  readout.requestGameView();
+  readout.endCanvasReadoutFrame();
+  assert.equal(scroll.mock.callCount(), 0, "A menu still owns the screen");
+  document.body.classList.remove("stage-menu-open");
+  readout.endCanvasReadoutFrame();
+  assert.deepEqual(scroll.mock.calls[0]?.arguments, [0, 129]);
+  readout.endCanvasReadoutFrame();
+  assert.equal(scroll.mock.callCount(), 1, "Normal page scrolling is untouched");
+});
+
+test("short landscape frames keep the board and controls in the same row", (t) => {
+  const scroll = t.mock.method(browser, "scrollBy", () => {});
+  browser.happyDOM.setWindowSize({ width: 844, height: 390 });
+  const wrap = canvas.closest<HTMLElement>(".canvas-wrap")!;
+  const row = document.createElement("div");
+  row.className = "touch-play-row";
+  const pad = document.createElement("div");
+  pad.id = "touchpad";
+  document.body.append(row);
+  row.append(wrap, pad);
+  wrap.getBoundingClientRect = () => new browser.DOMRect(121, 303, 312, 265);
+  pad.getBoundingClientRect = () => new browser.DOMRect(542, 329, 280, 214);
+  readout.requestGameView();
+  readout.endCanvasReadoutFrame();
+  assert.deepEqual(scroll.mock.calls[0]?.arguments, [0, 190]);
+  readout.requestGameView();
+  readout.clearCanvasReadout();
+  readout.endCanvasReadoutFrame();
+  assert.equal(scroll.mock.callCount(), 1, "A different stage cancels the pending reveal");
+});
+
+test("restoring portrait reveals controls scrolled behind a sticky board", (t) => {
+  const scroll = t.mock.method(browser, "scrollBy", () => {});
+  browser.happyDOM.setWindowSize({ width: 390, height: 844 });
+  const wrap = canvas.closest<HTMLElement>(".canvas-wrap")!;
+  const pad = document.createElement("div");
+  pad.id = "touchpad";
+  wrap.after(pad);
+  wrap.getBoundingClientRect = () => new browser.DOMRect(12, 8, 366, 307);
+  pad.getBoundingClientRect = () => new browser.DOMRect(12, 63, 366, 253);
+  readout.requestGameView();
+  readout.endCanvasReadoutFrame();
+  assert.deepEqual(scroll.mock.calls[0]?.arguments, [0, -260]);
 });

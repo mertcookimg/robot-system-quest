@@ -3,18 +3,16 @@
 
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { Window } from "happy-dom";
-import { createServer, type ViteDevServer } from "vite";
+import { TestBrowser, DOM_GLOBALS, loadPageBody } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 import type { Stage } from "../src/types";
 
-let browser: Window;
+let browser: TestBrowser;
 let server: ViteDevServer;
 let modes: typeof import("../src/core/modes");
 let manager: typeof import("../src/core/stage_manager");
 let timers: typeof import("../src/core/stage_timers");
 let setLang: (lang: "ja" | "en") => void;
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 const fixtures = ["game", "lesson"].map((mode) => ({
   id: `footer-${mode}`,
   name: `Footer ${mode}`,
@@ -28,46 +26,27 @@ const fixtures = ["game", "lesson"].map((mode) => ({
 })) as Stage[];
 
 before(async () => {
-  browser = new Window({ url: "http://localhost/" });
+  browser = new TestBrowser({ url: "http://localhost/" });
   const reducedMotion = browser.matchMedia("(prefers-reduced-motion: reduce)");
   Object.defineProperty(reducedMotion, "matches", { value: true });
   browser.matchMedia = (() => reducedMotion) as typeof browser.matchMedia;
   browser.HTMLCanvasElement.prototype.getContext = (() =>
     null) as typeof browser.HTMLCanvasElement.prototype.getContext;
-  for (const key of [
-    "window",
-    "document",
-    "navigator",
+  browser.installGlobals([
+    ...DOM_GLOBALS,
     "history",
-    "localStorage",
     "Element",
-    "HTMLElement",
     "HTMLInputElement",
     "HTMLSelectElement",
     "MutationObserver",
     "IntersectionObserver",
     "ResizeObserver",
     "matchMedia",
-  ]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    Object.defineProperty(globalThis, key, {
-      configurable: true,
-      value: key === "window" ? browser : Reflect.get(browser, key),
-    });
-  }
+  ]);
   Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => [] });
-  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  document.body.innerHTML = html
-    .match(/<body[^>]*>([\s\S]*?)<\/body>/i)![1]
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+  await loadPageBody();
   localStorage.setItem("robot_audio", "off");
-  server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  });
+  server = await createTestServer();
   await server.ssrLoadModule("/src/core/stage_catalog.ts");
   const registry = await server.ssrLoadModule("/src/core/stage_def.ts");
   fixtures.forEach((stage, index) =>
@@ -90,18 +69,12 @@ before(async () => {
   modes.setupModes({
     stages,
     getCurrentStageId: manager.getCurrentId,
-    loadStage: manager.loadStage,
   });
 });
 
 after(async () => {
   timers.clearStageTimeouts();
-  await server?.close();
-  await browser?.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose(server);
 });
 
 test("all five local multiplayer games advertise keyboard and gamepads in JA and EN", () => {

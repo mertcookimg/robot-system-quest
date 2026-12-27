@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { getLang, onLangChange } from "../i18n";
-import { cancelNavpadInput } from "./navpad";
+import { bindTouchGesture, cancelTouchGestures } from "./touch_gesture";
+import { dispatchTouchKey } from "./touch_keys";
+import { mountTouchpadLayout } from "./touchpad_layout";
 
 // Virtual controls for keyboard-less devices. Inputs are translated into the
 // same KeyboardEvents used by the physical keyboard path, so every stage keeps
@@ -12,120 +14,32 @@ type MoveKey = "w" | "a" | "s" | "d";
 type TouchLayout = "dpad" | "joystick";
 
 const STORE_KEY = "robot_quest_touch_layout_v1";
-const MOVE_KEYS: MoveKey[] = ["w", "a", "s", "d"];
 const NAV_MOVE_KEYS: Record<string, string> = {
   w: "ArrowUp",
   a: "ArrowLeft",
   s: "ArrowDown",
   d: "ArrowRight",
 };
-const JOINT_KEYS = ["i", "k"] as const;
-const TOUCH_KEYS = [...MOVE_KEYS, ...JOINT_KEYS, "Shift", " ", "Escape", "r"] as const;
-// These lessons supply task-specific controls instead of the general driving pad.
-const NO_TOUCHPAD_STAGES = new Set([
-  "pubsub_builder",
-  "service_builder",
-  "action_builder",
-  "imitation_learning",
-  "reinforcement_learning",
-  "vla_lab",
-  "world_model",
-]);
-const BLOCK_EDITOR_DRIVE_STAGES = new Set(["edge_detection", "object_detection"]);
 
-let touchpadRoot: HTMLElement | null = null;
-let touchpadLayoutAnchor: HTMLElement | null = null;
-let releaseActiveMovement: () => void = () => {};
-let shortLayout: MediaQueryList | null = null;
-let sceneRow: HTMLElement | null = null;
-let layoutSlots: Array<{ node: HTMLElement; marker: Comment }> = [];
-
-function restoreLayoutFocus(previous: HTMLElement | null): void {
-  if (
-    previous?.isConnected &&
-    document.activeElement !== previous &&
-    !previous.closest("[inert], [hidden]")
-  ) {
-    previous.focus({ preventScroll: true });
-  }
-}
+let touchpad: ReturnType<typeof createTouchpad> | undefined;
 
 /** Restore each stage's layout before it disposes its own camera/workbench UI. */
 export function resetTouchpadLayout(): void {
-  if (!sceneRow) return;
-  const focused = document.activeElement as HTMLElement | null;
-  releaseActiveMovement();
-  for (const { node, marker } of layoutSlots) marker.replaceWith(node);
-  layoutSlots = [];
-  sceneRow.remove();
-  sceneRow = null;
-  document.body.classList.remove("short-touch-layout");
-  restoreLayoutFocus(focused);
-}
-
-function syncShortLayout(): void {
-  const scene = document.getElementById("canvas-wrap");
-  const sideBySide = shortLayout?.matches && touchpadRoot?.style.display !== "none";
-  if (!sideBySide || !scene || !touchpadRoot) {
-    resetTouchpadLayout();
-    return;
-  }
-  if (sceneRow) return;
-  const focused = document.activeElement as HTMLElement | null;
-  releaseActiveMovement();
-  layoutSlots = [scene, touchpadRoot].map((node) => {
-    const marker = document.createComment("touch-play-layout-slot");
-    node.before(marker);
-    return { node, marker };
-  });
-  sceneRow = document.createElement("div");
-  sceneRow.className = "touch-play-row";
-  layoutSlots[0].marker.after(sceneRow);
-  sceneRow.append(scene, touchpadRoot);
-  document.body.classList.add("short-touch-layout");
-  restoreLayoutFocus(focused);
-}
-
-function syncTouchpadForStage(): void {
-  if (!touchpadRoot) return;
-  resetTouchpadLayout();
-
-  const stageId = touchpadRoot.dataset.stage ?? "";
-  const kick = touchpadRoot.querySelector<HTMLButtonElement>(".touch-ok");
-  if (kick)
-    kick.textContent = stageId === "robo_soccer" ? (getLang() === "ja" ? "キック" : "KICK") : "OK";
-  const blockEditor = document.getElementById("block-editor");
-  const blockEditing = blockEditor?.style.display !== "none";
-  const drivesWithEditor = BLOCK_EDITOR_DRIVE_STAGES.has(stageId);
-  const hidden = NO_TOUCHPAD_STAGES.has(stageId) || (blockEditing && !drivesWithEditor);
-  touchpadRoot.style.display = hidden ? "none" : "";
-
-  if (blockEditing && blockEditor && touchpadLayoutAnchor && drivesWithEditor) {
-    // Camera missions need the joystick while their processing pipeline
-    // editor remains open. Keep both directly below the game canvas.
-    touchpadLayoutAnchor.insertAdjacentElement("afterend", touchpadRoot);
-    touchpadRoot.insertAdjacentElement("afterend", blockEditor);
-  } else if (blockEditing && blockEditor && touchpadLayoutAnchor) {
-    touchpadLayoutAnchor.insertAdjacentElement("afterend", blockEditor);
-  }
-  syncShortLayout();
+  touchpad?.reset();
 }
 
 export function setTouchpadStage(stageId: string): void {
-  if (!touchpadRoot) return;
-  releaseActiveMovement();
-  touchpadRoot.dataset.stage = stageId;
-  syncTouchpadForStage();
+  // Release against the previous stage's mapping before switching keys.
+  cancelTouchGestures();
+  touchpad?.setStage(stageId);
 }
 
-function sendKey(key: string, down: boolean): void {
+function sendKey(key: string, down: boolean, cancelled = false): void {
   // Navigation moves a goal cursor through the arrow-key route. All other
   // stages keep their driving/joint keys, for both D-PAD and joystick layouts.
   const routedKey =
-    touchpadRoot?.dataset.stage === "navigation" ? (NAV_MOVE_KEYS[key] ?? key) : key;
-  window.dispatchEvent(
-    new KeyboardEvent(down ? "keydown" : "keyup", { key: routedKey, bubbles: true }),
-  );
+    touchpad?.root.dataset.stage === "navigation" ? (NAV_MOVE_KEYS[key] ?? key) : key;
+  dispatchTouchKey(routedKey, down, cancelled);
 }
 
 function holdButton(label: string, key: string, className: string): HTMLButtonElement {
@@ -134,28 +48,16 @@ function holdButton(label: string, key: string, className: string): HTMLButtonEl
   button.className = `touch-button ${className}`;
   button.textContent = label;
 
-  let activePointer: number | null = null;
-  const release = (event?: Event) => {
-    if (activePointer === null) return;
-    if (event && "pointerId" in event && event.pointerId !== activePointer) return;
-    const pointerId = activePointer;
-    activePointer = null;
-    if (button.hasPointerCapture(pointerId)) button.releasePointerCapture(pointerId);
-    button.classList.remove("pressed");
-    sendKey(key, false);
-  };
-
-  button.addEventListener("pointerdown", (event) => {
-    event.preventDefault();
-    if (activePointer !== null) return;
-    activePointer = event.pointerId;
-    button.setPointerCapture(event.pointerId);
-    button.classList.add("pressed");
-    sendKey(key, true);
+  bindTouchGesture(button, {
+    start() {
+      button.classList.add("pressed");
+      sendKey(key, true);
+    },
+    end(_event, cancelled) {
+      button.classList.remove("pressed");
+      sendKey(key, false, cancelled);
+    },
   });
-  button.addEventListener("pointerup", release);
-  button.addEventListener("pointercancel", release);
-  button.addEventListener("lostpointercapture", release);
   return button;
 }
 
@@ -172,32 +74,11 @@ function createDpad(): HTMLElement {
   return dpad;
 }
 
-interface JointPad {
-  element: HTMLElement;
-  shoulderLabel: HTMLElement;
-  elbowLabel: HTMLElement;
-  shoulderUp: HTMLButtonElement;
-  shoulderDown: HTMLButtonElement;
-  elbowUp: HTMLButtonElement;
-  elbowDown: HTMLButtonElement;
-  precision: HTMLButtonElement;
-  reset: HTMLButtonElement;
-}
-
-function createJointPad(): JointPad {
+function createJointPad() {
   const element = document.createElement("div");
   element.className = "touch-joint-zone";
 
-  const makeJointGroup = (
-    className: string,
-    upKey: string,
-    downKey: string,
-  ): {
-    element: HTMLElement;
-    label: HTMLElement;
-    up: HTMLButtonElement;
-    down: HTMLButtonElement;
-  } => {
+  function makeJointGroup(className: string, upKey: string, downKey: string) {
     const group = document.createElement("div");
     group.className = `touch-joint-group ${className}`;
     const label = document.createElement("strong");
@@ -206,7 +87,7 @@ function createJointPad(): JointPad {
     const down = holdButton("−", downKey, "touch-joint-button");
     group.append(label, up, down);
     return { element: group, label, up, down };
-  };
+  }
 
   const shoulder = makeJointGroup("touch-joint-shoulder", "w", "s");
   const elbow = makeJointGroup("touch-joint-elbow", "i", "k");
@@ -217,20 +98,25 @@ function createJointPad(): JointPad {
   utility.append(precision, reset);
   element.append(shoulder.element, elbow.element, utility);
 
-  return {
-    element,
-    shoulderLabel: shoulder.label,
-    elbowLabel: elbow.label,
-    shoulderUp: shoulder.up,
-    shoulderDown: shoulder.down,
-    elbowUp: elbow.up,
-    elbowDown: elbow.down,
-    precision,
-    reset,
-  };
+  function refreshLanguage(ja: boolean) {
+    shoulder.label.textContent = ja ? "肩 q1" : "SHOULDER q1";
+    elbow.label.textContent = ja ? "肘 q2" : "ELBOW q2";
+    precision.textContent = ja ? "ゆっくり" : "SLOW";
+    reset.textContent = ja ? "リセット" : "RESET";
+    shoulder.up.setAttribute("aria-label", ja ? "肩を正方向へ動かす" : "Increase shoulder");
+    shoulder.down.setAttribute("aria-label", ja ? "肩を負方向へ動かす" : "Decrease shoulder");
+    elbow.up.setAttribute("aria-label", ja ? "肘を正方向へ動かす" : "Increase elbow");
+    elbow.down.setAttribute("aria-label", ja ? "肘を負方向へ動かす" : "Decrease elbow");
+    precision.setAttribute(
+      "aria-label",
+      ja ? "押している間ゆっくり動かす" : "Hold for precise movement",
+    );
+    reset.setAttribute("aria-label", ja ? "Lessonをリセット" : "Reset the lesson");
+  }
+  return { element, refreshLanguage };
 }
 
-function createJoystick(): { element: HTMLElement; release: () => void } {
+function createJoystick(): HTMLElement {
   const base = document.createElement("div");
   base.className = "touch-joystick";
   base.setAttribute("role", "application");
@@ -241,14 +127,19 @@ function createJoystick(): { element: HTMLElement; release: () => void } {
   base.appendChild(knob);
 
   const held = new Set<MoveKey>();
-  let activePointer: number | null = null;
-  const applyKeys = (next: Set<MoveKey>) => {
-    for (const key of MOVE_KEYS) {
-      if (next.has(key) === held.has(key)) continue;
-      sendKey(key, next.has(key));
-      next.has(key) ? held.add(key) : held.delete(key);
-    }
-  };
+  function setDirection(key: MoveKey, pressed: boolean) {
+    if (held.has(key) === pressed) return;
+    if (pressed) held.add(key);
+    else held.delete(key);
+    sendKey(key, pressed);
+  }
+
+  function applyPosition(x: number, y: number, threshold: number) {
+    setDirection("w", y < -threshold);
+    setDirection("a", x < -threshold);
+    setDirection("s", y > threshold);
+    setDirection("d", x > threshold);
+  }
 
   const update = (event: PointerEvent) => {
     const rect = base.getBoundingClientRect();
@@ -261,42 +152,22 @@ function createJoystick(): { element: HTMLElement; release: () => void } {
     const y = rawY * scale;
     knob.style.transform = `translate(${x}px, ${y}px)`;
 
-    const threshold = radius * 0.28;
-    const next = new Set<MoveKey>();
-    if (x < -threshold) next.add("a");
-    if (x > threshold) next.add("d");
-    if (y < -threshold) next.add("w");
-    if (y > threshold) next.add("s");
-    applyKeys(next);
+    applyPosition(x, y, radius * 0.28);
   };
 
-  const release = (event?: Event) => {
-    if (event && "pointerId" in event && event.pointerId !== activePointer) return;
-    const pointerId = activePointer;
-    activePointer = null;
-    if (pointerId !== null && base.hasPointerCapture(pointerId))
-      base.releasePointerCapture(pointerId);
-    knob.style.transform = "translate(0, 0)";
-    applyKeys(new Set());
-    base.classList.remove("active");
-  };
-
-  base.addEventListener("pointerdown", (event) => {
-    event.preventDefault();
-    if (activePointer !== null) return;
-    activePointer = event.pointerId;
-    base.setPointerCapture(event.pointerId);
-    base.classList.add("active");
-    update(event);
+  bindTouchGesture(base, {
+    start(event) {
+      base.classList.add("active");
+      update(event);
+    },
+    move: update,
+    end() {
+      knob.style.transform = "translate(0, 0)";
+      applyPosition(0, 0, 0);
+      base.classList.remove("active");
+    },
   });
-  base.addEventListener("pointermove", (event) => {
-    if (event.pointerId === activePointer && base.hasPointerCapture(event.pointerId)) update(event);
-  });
-  base.addEventListener("pointerup", release);
-  base.addEventListener("pointercancel", release);
-  base.addEventListener("lostpointercapture", release);
-
-  return { element: base, release };
+  return base;
 }
 
 function readLayout(): TouchLayout {
@@ -307,18 +178,7 @@ function readLayout(): TouchLayout {
   }
 }
 
-export function setupTouchpad(): void {
-  const isTouch =
-    "ontouchstart" in window ||
-    navigator.maxTouchPoints > 0 ||
-    matchMedia("(pointer: coarse)").matches;
-  if (!isTouch) return;
-
-  const root = document.createElement("section");
-  root.id = "touchpad";
-  root.className = "touchpad";
-  touchpadRoot = root;
-
+function createToolbar(root: HTMLElement) {
   const toolbar = document.createElement("div");
   toolbar.className = "touchpad-toolbar";
   const title = document.createElement("strong");
@@ -336,31 +196,8 @@ export function setupTouchpad(): void {
   switcher.append(dpadToggle, joystickToggle);
   toolbar.append(title, switcher);
 
-  const controls = document.createElement("div");
-  controls.className = "touchpad-controls";
-  const moveZone = document.createElement("div");
-  moveZone.className = "touch-move-zone";
-  const dpad = createDpad();
-  const joystick = createJoystick();
-  moveZone.append(dpad, joystick.element);
-  const jointPad = createJointPad();
-
-  const actions = document.createElement("div");
-  actions.className = "touch-actions";
-  actions.append(
-    holdButton("BOOST", "Shift", "touch-boost"),
-    holdButton("OK", " ", "touch-ok"),
-    holdButton("✕", "Escape", "touch-cancel"),
-    holdButton("R", "r", "touch-reset"),
-  );
-  controls.append(moveZone, jointPad.element, actions);
-  root.append(toolbar, controls);
-
-  let layout = readLayout();
-  const setLayout = (next: TouchLayout) => {
-    layout = next;
-    releaseActiveMovement();
-    joystick.release();
+  const setLayout = (layout: TouchLayout) => {
+    cancelTouchGestures();
     root.dataset.layout = layout;
     dpadToggle.classList.toggle("active", layout === "dpad");
     joystickToggle.classList.toggle("active", layout === "joystick");
@@ -375,13 +212,10 @@ export function setupTouchpad(): void {
   dpadToggle.addEventListener("click", () => setLayout("dpad"));
   joystickToggle.addEventListener("click", () => setLayout("joystick"));
 
-  const refreshLanguage = () => {
-    const ja = getLang() === "ja";
-    const kick = root.querySelector<HTMLButtonElement>(".touch-ok");
-    if (kick)
-      kick.textContent = root.dataset.stage === "robo_soccer" ? (ja ? "キック" : "KICK") : "OK";
+  setLayout(readLayout());
+
+  function refreshLanguage(ja: boolean) {
     title.textContent = ja ? "タッチ操作" : "TOUCH CONTROLS";
-    root.setAttribute("aria-label", ja ? "画面上のタッチ操作" : "On-screen touch controls");
     switcher.setAttribute("aria-label", ja ? "移動操作の種類" : "Movement control style");
     dpadToggle.setAttribute(
       "aria-label",
@@ -391,57 +225,65 @@ export function setupTouchpad(): void {
       "aria-label",
       ja ? "ジョイスティック型に切り替える" : "Use joystick",
     );
-    jointPad.shoulderLabel.textContent = ja ? "肩 q1" : "SHOULDER q1";
-    jointPad.elbowLabel.textContent = ja ? "肘 q2" : "ELBOW q2";
-    jointPad.precision.textContent = ja ? "ゆっくり" : "SLOW";
-    jointPad.reset.textContent = ja ? "リセット" : "RESET";
-    jointPad.shoulderUp.setAttribute("aria-label", ja ? "肩を正方向へ動かす" : "Increase shoulder");
-    jointPad.shoulderDown.setAttribute(
-      "aria-label",
-      ja ? "肩を負方向へ動かす" : "Decrease shoulder",
-    );
-    jointPad.elbowUp.setAttribute("aria-label", ja ? "肘を正方向へ動かす" : "Increase elbow");
-    jointPad.elbowDown.setAttribute("aria-label", ja ? "肘を負方向へ動かす" : "Decrease elbow");
-    jointPad.precision.setAttribute(
-      "aria-label",
-      ja ? "押している間ゆっくり動かす" : "Hold for precise movement",
-    );
-    jointPad.reset.setAttribute("aria-label", ja ? "Lessonをリセット" : "Reset the lesson");
-  };
+  }
+  return { element: toolbar, refreshLanguage };
+}
+
+function createTouchpad() {
+  const root = document.createElement("section");
+  root.id = "touchpad";
+  root.className = "touchpad";
+
+  const toolbar = createToolbar(root);
+  const controls = document.createElement("div");
+  controls.className = "touchpad-controls";
+  const moveZone = document.createElement("div");
+  moveZone.className = "touch-move-zone";
+  moveZone.append(createDpad(), createJoystick());
+  const jointPad = createJointPad();
+
+  const actions = document.createElement("div");
+  actions.className = "touch-actions";
+  const confirm = holdButton("OK", " ", "touch-ok");
+  actions.append(
+    holdButton("BOOST", "Shift", "touch-boost"),
+    confirm,
+    holdButton("✕", "Escape", "touch-cancel"),
+    holdButton("R", "r", "touch-reset"),
+  );
+  controls.append(moveZone, jointPad.element, actions);
+  root.append(toolbar.element, controls);
+
+  function refreshActionLabel() {
+    confirm.textContent =
+      root.dataset.stage === "robo_soccer" ? (getLang() === "ja" ? "キック" : "KICK") : "OK";
+  }
+
+  function refreshLanguage() {
+    const ja = getLang() === "ja";
+    root.setAttribute("aria-label", ja ? "画面上のタッチ操作" : "On-screen touch controls");
+    refreshActionLabel();
+    toolbar.refreshLanguage(ja);
+    jointPad.refreshLanguage(ja);
+  }
   refreshLanguage();
   onLangChange(refreshLanguage);
-  setLayout(layout);
-
-  touchpadLayoutAnchor =
-    document.getElementById("stage-controls-dock") ?? document.getElementById("canvas-wrap");
-  touchpadLayoutAnchor?.insertAdjacentElement("afterend", root);
-
-  // Block-programming lessons are edited directly with touch. Keep their
-  // editor immediately below the canvas and remove the unrelated movement
-  // controls so learners do not have to scroll past a joystick and panels.
-  const blockEditor = document.getElementById("block-editor");
-  if (blockEditor) {
-    new MutationObserver(syncTouchpadForStage).observe(blockEditor, {
-      attributes: true,
-      attributeFilter: ["style"],
-    });
-  }
-  syncTouchpadForStage();
-
-  const releaseMovement = () => {
-    cancelNavpadInput();
-    joystick.release();
-    root.querySelectorAll(".touch-button.pressed").forEach((button) => {
-      button.dispatchEvent(new window.Event("pointercancel"));
-    });
-    TOUCH_KEYS.forEach((key) => sendKey(key, false));
+  const layout = mountTouchpadLayout(root);
+  return {
+    root,
+    reset: layout.reset,
+    setStage(stageId: string) {
+      root.dataset.stage = stageId;
+      refreshActionLabel();
+      layout.syncStage();
+    },
   };
-  releaseActiveMovement = releaseMovement;
-  shortLayout = window.matchMedia("(min-width: 560px) and (max-height: 520px)");
-  shortLayout.addEventListener("change", syncShortLayout);
-  syncShortLayout();
-  window.addEventListener("blur", releaseMovement);
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) releaseMovement();
-  });
+}
+
+export function setupTouchpad(): void {
+  const isTouch =
+    "ontouchstart" in window ||
+    navigator.maxTouchPoints > 0 ||
+    matchMedia("(pointer: coarse)").matches;
+  if (isTouch) touchpad = createTouchpad();
 }

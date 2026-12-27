@@ -386,6 +386,7 @@
     <div id="help-modal" class="help-modal">
       <div class="help-card">
         <h2>How to Play</h2>
+        <div id="help-star-goals"></div>
         <div class="i18n-ja">
           <p class="help-note">
             操作はステージによって変わります。Lessonでは「説明・ヒント」で操作とクリア条件を確認できます。「学習ガイド」では各Game・Lessonの内容を紹介しています。
@@ -445,7 +446,7 @@
             </li>
             <li>
               🎮
-              Start：<b>プログラム全消去（CLEAR）</b>。LT・RTは、表示されている場合に開始位置・練習モードを切り替えます。
+              Startで<b>プログラムを全消去（CLEAR）</b>します。三角形のレッスンではRTでチャレンジと練習モードを切り替えます。
             </li>
           </ul>
           <h3>タッチ操作</h3>
@@ -531,8 +532,8 @@
               and Object Detection, Y switches DRIVE / TUNE.
             </li>
             <li>
-              🎮 Start: <b>clear the entire program (CLEAR)</b>. LT and RT toggle the start position
-              and practice mode when those controls are shown.
+              🎮 Start <b>clears the entire program (CLEAR)</b>. In the triangle lessons, RT
+              switches between the challenge and practice modes.
             </li>
           </ul>
           <h3>Touch controls</h3>
@@ -598,6 +599,7 @@
           <h3 class="lesson-section-title-lesson i18n-ja">できたら完了</h3>
           <h3 class="lesson-section-title-lesson i18n-en">Finish when</h3>
           <p id="lesson-goal"></p>
+          <div id="intro-star-goals"></div>
         </section>
         <div class="lesson-diagram" id="lesson-diagram"></div>
         <div id="lesson-terms-section" hidden>
@@ -746,8 +748,8 @@
       </section>
       <details id="lesson-instructions" class="learning-details">
         <summary>
-          <span class="i18n-ja">操作とクリア条件</span
-          ><span class="i18n-en">Controls and clear condition</span>
+          <span class="i18n-ja">操作・クリア条件・星の獲得条件</span
+          ><span class="i18n-en">Controls, clear condition and star goals</span>
         </summary>
         <div class="lesson-brief-steps">
           <div class="lesson-brief-step lesson-brief-step-action">
@@ -761,6 +763,7 @@
               <b class="i18n-ja">ここまでできたらクリア</b><b class="i18n-en">Clear condition</b
               ><span id="lesson-brief-goal"></span>
             </p>
+            <div id="brief-star-goals"></div>
           </div>
         </div>
       </details>

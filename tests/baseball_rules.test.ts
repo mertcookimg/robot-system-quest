@@ -22,10 +22,11 @@ test("bad timing or aim is a miss", () => {
   assert.equal(classifyBaseballSwing(0.9, 70).contact, "miss");
 });
 
-test("baseball score thresholds award one to three stars", () => {
-  assert.equal(baseballStars(0), 1);
+test("baseball awards no stars without a hit and three stars for a high score", () => {
+  assert.equal(baseballStars(0), 0);
+  assert.equal(baseballStars(420), 1);
   assert.equal(baseballStars(3499), 1);
   assert.equal(baseballStars(3500), 2);
-  assert.equal(baseballStars(6499), 2);
-  assert.equal(baseballStars(6500), 3);
+  assert.equal(baseballStars(13999), 2);
+  assert.equal(baseballStars(14000), 3);
 });

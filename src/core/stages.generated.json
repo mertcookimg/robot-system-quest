@@ -31,6 +31,7 @@
     "id": "racing",
     "mode": "game",
     "order": 5,
+    "localMultiplayer": true,
     "ja": { "name": "Racing", "lesson": "Follow the course and chase the fastest lap" },
     "en": { "name": "Racing", "lesson": "Follow the course and chase the fastest lap" }
   },
@@ -38,6 +39,7 @@
     "id": "robo_soccer",
     "mode": "game",
     "order": 6,
+    "localMultiplayer": true,
     "ja": { "name": "Robo Soccer", "lesson": "Compete with other robots to score goals" },
     "en": { "name": "Robo Soccer", "lesson": "Compete with other robots to score goals" }
   },
@@ -52,6 +54,7 @@
     "id": "tag_chase",
     "mode": "game",
     "order": 8,
+    "localMultiplayer": true,
     "ja": { "name": "Tag", "lesson": "Escape the pursuing robots" },
     "en": { "name": "Tag", "lesson": "Escape the pursuing robots" }
   },
@@ -59,6 +62,7 @@
     "id": "sumo_battle",
     "mode": "game",
     "order": 9,
+    "localMultiplayer": true,
     "ja": { "name": "Sumo Battle", "lesson": "Push your opponent out of the ring" },
     "en": { "name": "Sumo Battle", "lesson": "Push your opponent out of the ring" }
   },
@@ -100,6 +104,7 @@
     "id": "robo_tennis",
     "mode": "game",
     "order": 14,
+    "localMultiplayer": true,
     "ja": {
       "name": "Robo Tennis",
       "lesson": "3D ball tracking — position, height and bounce prediction"

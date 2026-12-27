@@ -5,6 +5,10 @@
 // local sensor features, never course IDs or privileged world coordinates.
 export const IMITATION_DT = 1 / 30;
 export const IMITATION_SPEED = 65;
+export const LANE_START = 60;
+export const LANE_FINISH = 740;
+export const LANE_HALF_WIDTH = 44;
+export const RECORD_INTERVAL_TICKS = 3;
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 export type Observation = [offset: number, relativeVelocity: number];
 export interface Demonstration {
@@ -28,10 +32,10 @@ export const IMITATION_TESTS = [
   { course: 3, offset: 72 },
 ] as const;
 export function laneCenter(x: number, course = 0): number {
-  const p = (x - 60) / 680;
+  const p = (x - LANE_START) / (LANE_FINISH - LANE_START);
   return 250 + 76 * Math.sin(p * Math.PI * 2 + course * 0.65) + 22 * Math.sin(p * Math.PI * 4);
 }
-export function makeLearnerRobot(course = 0, offset = 0, start = 60): LearnerRobot {
+export function makeLearnerRobot(course = 0, offset = 0, start = LANE_START): LearnerRobot {
   return {
     x: start,
     y: laneCenter(start, course) + offset,
@@ -57,11 +61,11 @@ export function stepLearner(robot: LearnerRobot, action: number, course: number)
     robot.y = clamp(robot.y, 118, 424);
     robot.vy = 0;
   }
-  robot.x = Math.min(740, robot.x + IMITATION_SPEED * IMITATION_DT);
+  robot.x = Math.min(LANE_FINISH, robot.x + IMITATION_SPEED * IMITATION_DT);
   robot.ticks++;
   const error = Math.abs(laneCenter(robot.x, course) - robot.y);
   robot.errorSum += error;
-  const outside = error > 44;
+  const outside = error > LANE_HALF_WIDTH;
   if (outside && !robot.outside) robot.departures++;
   if (outside) {
     // Repeatedly adding 1/30 would leave 24 ticks just below the 0.8 s cutoff.
@@ -72,13 +76,13 @@ export function stepLearner(robot: LearnerRobot, action: number, course: number)
 }
 export const teacherAction: ImitationPolicy = ([offset, velocity]) =>
   clamp(2.8 * offset - 1.8 * velocity, -1, 1);
-export function collectTeacherDemo(offset = 0, start = 60): Demonstration[] {
+export function collectTeacherDemo(offset = 0, start = LANE_START): Demonstration[] {
   const robot = makeLearnerRobot(0, offset, start);
   const samples: Demonstration[] = [];
-  while (robot.x < 740) {
+  while (robot.x < LANE_FINISH) {
     const observation = observeLearner(robot, 0);
     const action = teacherAction(observation);
-    if (robot.ticks % 3 === 0) samples.push({ observation, action });
+    if (robot.ticks % RECORD_INTERVAL_TICKS === 0) samples.push({ observation, action });
     stepLearner(robot, action, 0);
   }
   return samples;
@@ -207,10 +211,10 @@ export function fitImitationPolicy(samples: readonly Demonstration[]): ClonedPol
   return trainer.snapshot();
 }
 export function replayAction(actions: readonly number[], tick: number): number {
-  return actions[Math.floor(tick / 3)] ?? 0;
+  return actions[Math.floor(tick / RECORD_INTERVAL_TICKS)] ?? 0;
 }
 export function imitationSuccess(robot: LearnerRobot): boolean {
-  return robot.x >= 740 && robot.outsideSeconds < 0.8;
+  return robot.x >= LANE_FINISH && robot.outsideSeconds < 0.8;
 }
 export function evaluateImitation(
   policy: ImitationPolicy,
@@ -218,6 +222,6 @@ export function evaluateImitation(
   offset: number,
 ): LearnerRobot {
   const robot = makeLearnerRobot(course, offset);
-  while (robot.x < 740) stepLearner(robot, policy(observeLearner(robot, course)), course);
+  while (robot.x < LANE_FINISH) stepLearner(robot, policy(observeLearner(robot, course)), course);
   return robot;
 }

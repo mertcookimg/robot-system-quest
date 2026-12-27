@@ -34,31 +34,62 @@ function removeInvalidValue(key: string): void {
 }
 
 export function loadJson<T>(key: string, fallback: T, isValid: StorageValidator<T>): T {
+  return loadJsonForUpdate(key, fallback, isValid) ?? fallback;
+}
+
+/** Missing or corrupt data may be initialized. A failed read must never
+ * authorize a write over an existing save whose contents are unknown. */
+export function loadJsonForUpdate<T>(
+  key: string,
+  fallback: T,
+  isValid: StorageValidator<T>,
+): T | undefined {
+  const raw = readString(key);
+  if (raw === undefined) return undefined;
+  if (raw == null) return fallback;
   try {
-    const raw = localStorage.getItem(key);
-    if (raw == null) return fallback;
     const value: unknown = JSON.parse(raw);
     if (isValid(value)) return value;
   } catch {
-    // Malformed JSON or unavailable storage falls back safely.
+    // Discard malformed JSON just like a value with the wrong shape.
   }
   removeInvalidValue(key);
   return fallback;
 }
 
-export function saveJson(key: string, value: unknown): void {
+/** A stage's invalid record cannot invalidate another stage. Keep the stored
+ * copy untouched until the next save unless no entry could be recovered. */
+export function loadStageRecords<T>(
+  key: string,
+  validEntry: StorageValidator<T>,
+): Record<string, T> | undefined {
+  const data = loadJsonForUpdate(key, {}, isRecord);
+  if (!data) return undefined;
+  const entries = Object.entries(data);
+  const valid = entries.filter((entry): entry is [string, T] => validEntry(entry[1]));
+  if (entries.length && !valid.length) removeInvalidValue(key);
+  return Object.fromEntries(valid);
+}
+
+export function saveJson(key: string, value: unknown): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
-    // Quota exceeded or storage disabled: silently drop.
+    // Progress transitions can distinguish a failed write from a saved clear.
+    return false;
   }
 }
 
 export function loadString(key: string): string | null {
+  return readString(key) ?? null;
+}
+
+function readString(key: string): string | null | undefined {
   try {
     return localStorage.getItem(key);
   } catch {
-    return null;
+    return undefined;
   }
 }
 

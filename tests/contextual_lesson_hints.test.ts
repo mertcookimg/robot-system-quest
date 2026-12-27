@@ -2,33 +2,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import test, { after, afterEach, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { Window } from "happy-dom";
+import { TestBrowser, DOM_GLOBALS } from "./helpers/browser";
 import { getLang, setLang } from "../src/i18n/index.ts";
 import type { GameContext, Stage } from "../src/types";
 
-let browser: Window;
+let browser: TestBrowser;
 let context: GameContext;
 let stage: Stage | undefined;
 let factories: Record<string, () => Stage>;
 let events: string[];
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 before(async () => {
-  browser = new Window({ url: "http://localhost/" });
-  for (const key of [
-    "window",
-    "document",
-    "navigator",
-    "localStorage",
-    "HTMLElement",
-    "Event",
-    "MouseEvent",
-  ]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    Object.defineProperty(globalThis, key, {
-      configurable: true,
-      value: key === "window" ? browser : Reflect.get(browser, key),
-    });
-  }
+  browser = new TestBrowser({ url: "http://localhost/" });
+  browser.installGlobals([...DOM_GLOBALS, "Event", "MouseEvent"]);
   factories = {
     pubsub: (await import("../src/stages/lesson/pubsub_builder.ts")).makePubsub,
     service: (await import("../src/stages/lesson/service_builder.ts")).makeService,
@@ -37,7 +22,8 @@ before(async () => {
   };
 });
 beforeEach(() => {
-  document.body.innerHTML = `<canvas width="800" height="500"></canvas><div id="overlay"></div>
+  document.body.innerHTML = `<aside id="lesson-brief"><p id="lesson-observe"></p></aside>
+    <canvas width="800" height="500"></canvas><div id="overlay"></div>
     <div id="block-editor"><div class="be-palette"><p id="be-palette-hint"></p></div><ol id="be-program"></ol>
     <p id="be-status"></p><p id="be-program-hint"></p><button id="be-run"></button><button id="be-stop"></button><button id="be-clear"></button></div>`;
   setLang("en");
@@ -76,11 +62,7 @@ afterEach(() => {
   stage = undefined;
 });
 after(async () => {
-  await browser.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose();
 });
 function load(id: string) {
   stage = factories[id]();
@@ -101,6 +83,119 @@ function endConnect() {
 function advance(seconds: number) {
   for (let i = 0; i < seconds / 0.05; i++) stage!.update(0.05);
 }
+
+for (const [lesson, answers] of Object.entries({
+  pubsub: ["a", "c"],
+  service: ["b", "a"],
+  action: ["c", "b"],
+})) {
+  test(
+    lesson + " awards three stars for two first-try predictions and completing the activity",
+    () => {
+      const awards: number[] = [];
+      context.setTimeout = (callback) => callback();
+      context.showClear = (stars) => awards.push(stars);
+      const current = load(lesson);
+      const quiz = document.querySelector<HTMLDetailsElement>("#guided-quiz")!;
+      for (const solved of [2, 0, 1]) {
+        current.reset();
+        assert.equal(quiz.open, false);
+        assert.match(quiz.querySelector("summary")!.textContent!, /0\/2/);
+        quiz.open = true;
+        for (const [index, answer] of answers.slice(0, solved).entries()) {
+          const button = document.getElementById(`guided-quiz-${index + 1}-${answer}`)!;
+          button.click();
+          button.click();
+        }
+        quiz.open = false;
+        assert.deepEqual(awards, [], "answers alone cannot complete a lesson");
+        startConnect();
+        endConnect();
+        if (lesson === "action") builderAction("Send Goal").click();
+        if (lesson === "service") {
+          builderAction("Ask distance").click();
+          advance(3);
+          builderAction("Send reply").click();
+          advance(2);
+          builderAction("Move halfway").click();
+          advance(5);
+          builderChoices("ready")[1].click();
+          advance(4);
+          builderChoices("review")[1].click();
+          builderAction("Finish L2").click();
+        }
+        advance(15);
+        assert.deepEqual(awards.splice(0), [1 + solved]);
+      }
+    },
+  );
+}
+
+test("wrong predictions can be retried and language switches preserve answers and focus", () => {
+  const current = load("pubsub");
+  const quiz = document.querySelector<HTMLDetailsElement>("#guided-quiz")!;
+  quiz.open = true;
+  document.getElementById("guided-quiz-1-b")!.click();
+  assert.match(quiz.textContent!, /0\/2.*Try again/s);
+  assert.match(quiz.textContent!, /Reset the stage to try for ★3/);
+  const publisher = document.getElementById("guided-quiz-1-a")!;
+  publisher.focus();
+  publisher.click();
+  setLang("ja");
+  assert.equal(document.activeElement, publisher);
+  assert.equal(publisher.textContent, "✓ 配信側");
+  assert.equal(publisher.getAttribute("aria-pressed"), "true");
+  assert.match(quiz.textContent!, /1\/2.*正解/s);
+  assert.match(quiz.textContent!, /今回は★2まで/);
+  assert.equal(quiz.open, true);
+  current.dispose();
+  assert.equal(document.getElementById("guided-quiz"), null);
+  current.init(context);
+  setLang("en");
+  publisher.click();
+  assert.equal(document.querySelectorAll("#guided-quiz").length, 1);
+  assert.match(document.querySelector("#guided-quiz summary")!.textContent!, /0\/2/);
+});
+
+test("correcting a wrong prediction caps this run at two stars until stage reset", () => {
+  const awards: number[] = [];
+  context.setTimeout = (callback) => callback();
+  context.showClear = (stars) => awards.push(stars);
+  const current = load("pubsub");
+  const panel = document.querySelector<HTMLDetailsElement>("#guided-quiz")!;
+  for (const miss of [1, 2, 0]) {
+    current.reset();
+    panel.open = true;
+    assert.equal(panel.querySelectorAll("button").length, 6);
+    if (miss) document.getElementById(`guided-quiz-${miss}-b`)!.click();
+    document.getElementById("guided-quiz-1-a")!.click();
+    document.getElementById("guided-quiz-2-c")!.click();
+    const expected = miss ? 2 : 3;
+    assert.ok(panel.querySelector("summary")!.textContent!.includes(`(2/2) · ★${expected}`));
+    startConnect();
+    endConnect();
+    advance(15);
+    assert.deepEqual(awards.splice(0), [expected]);
+  }
+});
+
+test("a prediction after reaching the goal cannot change a pending award", () => {
+  const callbacks: (() => void)[] = [];
+  const awards: number[] = [];
+  context.setTimeout = (callback) => callbacks.push(callback);
+  context.showClear = (stars) => awards.push(stars);
+  load("pubsub");
+  startConnect();
+  endConnect();
+  advance(15);
+  const answer = document.getElementById("guided-quiz-1-a")!;
+  assert.equal(answer.getAttribute("aria-disabled"), "true");
+  answer.click();
+  assert.equal(answer.getAttribute("aria-pressed"), "false");
+  callbacks.forEach((callback) => callback());
+  assert.deepEqual(awards, [1]);
+});
+
 test("Pub/Sub guidance follows selected endpoint, connection and actual completion without changing state", () => {
   const s = load("pubsub");
   assert.match(s.learningHint!().en, /Not connected/);

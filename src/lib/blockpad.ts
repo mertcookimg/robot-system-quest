@@ -8,11 +8,15 @@
 // Stage code stays untouched: this layer just calls .click() on the
 // existing DOM buttons to reuse their handlers.
 
-const STICK_DEAD = 0.4;
-const REPEAT_FIRST_MS = 380;
-const REPEAT_INTERVAL_MS = 90;
+import { makePanelInput } from "./pad_controls";
+
 const REPEAT_FAST_AFTER = 8;
-const REPEAT_FAST_INTERVAL_MS = 40;
+const panelInput = makePanelInput({
+  delayMs: 380,
+  intervalMs: 90,
+  fastAfter: REPEAT_FAST_AFTER,
+  fastIntervalMs: 40,
+});
 
 type Scope = "palette" | "program" | "comparison";
 type InputMode = "pad" | "mk"; // mk = mouse / keyboard
@@ -25,11 +29,7 @@ const cur = {
   editing: false,
 };
 
-const prev = {
-  buttons: [] as boolean[],
-  repeat: new Map<string, { lastFire: number; count: number }>(),
-  cur: { scope: "palette" as Scope, paletteIdx: -1, programIdx: -1, cellIdx: -1, editing: false },
-};
+let lastCursor = { ...cur, paletteIdx: -1, programIdx: -1, cellIdx: -1 };
 
 let mode: InputMode = "mk";
 let listenersInstalled = false;
@@ -140,15 +140,15 @@ function clearAllHighlights() {
 
 function cursorChanged(): boolean {
   return (
-    prev.cur.scope !== cur.scope ||
-    prev.cur.paletteIdx !== cur.paletteIdx ||
-    prev.cur.programIdx !== cur.programIdx ||
-    prev.cur.cellIdx !== cur.cellIdx ||
-    prev.cur.editing !== cur.editing
+    lastCursor.scope !== cur.scope ||
+    lastCursor.paletteIdx !== cur.paletteIdx ||
+    lastCursor.programIdx !== cur.programIdx ||
+    lastCursor.cellIdx !== cur.cellIdx ||
+    lastCursor.editing !== cur.editing
   );
 }
 function recordCursor() {
-  prev.cur = { ...cur };
+  lastCursor = { ...cur };
 }
 
 function applyHighlights() {
@@ -183,26 +183,6 @@ function applyHighlights() {
     }
   }
   recordCursor();
-}
-
-function consumeRepeat(name: string, pressed: boolean, now: number): boolean {
-  if (!pressed) {
-    prev.repeat.delete(name);
-    return false;
-  }
-  const r = prev.repeat.get(name);
-  if (!r) {
-    prev.repeat.set(name, { lastFire: now, count: 1 });
-    return true;
-  }
-  const interval = r.count >= REPEAT_FAST_AFTER ? REPEAT_FAST_INTERVAL_MS : REPEAT_INTERVAL_MS;
-  const wait = r.count === 1 ? REPEAT_FIRST_MS : interval;
-  if (now - r.lastFire >= wait) {
-    r.lastFire = now;
-    r.count++;
-    return true;
-  }
-  return false;
 }
 
 function moveCursorVertical(dir: -1 | 1) {
@@ -352,41 +332,17 @@ function clickById(id: string, sfxClick?: () => void) {
 
 /** Keep held controls consumed while help, menus or another surface owns input.
  * Call after that surface's actions, since dismissal can reset the cursor. */
-export function consumeBlockpadButtons(pad: Gamepad): void {
-  prev.buttons = pad.buttons.map((button) => button.pressed);
-  const ax = pad.axes[0] ?? 0;
-  const ay = pad.axes[1] ?? 0;
-  const directions = {
-    up: (pad.buttons[12]?.pressed ?? false) || ay < -STICK_DEAD,
-    down: (pad.buttons[13]?.pressed ?? false) || ay > STICK_DEAD,
-    left: (pad.buttons[14]?.pressed ?? false) || ax < -STICK_DEAD,
-    right: (pad.buttons[15]?.pressed ?? false) || ax > STICK_DEAD,
-  };
-  prev.repeat.clear();
-  for (const [key, held] of Object.entries(directions)) {
-    if (held) prev.repeat.set(key, { lastFire: performance.now(), count: 1 });
-  }
-}
+export const consumeBlockpadButtons = panelInput.consume;
 
 export function pollBlockpad(pad: Gamepad, sfxClick?: () => void): void {
-  const now = performance.now();
   clampCursor();
 
-  const ax = pad.axes[0] ?? 0;
-  const ay = pad.axes[1] ?? 0;
-  const dpUp = (pad.buttons[12]?.pressed ?? false) || ay < -STICK_DEAD;
-  const dpDown = (pad.buttons[13]?.pressed ?? false) || ay > STICK_DEAD;
-  const dpLeft = (pad.buttons[14]?.pressed ?? false) || ax < -STICK_DEAD;
-  const dpRight = (pad.buttons[15]?.pressed ?? false) || ax > STICK_DEAD;
-
-  const upFire = consumeRepeat("up", dpUp, now);
-  const downFire = consumeRepeat("down", dpDown, now);
-  const leftFire = consumeRepeat("left", dpLeft, now);
-  const rightFire = consumeRepeat("right", dpRight, now);
+  const { held, edge, steps } = panelInput.poll(pad);
+  const { up: upFire, down: downFire, left: leftFire, right: rightFire } = steps;
 
   // Any pad activity flips us back into pad mode.
   const anyDirection = upFire || downFire || leftFire || rightFire;
-  const anyButton = pad.buttons.some((b, i) => b.pressed && !(prev.buttons[i] ?? false));
+  const anyButton = held.some((_, i) => edge(i));
   if (anyDirection || anyButton) {
     if (mode !== "pad") {
       mode = "pad";
@@ -404,21 +360,17 @@ export function pollBlockpad(pad: Gamepad, sfxClick?: () => void): void {
   // their held state even when B returns to the editor in this same frame.
   if (cur.scope === "comparison") {
     const button = getComparisonButton();
-    const edge = (i: number) => (pad.buttons[i]?.pressed ?? false) && !(prev.buttons[i] ?? false);
     const expanded = button?.getAttribute("aria-expanded") === "true";
     if (edge(1) || leftFire || (upFire && !expanded)) leaveComparison();
     else if (edge(0)) button?.click();
     else if (expanded && (upFire || downFire)) window.scrollBy({ top: upFire ? -90 : 90 });
-    prev.buttons = pad.buttons.map((b) => b.pressed);
     applyHighlights();
     return;
   }
 
   if (cur.editing) {
-    const r = prev.repeat.get("up") ?? prev.repeat.get("down");
-    const cnt = r?.count ?? 1;
-    if (upFire) adjustValue(+1, cnt);
-    if (downFire) adjustValue(-1, cnt);
+    if (upFire) adjustValue(+1, upFire);
+    if (downFire) adjustValue(-1, downFire);
     if (leftFire) moveCursorHorizontal(-1, true);
     if (rightFire) moveCursorHorizontal(+1, true);
   } else {
@@ -431,23 +383,19 @@ export function pollBlockpad(pad: Gamepad, sfxClick?: () => void): void {
   // Do not allow a shortcut held on the direction that entered this panel
   // to mutate the program before the learner has inspected the result.
   if ((cur.scope as Scope) === "comparison") {
-    prev.buttons = pad.buttons.map((b) => b.pressed);
     applyHighlights();
     return;
   }
 
-  const edge = (i: number) => (pad.buttons[i]?.pressed ?? false) && !(prev.buttons[i] ?? false);
   if (edge(0)) pressActivate(sfxClick); // A: add / toggle edit / confirm delete
   if (edge(1)) pressBack(); // B: leave edit / back to palette
   if (edge(2)) clickById("be-run", sfxClick); // X: RUN
   if (edge(3)) clickById("be-stop", sfxClick); // Y: STOP
   if (edge(4)) moveRow(-1); // LB: move row up
   if (edge(5)) moveRow(+1); // RB: move row down
-  if (edge(6)) clickById("be-move-start", sfxClick); // LT: MOVE START toggle (optional, no-op if not present)
   if (edge(7)) clickById("be-practice", sfxClick); // RT: MISSION / PRACTICE toggle (optional)
   if (edge(9)) clickById("be-clear", sfxClick); // Start: CLEAR
 
-  prev.buttons = pad.buttons.map((b) => b.pressed);
   applyHighlights();
 }
 
@@ -640,8 +588,8 @@ export function setupBlockpad() {
 
 export function clearBlockpadHighlights() {
   clearAllHighlights();
-  prev.buttons = [];
-  prev.repeat.clear();
+  // Closing a menu by keyboard must not turn a held Start into CLEAR.
+  panelInput.pause();
   cur.editing = false;
   mode = "mk";
 }

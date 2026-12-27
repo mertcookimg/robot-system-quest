@@ -3,33 +3,17 @@
 
 import test, { after, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { Window } from "happy-dom";
+import { TestBrowser, DOM_GLOBALS } from "./helpers/browser";
 
-let browser: Window;
+let browser: TestBrowser;
 let touchpad: typeof import("../src/lib/touchpad");
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 const held = new Set<string>();
 const keydowns: string[] = [];
 const element = (selector: string) => document.querySelector<HTMLElement>(selector)!;
 
 before(async () => {
-  browser = new Window({ url: "http://localhost/" });
-  for (const key of [
-    "window",
-    "document",
-    "navigator",
-    "localStorage",
-    "HTMLElement",
-    "KeyboardEvent",
-    "MutationObserver",
-    "DOMRect",
-  ]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    Object.defineProperty(globalThis, key, {
-      configurable: true,
-      value: key === "window" ? browser : Reflect.get(browser, key),
-    });
-  }
+  browser = new TestBrowser({ url: "http://localhost/" });
+  browser.installGlobals([...DOM_GLOBALS, "KeyboardEvent", "MutationObserver", "DOMRect"]);
   Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => [] });
   Object.defineProperty(navigator, "maxTouchPoints", { configurable: true, value: 2 });
   document.body.innerHTML =
@@ -52,11 +36,7 @@ beforeEach(() => {
 });
 
 after(async () => {
-  await browser.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose();
 });
 
 function pointer(selector: string, type: string, pointerId: number, x = 50, y = 50): void {

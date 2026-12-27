@@ -3,6 +3,7 @@
 
 import type { GameContext, Stage } from "../../types";
 import { defineStage } from "../../core/stage_def";
+import { createGuidedQuiz } from "../../lib/guided_stars";
 import { onLangChange, tx } from "../../i18n";
 import { lessonFlow } from "../../learning/lesson_flow";
 import { CommunicationBuilder, GOAL_X, START_X, PX_PER_M } from "../../lib/communication_builder";
@@ -41,6 +42,7 @@ type Phase =
   | "done";
 
 export function makeService(): Stage {
+  const quiz = createGuidedQuiz("service_builder");
   const link = new CommunicationBuilder("Service", [
     { node: "command_node", channel, type },
     { node: "robot_node", channel, type },
@@ -290,6 +292,7 @@ export function makeService(): Stage {
 
   function init(ctx: GameContext) {
     g = ctx;
+    quiz.mount();
     link.init(
       g,
       () => {
@@ -304,6 +307,7 @@ export function makeService(): Stage {
   }
 
   function reset() {
+    quiz.reset();
     link.reset();
     elapsed = nextCommand = 0;
     commandAge = Infinity;
@@ -316,6 +320,7 @@ export function makeService(): Stage {
   }
 
   function dispose() {
+    quiz.dispose();
     offLang?.();
     link.dispose();
   }
@@ -336,7 +341,7 @@ export function makeService(): Stage {
     enter("done");
     g.sfx.clear();
     g.showClear(
-      3,
+      quiz.finish(),
       tx(
         `1回目　${metres(replies[0])}　→　2回目　${metres(replies[1])}<br>Serviceは、聞いたときの距離を1回ずつ返しました。`,
         `First reply　${metres(replies[0])}　→　Second reply　${metres(replies[1])}<br>Each request returned the distance at that moment.`,

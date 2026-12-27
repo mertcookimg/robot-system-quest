@@ -3,11 +3,11 @@
 // Exercise the real navigation stage through pointer events and simulated time.
 import test, { after, afterEach, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { Window } from "happy-dom";
-import { createServer, type ViteDevServer } from "vite";
+import { TestBrowser } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 import type { GameContext, Stage } from "../src/types";
 
-let browser: Window;
+let browser: TestBrowser;
 let server: ViteDevServer;
 let makeStage: () => Stage;
 let stage: Stage;
@@ -19,31 +19,18 @@ let pose = { x: 80, y: 80, theta: 0 };
 let recordedTimes: number[] = [];
 let awards: Array<{ stars: number; stats: string }> = [];
 let published: Array<{ topic: string; message: string }> = [];
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 
 before(async () => {
-  browser = new Window({ url: "http://localhost/" });
-  for (const key of [
+  browser = new TestBrowser({ url: "http://localhost/" });
+  browser.installGlobals([
     "window",
     "document",
     "localStorage",
     "HTMLElement",
     "MouseEvent",
     "DOMRect",
-  ]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    Object.defineProperty(globalThis, key, {
-      configurable: true,
-      value: key === "window" ? browser : Reflect.get(browser, key),
-    });
-  }
-  server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  });
+  ]);
+  server = await createTestServer();
   makeStage = (await server.ssrLoadModule("/src/stages/lesson/navigation.ts")).makeNav2Goal;
   (await server.ssrLoadModule("/src/i18n/index.ts")).setLang("en");
 });
@@ -86,12 +73,7 @@ beforeEach(() => {
 
 afterEach(() => stage?.dispose());
 after(async () => {
-  await server?.close();
-  await browser?.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose(server);
 });
 
 function sendGoal(x: number, y: number, theta = 0): void {
@@ -157,14 +139,14 @@ test("a same-cell goal just outside position tolerance has a valid movement segm
   );
 });
 
-test("completion time covers all five goals and reset starts a new attempt", () => {
+test("rotations at one location earn one star and the clock covers all five goals", () => {
   for (let i = 0; i < 5; i++) {
     frames(30);
     sendGoal(80, 80, i % 2 === 0 ? Math.PI / 2 : 0);
     untilReached(i + 1);
   }
   assert.equal(awards.length, 1);
-  assert.equal(awards[0].stars, 3);
+  assert.equal(awards[0].stars, 1);
   assert.ok(awards[0].stats.includes(`<b>${simulatedTime.toFixed(2)} s</b>`));
   assert.ok(simulatedTime > 10);
   assert.ok(recordedTimes.every((time, index) => index === 0 || time >= recordedTimes[index - 1]));
@@ -178,6 +160,52 @@ test("completion time covers all five goals and reset starts a new attempt", () 
   sendGoal(80, 80, 0);
   frames(1);
   assert.match(status, /already reached/);
+});
+
+for (const [places, stars] of [
+  [3, 2],
+  [5, 2],
+] as const) {
+  test(`five arrivals at ${places} spaced destinations earn ${stars} stars`, () => {
+    const stops = [
+      [180, 65],
+      [360, 50],
+      [505, 195],
+      [615, 268],
+      [728, 404],
+    ];
+    for (let i = 0; i < 5; i++) {
+      const [x, y] = stops[Math.min(i, places - 1)];
+      sendGoal(x, y, i >= places && i % 2 === 1 ? Math.PI / 2 : 0);
+      untilReached(i + 1);
+    }
+    assert.equal(awards.length, 1);
+    assert.equal(awards[0].stars, stars);
+    stage.reset();
+    delivered = 0;
+    for (let i = 0; i < 5; i++) {
+      sendGoal(80, 80, i % 2 === 0 ? Math.PI / 2 : 0);
+      untilReached(i + 1);
+    }
+    assert.equal(awards[1].stars, 1);
+  });
+}
+
+test("five destinations separated by at least three metres earn three stars", () => {
+  const stops = [
+    [50, 450],
+    [70, 45],
+    [400, 40],
+    [725, 115],
+    [725, 450],
+  ];
+  for (const [index, [x, y]] of stops.entries()) {
+    sendGoal(x, y);
+    untilReached(index + 1);
+  }
+  assert.equal(awards.length, 1);
+  assert.equal(awards[0].stars, 3);
+  assert.match(awards[0].stats, /Locations ≥ 3 m apart <b>5/);
 });
 
 test("replacing an active goal only counts the destination actually reached", () => {

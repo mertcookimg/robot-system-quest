@@ -2,12 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import test, { before, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { Window } from "happy-dom";
-import { createServer, type ViteDevServer } from "vite";
+import { TestBrowser, DOM_GLOBALS, loadPageBody } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 import type { Stage } from "../src/types";
 
-let browser: Window;
+let browser: TestBrowser;
 let server: ViteDevServer;
 let lesson: typeof import("../src/core/lesson_modal");
 let support: typeof import("../src/learning/support");
@@ -22,7 +21,6 @@ let hint = "RUNを押して動かします。";
 let hintReads = 0;
 let resets = 0;
 let pad: Gamepad;
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const stage = {
   get id() {
@@ -41,19 +39,15 @@ const stage = {
 } as Stage;
 
 before(async () => {
-  browser = new Window({ url: "http://localhost/" });
+  browser = new TestBrowser({ url: "http://localhost/" });
   browser.requestAnimationFrame = (callback) => {
     callback(0);
     return 0;
   };
   browser.cancelAnimationFrame = () => {};
-  for (const key of [
-    "window",
-    "document",
-    "navigator",
+  browser.installGlobals([
+    ...DOM_GLOBALS,
     "history",
-    "localStorage",
-    "HTMLElement",
     "HTMLButtonElement",
     "HTMLInputElement",
     "HTMLSelectElement",
@@ -67,35 +61,12 @@ before(async () => {
     "getComputedStyle",
     "requestAnimationFrame",
     "cancelAnimationFrame",
-  ]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    const value = key === "window" ? browser : Reflect.get(browser, key);
-    Object.defineProperty(globalThis, key, {
-      configurable: true,
-      value: [
-        "getComputedStyle",
-        "matchMedia",
-        "requestAnimationFrame",
-        "cancelAnimationFrame",
-      ].includes(key)
-        ? value.bind(browser)
-        : value,
-    });
-  }
+  ]);
   Object.defineProperty(document, "hidden", { configurable: true, value: false });
   Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => [pad] });
-  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  document.body.innerHTML = html
-    .match(/<body[^>]*>([\s\S]*?)<\/body>/i)![1]
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+  await loadPageBody();
   localStorage.setItem("robot_audio", "off");
-  server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  });
+  server = await createTestServer();
   await server.ssrLoadModule("/src/core/stage_collect.ts");
   const registry = await server.ssrLoadModule("/src/core/stage_def.ts");
   const numbers = registry.getLessonNumbers();
@@ -114,7 +85,6 @@ before(async () => {
   );
   help.setupHelp();
   gamepad.setupGamepad({
-    startGame() {},
     resetCurrentStage() {
       resets++;
     },
@@ -152,12 +122,7 @@ beforeEach(() => {
 });
 
 after(async () => {
-  await server.close();
-  await browser.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose(server);
 });
 
 test("lesson context is compact; state hints run only when requested and stay current", () => {

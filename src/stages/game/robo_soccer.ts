@@ -24,8 +24,9 @@ import {
 import { rosAngularFromCanvas } from "../../lib/control_math";
 import { Particles } from "../../lib/particles";
 import { formatPose, formatTwist } from "../../lib/hud";
-import { makeOverlayPanel, type OverlayPanelHandle } from "../../lib/overlay_panel";
-import { t, tx, onLangChange } from "../../i18n";
+import { makeMatchControls, type Difficulty } from "../../lib/match_controls";
+import { t, tx } from "../../i18n";
+import { lowestDifficulty, soccerStars } from "../../lib/game_stars";
 import * as twoPlayer from "../../lib/two_player";
 import {
   SOCCER_CONTROL,
@@ -53,6 +54,7 @@ const KICK_REQUEST_WINDOW = 0.7; // forgiving input buffer before ball contact
 const KICK_REACH = SOCCER_CONTROL.kickReach - ROBOT_R - BALL_R;
 const AI_KICK_COOLDOWN = 0.9; // seconds between AI "kicks"
 const AI_AGGRESSION = 1.02; // opponent team's overall speed multiplier
+const AI_STRENGTH: Record<Difficulty, number> = { easy: 0.75, normal: 1, hard: 1.35 };
 
 const FIELD = { x: 30, y: 60, w: 740, h: 380 };
 const GOAL_W = 14;
@@ -96,18 +98,19 @@ export function makeRoboSoccer(): Stage {
   let goalFlash = 0;
   let lastScorer: "P" | "O" | null = null;
 
-  // Stage overlay UI (enemy AI strength).
-  let overlayPanel: OverlayPanelHandle | null = null;
-  // 0.75 / 1.0 / 1.35 (see overlay presets).
-  let aiStrength = 1.0;
-  let disposeLangSync: (() => void) | null = null;
+  const match = makeMatchControls("robo_soccer", {
+    initial: "normal",
+    live: true,
+    labelKey: "title",
+  });
+
+  let scoringLevel: Difficulty = "hard";
 
   // Kick-related state (human player only).
   let kickCooldown = 0;
   let kickRequestT = 0; // grace window after pressing kick
 
   // 2P mode: bots[3] (opponent forward) becomes human player 2.
-  let mode2P = false;
   let kickCooldown2 = 0;
   let kickRequestT2 = 0;
   let dribbler = -1; // index of the robot currently carrying the ball
@@ -131,6 +134,7 @@ export function makeRoboSoccer(): Stage {
   let ballStillT = 0; // time the ball has been moving slowly / stalled
 
   function reset() {
+    scoringLevel = "hard";
     scoreP = 0;
     scoreO = 0;
     elapsed = 0;
@@ -233,11 +237,12 @@ export function makeRoboSoccer(): Stage {
 
   function aiKickCooldown(b: Bot): number {
     // Stronger AI kicks more frequently.
-    return Math.max(0.25, Math.min(1.8, AI_KICK_COOLDOWN / (b.team === "O" ? aiStrength : 1)));
+    const strength = b.team === "O" ? AI_STRENGTH[match.difficulty] : 1;
+    return Math.max(0.25, Math.min(1.8, AI_KICK_COOLDOWN / strength));
   }
 
   function aiAggression(): number {
-    return Math.max(0.6, Math.min(1.9, AI_AGGRESSION * aiStrength));
+    return Math.max(0.6, Math.min(1.9, AI_AGGRESSION * AI_STRENGTH[match.difficulty]));
   }
 
   /**
@@ -247,85 +252,21 @@ export function makeRoboSoccer(): Stage {
    * the same passing decisions, so even Easy plays as a team.
    */
   function aiSkill(): number {
-    return Math.max(0, Math.min(1, (aiStrength - 0.75) / 0.6));
+    return Math.max(0, Math.min(1, (AI_STRENGTH[match.difficulty] - 0.75) / 0.6));
   }
 
   function isHuman(index: number): boolean {
-    return index === 0 || (mode2P && index === 3);
+    return index === 0 || (match.twoPlayers && index === 3);
   }
 
   function playerLabel(index: number): string {
-    return mode2P && index === 3 ? "P2" : bots[index].label;
+    return match.twoPlayers && index === 3 ? "P2" : bots[index].label;
   }
-
-  // AI strength presets — three choices instead of a slider (easier to use).
-  const AI_PRESETS: Array<{ key: "easy" | "normal" | "hard"; value: number }> = [
-    { key: "easy", value: 0.75 },
-    { key: "normal", value: 1.0 },
-    { key: "hard", value: 1.35 },
-  ];
 
   function init(ctx: GameContext) {
     g = ctx;
-    disposeLangSync?.();
-    disposeLangSync = null;
-    overlayPanel?.dispose();
-
-    overlayPanel = makeOverlayPanel(
-      g.overlay,
-      [
-        {
-          kind: "choice",
-          label: () => t("robo_soccer.overlay.players"),
-          choices: [
-            { key: "1p", label: () => t("robo_soccer.overlay.1p") },
-            { key: "2p", label: () => t("robo_soccer.overlay.2p") },
-          ],
-          active: () => (mode2P ? "2p" : "1p"),
-          onSelect: (key) => setMode2P(key === "2p"),
-        },
-        {
-          kind: "choice",
-          label: () => t("robo_soccer.overlay.title"),
-          choices: AI_PRESETS.map((p) => ({
-            key: p.key,
-            label: () => t(`robo_soccer.overlay.${p.key}`),
-          })),
-          active: () => AI_PRESETS.find((p) => Math.abs(aiStrength - p.value) < 0.06)?.key ?? "",
-          onSelect: (key) => {
-            aiStrength = AI_PRESETS.find((p) => p.key === key)!.value;
-            overlayPanel?.refresh();
-            g.sfx.click();
-          },
-          dividerBefore: true,
-        },
-      ],
-      { placement: "dock" },
-    );
-
-    // Keep labels in sync when user toggles language.
-    disposeLangSync = onLangChange(() => overlayPanel?.refresh());
-
-    twoPlayer.installToggleListener();
-    twoPlayer.setActive(true); // helper handles 1P input too (P2 listeners idle until 2P)
+    match.init(g, reset);
     reset();
-  }
-
-  function setMode2P(active: boolean) {
-    if (mode2P === active) return;
-    mode2P = active;
-    overlayPanel?.refresh();
-    g.sfx.click();
-    (g.resetStage ?? reset)();
-  }
-
-  function dispose() {
-    overlayPanel?.dispose();
-    overlayPanel = null;
-    disposeLangSync?.();
-    disposeLangSync = null;
-    twoPlayer.setActive(false);
-    twoPlayer.uninstallToggleListener();
   }
 
   function clampInside(b: Body) {
@@ -354,7 +295,7 @@ export function makeRoboSoccer(): Stage {
 
   function update(dt: number) {
     // 1P/2P toggle is responsive even during the kickoff freeze.
-    if (twoPlayer.pollToggleEdge()) setMode2P(!mode2P);
+    match.pollToggle();
 
     particles.update(dt);
     if (cleared) return;
@@ -375,6 +316,9 @@ export function makeRoboSoccer(): Stage {
       kickoffT -= dt;
       return;
     }
+    // Settings chosen before kickoff are free. Once playing, a late switch
+    // to a stronger opponent cannot improve the rating of this match.
+    scoringLevel = lowestDifficulty(scoringLevel, match.difficulty);
     if (activePass) {
       activePass.life -= dt;
       if (activePass.life <= 0) activePass = null;
@@ -388,13 +332,13 @@ export function makeRoboSoccer(): Stage {
     }
 
     // ── P1 input (pad slot 0 OR WASD/E/Shift via two_player) ──
-    const p1 = twoPlayer.pollP1({ arrowKeys: !mode2P });
+    const p1 = match.pollP1();
     if (p1.action) kickRequestT = KICK_REQUEST_WINDOW;
     const human = bots[0];
     applyDirectHumanDrive(human, p1);
 
     // ── P2 input (only in 2P) — drives bots[3] ──
-    if (mode2P) {
+    if (match.twoPlayers) {
       const p2 = twoPlayer.pollP2();
       if (p2.action) kickRequestT2 = KICK_REQUEST_WINDOW;
       const human2 = bots[3];
@@ -403,7 +347,7 @@ export function makeRoboSoccer(): Stage {
 
     // -- AI step (skip P2-controlled bot in 2P mode) --
     for (let i = 1; i < bots.length; i++) {
-      if (mode2P && i === 3) continue;
+      if (isHuman(i)) continue;
       aiStep(bots[i], i);
     }
 
@@ -537,7 +481,7 @@ export function makeRoboSoccer(): Stage {
     for (let i = 0; i < bots.length; i++) {
       const b = bots[i];
       const isP1 = i === 0;
-      const isP2 = mode2P && i === 3;
+      const isP2 = match.twoPlayers && i === 3;
       let wantKick: boolean;
       if (isP1) wantKick = kickRequestT > 0 && kickCooldown <= 0;
       else if (isP2) wantKick = kickRequestT2 > 0 && kickCooldown2 <= 0;
@@ -612,7 +556,7 @@ export function makeRoboSoccer(): Stage {
     if (pubAcc > 1 / 10) {
       pubAcc = 0;
       g.publish("/cmd_vel", fmtCanvasTwist(human.v / BASE_LIN, human.w));
-      if (mode2P) {
+      if (match.twoPlayers) {
         const h2 = bots[3];
         g.publish("/p2/cmd_vel", fmtCanvasTwist(h2.v / BASE_LIN, h2.w));
       }
@@ -625,7 +569,7 @@ export function makeRoboSoccer(): Stage {
     g.ghost.recordPose(elapsed, human.x, human.y, human.theta);
 
     g.setStatus(
-      t(mode2P ? "robo_soccer.status.match2p" : "robo_soccer.status.match", {
+      t(match.twoPlayers ? "robo_soccer.status.match2p" : "robo_soccer.status.match", {
         p: scoreP,
         o: scoreO,
         target: TARGET_SCORE,
@@ -635,15 +579,15 @@ export function makeRoboSoccer(): Stage {
     const kickStatus = (cd: number, rq: number, label: string) =>
       cd > 0 ? `cooldown ${cd.toFixed(2)}s` : rq > 0 ? "armed" : `ready (${label})`;
     const hudLines = [
-      `mode:    ${mode2P ? "2-player vs (1 vs 1 + 2 AI each)" : "3 vs 3 soccer"}`,
-      `score:   P-team ${scoreP} - ${scoreO} ${mode2P ? "P2-team" : "O-team"}   (first to ${TARGET_SCORE})`,
+      `mode:    ${match.twoPlayers ? "2-player vs (1 vs 1 + 2 AI each)" : "3 vs 3 soccer"}`,
+      `score:   P-team ${scoreP} - ${scoreO} ${match.twoPlayers ? "P2-team" : "O-team"}   (first to ${TARGET_SCORE})`,
       `pose:${formatPose(human)}`,
       `cmd_vel:${formatTwist({ v: human.v, w: rosAngularFromCanvas(human.w) }, { pxPerM: BASE_LIN })}`,
       `ball:    x=${ball.x.toFixed(0)}  y=${ball.y.toFixed(0)}  v=${Math.hypot(ball.vx, ball.vy).toFixed(0)} px/s`,
       `pass:    ${activePass ? `${playerLabel(activePass.from)} → ${playerLabel(activePass.to)}` : "none"}`,
       `kick P1: ${kickStatus(kickCooldown, kickRequestT, "E / Space / pad A-X")}`,
     ];
-    if (mode2P)
+    if (match.twoPlayers)
       hudLines.push(`kick P2: ${kickStatus(kickCooldown2, kickRequestT2, "Enter / pad-2 A-X")}`);
     g.setHud(hudLines);
   }
@@ -825,7 +769,7 @@ export function makeRoboSoccer(): Stage {
       const scorerWasPlayer1 = scorer === "P";
       const scoreKey = scorerWasPlayer1
         ? "robo_soccer.status.you_score"
-        : mode2P
+        : match.twoPlayers
           ? "robo_soccer.status.p2_score"
           : "robo_soccer.status.opp_score";
       g.setStatus(t(scoreKey), scorerWasPlayer1 ? "var(--ok)" : "var(--danger)");
@@ -834,7 +778,7 @@ export function makeRoboSoccer(): Stage {
 
   function finishMatch() {
     cleared = true;
-    if (mode2P) {
+    if (match.twoPlayers) {
       // Both sides have a human player — always show a friendly result panel.
       const winner = scoreP > scoreO ? "P1" : "P2";
       const margin = Math.abs(scoreP - scoreO);
@@ -849,11 +793,12 @@ export function makeRoboSoccer(): Stage {
       }, 700);
       return;
     }
-    if (scoreP > scoreO) {
-      const margin = scoreP - scoreO;
-      const stars = margin >= 3 ? 3 : margin === 2 ? 2 : 1;
+    const stars = soccerStars(scoringLevel, scoreP - scoreO);
+    if (stars) {
       const stats =
-        `Score    <b>${scoreP} - ${scoreO}</b><br>` + `Time     <b>${elapsed.toFixed(2)} s</b>`;
+        `Score    <b>${scoreP} - ${scoreO}</b><br>` +
+        `Time     <b>${elapsed.toFixed(2)} s</b><br>` +
+        `Rating level <b>${scoringLevel.toUpperCase()}</b>`;
       const timeSeconds = elapsed;
       g.setTimeout(() => {
         g.sfx.clear();
@@ -870,11 +815,11 @@ export function makeRoboSoccer(): Stage {
     clearBackground(c);
 
     drawPitch(c);
-    drawGoal(c, FIELD.x - GOAL_W, GOAL_Y, "#075f93", mode2P ? "P2 TARGET" : "DEFEND");
-    drawGoal(c, FIELD.x + FIELD.w, GOAL_Y, "#be2949", mode2P ? "P1 TARGET" : "TARGET");
+    drawGoal(c, FIELD.x - GOAL_W, GOAL_Y, "#075f93", match.twoPlayers ? "P2 TARGET" : "DEFEND");
+    drawGoal(c, FIELD.x + FIELD.w, GOAL_Y, "#be2949", match.twoPlayers ? "P1 TARGET" : "TARGET");
     drawPassGuide(c);
     drawShotGuide(c, bots[0], "P1");
-    if (mode2P) drawShotGuide(c, bots[3], "P2");
+    if (match.twoPlayers) drawShotGuide(c, bots[3], "P2");
 
     particles.draw(c);
     drawBall(c);
@@ -882,9 +827,7 @@ export function makeRoboSoccer(): Stage {
     for (let i = 0; i < bots.length; i++) {
       const b = bots[i];
       const color = b.team === "P" ? "#075f93" : "#be2949";
-      const isHuman = i === 0 || (mode2P && i === 3);
-      const label = mode2P && i === 3 ? "P2" : b.label;
-      drawRobot(c, b, color, label, isHuman);
+      drawRobot(c, b, color, playerLabel(i), isHuman(i));
     }
 
     drawScoreboard(c);
@@ -910,7 +853,7 @@ export function makeRoboSoccer(): Stage {
     drawTimer(c, elapsed);
     drawHint(
       c,
-      t(mode2P ? "robo_soccer.hint2p" : "robo_soccer.hint", {
+      t(match.twoPlayers ? "robo_soccer.hint2p" : "robo_soccer.hint", {
         pads: twoPlayer.padCount(),
       }),
     );
@@ -1203,12 +1146,12 @@ export function makeRoboSoccer(): Stage {
     c.fillStyle = stageColor("#075f93");
     c.font = "700 11px ui-monospace, monospace";
     c.textAlign = "center";
-    c.fillText(mode2P ? "P1 TEAM" : "YOU TEAM", sx + 50, sy + 16);
+    c.fillText(match.twoPlayers ? "P1 TEAM" : "YOU TEAM", sx + 50, sy + 16);
     c.font = "700 24px ui-monospace, monospace";
     c.fillText(String(scoreP), sx + 50, sy + 38);
     c.fillStyle = stageColor("#be2949");
     c.font = "700 11px ui-monospace, monospace";
-    c.fillText(mode2P ? "P2 TEAM" : "AI TEAM", sx + sw - 50, sy + 16);
+    c.fillText(match.twoPlayers ? "P2 TEAM" : "AI TEAM", sx + sw - 50, sy + 16);
     c.font = "700 24px ui-monospace, monospace";
     c.fillText(String(scoreO), sx + sw - 50, sy + 38);
     c.fillStyle = stageColor("#425570");
@@ -1259,7 +1202,7 @@ class SoccerBot(Node):
             "/robot",
             "/ai_p2",
             "/ai_p3",
-            ...(mode2P ? ["/player2_node", "/p2_robot"] : ["/ai_o1"]),
+            ...(match.twoPlayers ? ["/player2_node", "/p2_robot"] : ["/ai_o1"]),
             "/ai_o2",
             "/ai_o3",
             "/ball_tracker",
@@ -1273,7 +1216,7 @@ class SoccerBot(Node):
               pub: ["/player_node"],
               sub: ["/robot"],
             },
-            ...(mode2P
+            ...(match.twoPlayers
               ? [
                   {
                     name: "/p2/cmd_vel",
@@ -1291,7 +1234,7 @@ class SoccerBot(Node):
                 "/player_node",
                 "/ai_p2",
                 "/ai_p3",
-                ...(mode2P ? ["/player2_node"] : ["/ai_o1"]),
+                ...(match.twoPlayers ? ["/player2_node"] : ["/ai_o1"]),
                 "/ai_o2",
                 "/ai_o3",
               ],
@@ -1307,12 +1250,13 @@ class SoccerBot(Node):
     update,
     draw,
     reset,
-    dispose,
+    dispose: match.dispose,
   };
 }
 
 export default defineStage({
   mode: "game",
+  localMultiplayer: true,
   order: 6,
   diagram: `
 <svg viewBox="0 0 420 120" role="img" aria-label="two robots fight for a ball, each pushing toward opposite goals">
@@ -1362,8 +1306,8 @@ export default defineStage({
       en: "You teleoperate your robot via /cmd_vel while five rule-based robots (your two teammates and three opponents) subscribe to /ball/pose and act according to their roles (forward, midfielder, or defender). They share one ball topic but independently publish their own cmd_vel commands, illustrating a basic multi-robot ROS 2 setup.",
     },
     goal: {
-      ja: "WASD・矢印キー・左スティックで移動します。近くのボールは自動で足元に収まり、そのままドリブルできます。E・Space・ゲームパッドのA/Xで右のゴールへシュート。押しっぱなしで近づいても蹴れます。\n先に3点取れば勝ちです。2体の仲間ロボットも自動でサポートします。",
-      en: "Move with WASD, arrows, or the left stick. Nearby slow balls stay at your feet for easy dribbling. Press E, Space, or pad A/X to shoot at the right goal; holding the button while approaching works too.\nFirst to 3 wins! Both teams pass to open teammates and shoot near goal. Dashed lines and a receiver marker show each pass destination.",
+      ja: "WASD・矢印キー・左スティックで移動します。近くのボールは自動で足元に収まり、そのままドリブルできます。E・Space・ゲームパッドのA/Xで右のゴールへシュート。押しっぱなしで近づいても蹴れます。\n先に3点取れば勝ちです。2体の仲間ロボットも自動でサポートします。1Pの星は試合中に使った最も低い難易度で決まります。",
+      en: "Move with WASD, arrows, or the left stick. Nearby slow balls stay at your feet for easy dribbling. Press E, Space, or pad A/X to shoot at the right goal; holding the button while approaching works too.\nFirst to 3 wins! Both teams pass to open teammates and shoot near goal. Dashed lines and a receiver marker show each pass destination. In 1P, stars use the lowest difficulty played during the match.",
     },
     first: {
       ja: "移動キーを離すと止まり、ドリブル中のボールも足元に止まります。スティックは浅く倒すとゆっくり移動できます。シュートはロボットの向きに関係なく、表示された線に沿って相手ゴールへ飛びます。タッチ操作は移動パッドと「キック」を使います。2キー・PAD Y・対戦モードボタンで2Pに切り替えると、P1はWASD＋E/Space、P2は矢印＋Enter。各ゲームパッドは左スティック＋A/Xです。",

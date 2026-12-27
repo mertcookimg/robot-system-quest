@@ -25,6 +25,7 @@ import { Particles } from "../../lib/particles";
 import { teleop } from "../../lib/teleop";
 import { formatPose, formatTwist } from "../../lib/hud";
 import { t, tx } from "../../i18n";
+import { explorationStars } from "../../lib/game_stars";
 
 // ── Maze grid ────────────────────────────────────────────────
 const TILE = 40;
@@ -282,7 +283,7 @@ export function makeMazeMapper(): Stage {
         g.setStatus(t("treasure_map.status.complete"), "var(--ok)");
         const known = countSeen();
         const cov = known / (COLS * ROWS);
-        const stars = elapsed < 75 && cov >= 0.7 ? 3 : elapsed < 110 && cov >= 0.5 ? 2 : 1;
+        const stars = explorationStars("treasure_map", elapsed, cov * 100);
         const stats =
           `Time     <b>${elapsed.toFixed(2)} s</b><br>` +
           `Map      <b>${(cov * 100).toFixed(0)}%</b> covered<br>` +

@@ -1,7 +1,7 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
-import type { StageMeta } from "../types";
+import type { GuideStage } from "./stages";
 import { guideText as gt } from "./localization";
 import { setupStageVideos, stageVideoLink } from "./stage_videos";
 
@@ -28,11 +28,10 @@ export function gameVideoFor(stageId: string): { href: string; time: string } | 
   return stageVideoLink(CHAPTER_STARTS, VIDEO_ID, stageId);
 }
 
-export function setupGameVideos(games: StageMeta[]): void {
+export function setupGameVideos(games: readonly GuideStage[]): void {
   setupStageVideos({
     mode: "game",
     stages: games,
-    numbers: new Map(games.map((stage, index) => [stage.id, index + 1])),
     chapterStart: (id) => CHAPTER_STARTS[id],
     videos: { en: VIDEO_ID },
     copy: () => ({

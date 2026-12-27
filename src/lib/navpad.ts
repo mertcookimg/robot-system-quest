@@ -6,6 +6,7 @@
 // dispatch synthesized MouseEvents to the canvas. navigation.ts itself stays
 // untouched.
 
+import { primaryGamepad } from "./stage_gamepads";
 import { isStageInteractionBlocked } from "./input_guard";
 
 const STICK_DEAD = 0.15;
@@ -22,7 +23,8 @@ let prevAction = false; // pad A or keyboard Space/Enter
 let prevB = false;
 let initialized = false;
 const heldKbArrows = new Set<string>();
-let kbAction = false;
+const heldActions = new Set<string>();
+let padActionHeld = false;
 
 function ensureCursorEl() {
   if (cursorEl) return;
@@ -55,15 +57,18 @@ export function deactivateNavpad() {
   cancelNavpadInput();
 }
 
-export function cancelNavpadInput(): void {
+function cancelDrag(): void {
   if (dragging) dispatchCanvasMouseEvent("mouseleave");
   dragging = false;
+}
+
+export function cancelNavpadInput(pad = primaryGamepad()): void {
+  cancelDrag();
   // Closing a dialog must not turn its held A press into a new canvas goal.
-  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-  const pad = Array.from(pads).find((candidate) => candidate !== null);
-  prevAction = pad?.buttons[0]?.pressed ?? false;
+  padActionHeld = pad?.buttons[0]?.pressed ?? false;
+  prevAction = padActionHeld;
   prevB = pad?.buttons[1]?.pressed ?? false;
-  kbAction = false;
+  heldActions.clear();
   heldKbArrows.clear();
   if (cursorEl) cursorEl.style.display = "none";
 }
@@ -76,20 +81,23 @@ export function onNavpadKeyDown(key: string): boolean {
     return true;
   }
   if (key === " " || key === "Enter") {
-    kbAction = true;
+    heldActions.add(key);
     return true;
   }
   if (key === "Escape" && dragging) {
-    dispatchCanvasMouseEvent("mouseleave");
-    dragging = false;
+    cancelDrag();
     return true;
   }
   return false;
 }
 
-export function onNavpadKeyUp(key: string) {
+export function onNavpadKeyUp(key: string, cancelled = false) {
   heldKbArrows.delete(key);
-  if (key === " " || key === "Enter") kbAction = false;
+  // Rotation and pointer loss cancel immediately unless another device owns the drag.
+  if (heldActions.delete(key) && cancelled && heldActions.size === 0 && !padActionHeld) {
+    cancelDrag();
+    prevAction = false;
+  }
 }
 
 function dispatchCanvasMouseEvent(type: "mousedown" | "mousemove" | "mouseup" | "mouseleave") {
@@ -125,9 +133,7 @@ function updateCursorDOM() {
 export function pollNavpad(pad: Gamepad | null, dt: number): void {
   if (!active || !canvasEl) return;
   if (isStageInteractionBlocked()) {
-    cancelNavpadInput();
-    prevAction = pad?.buttons[0]?.pressed ?? false;
-    prevB = pad?.buttons[1]?.pressed ?? false;
+    cancelNavpadInput(pad);
     return;
   }
 
@@ -167,8 +173,8 @@ export function pollNavpad(pad: Gamepad | null, dt: number): void {
   // mouse phases in independent `if`s rather than else-if so a same-frame
   // press-and-release still fires mousedown → mousemove → mouseup in order
   // (else-if would drop the mouseup if motion happens on the release frame).
-  const padA = pad?.buttons[0]?.pressed ?? false;
-  const action = padA || kbAction;
+  padActionHeld = pad?.buttons[0]?.pressed ?? false;
+  const action = padActionHeld || heldActions.size > 0;
   if (action && !prevAction) {
     dragging = true;
     dispatchCanvasMouseEvent("mousedown");
@@ -185,10 +191,7 @@ export function pollNavpad(pad: Gamepad | null, dt: number): void {
   // B button cancels an in-progress drag via mouseleave. Keyboard Escape is
   // handled in onNavpadKeyDown.
   const bPressed = pad?.buttons[1]?.pressed ?? false;
-  if (bPressed && !prevB && dragging) {
-    dispatchCanvasMouseEvent("mouseleave");
-    dragging = false;
-  }
+  if (bPressed && !prevB) cancelDrag();
   prevB = bPressed;
 
   updateCursorDOM();

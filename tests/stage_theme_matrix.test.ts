@@ -5,9 +5,9 @@
 import test, { after, afterEach, before } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFile, readdir } from "node:fs/promises";
-import { Window } from "happy-dom";
-import { createServer, type ViteDevServer } from "vite";
+import { readdir } from "node:fs/promises";
+import { TestBrowser, SHELL_GLOBALS, loadPageBody } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 import type { GameContext, Stage } from "../src/types";
 
 const sources: Array<{ category: string; id: string }> = [];
@@ -17,11 +17,10 @@ for (const category of ["game", "lesson"]) {
     sources.push({ category, id: file.slice(0, -3) });
 }
 
-let browser: Window;
+let browser: TestBrowser;
 let server: ViteDevServer;
 let stage: Stage | undefined;
 let theme: typeof import("../src/core/theme");
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 const recordings = new WeakMap<
   HTMLCanvasElement,
   { colors: string[]; images: string[]; paints: number }
@@ -87,59 +86,20 @@ function canvasContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
 }
 
 before(async () => {
-  browser = new Window({ url: "http://localhost/" });
-  for (const key of [
-    "window",
-    "document",
-    "navigator",
-    "location",
-    "history",
-    "localStorage",
-    "Element",
-    "HTMLElement",
-    "HTMLButtonElement",
-    "HTMLInputElement",
-    "HTMLSelectElement",
-    "HTMLCanvasElement",
-    "Event",
-    "CustomEvent",
-    "MouseEvent",
-    "KeyboardEvent",
-    "FocusEvent",
-    "MutationObserver",
-    "ResizeObserver",
-    "IntersectionObserver",
-    "DOMRect",
-    "requestAnimationFrame",
-    "cancelAnimationFrame",
-    "getComputedStyle",
-    "matchMedia",
-  ]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    let value = key === "window" ? browser : Reflect.get(browser, key);
-    if (["getComputedStyle", "matchMedia"].includes(key)) value = value.bind(browser);
-    // The test drives frames explicitly; previews must not run in the background.
-    if (key === "requestAnimationFrame") value = () => 1;
-    if (key === "cancelAnimationFrame") value = () => {};
-    Object.defineProperty(globalThis, key, { configurable: true, value });
-  }
+  browser = new TestBrowser({ url: "http://localhost/" });
+  // The test drives frames explicitly; previews must not run in the background.
+  browser.installGlobals([...SHELL_GLOBALS, "FocusEvent"], {
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame: () => {},
+  });
   Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => [] });
   Object.defineProperty(document, "hidden", { configurable: true, value: false });
   browser.HTMLCanvasElement.prototype.getContext = function () {
     return canvasContext(this as unknown as HTMLCanvasElement);
   } as typeof browser.HTMLCanvasElement.prototype.getContext;
-  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  document.body.innerHTML = html
-    .match(/<body[^>]*>([\s\S]*?)<\/body>/i)![1]
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+  await loadPageBody();
   localStorage.setItem("robot_audio", "off");
-  server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  });
+  server = await createTestServer();
   theme = (await server.ssrLoadModule("/src/core/theme.ts")) as typeof theme;
   (await server.ssrLoadModule("/src/i18n/index.ts")).setLang("en");
 });
@@ -152,12 +112,7 @@ afterEach(() => {
 });
 
 after(async () => {
-  await server?.close();
-  await browser?.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose(server);
 });
 
 test("theme matrix includes all 14 games and 24 lessons", () => {

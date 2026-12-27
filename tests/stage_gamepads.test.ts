@@ -3,25 +3,17 @@
 
 import test, { after, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { Window } from "happy-dom";
+import { TestBrowser } from "./helpers/browser";
 import { consumeStageGamepadButtons, readStageGamepads } from "../src/lib/stage_gamepads";
+import { releaseStageInputs } from "../src/core/input_reset";
 import { withStageInputSuppressed } from "../src/lib/input_guard";
 
 let pads: Array<Gamepad | null> = [];
-const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
-const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
-let browser: Window;
+let browser: TestBrowser;
 
 before(() => {
-  browser = new Window({ url: "http://localhost/" });
-  Object.defineProperty(globalThis, "document", {
-    configurable: true,
-    value: browser.document,
-  });
-  Object.defineProperty(globalThis, "navigator", {
-    configurable: true,
-    value: { getGamepads: () => pads },
-  });
+  browser = new TestBrowser({ url: "http://localhost/" });
+  browser.installGlobals(["document"], { navigator: { getGamepads: () => pads } });
 });
 
 beforeEach(() => {
@@ -30,13 +22,7 @@ beforeEach(() => {
   consumeStageGamepadButtons();
 });
 
-after(() => {
-  if (originalNavigator) Object.defineProperty(globalThis, "navigator", originalNavigator);
-  else Reflect.deleteProperty(globalThis, "navigator");
-  if (originalDocument) Object.defineProperty(globalThis, "document", originalDocument);
-  else Reflect.deleteProperty(globalThis, "document");
-  browser.happyDOM.abort();
-});
+after(() => browser?.dispose());
 
 function controller(pressed: number[], id = "controller"): Gamepad {
   const state = {
@@ -157,4 +143,12 @@ test("a dismissed UI consumes the full update before live axes become available 
   pads = [raw];
   withStageInputSuppressed(true, () => assertNeutralController(raw));
   assert.equal(readStageGamepads()[0], raw);
+});
+
+test("all controls consume one shared gamepad snapshot when focus leaves play", (t) => {
+  pads = [controller([0])];
+  const reads = t.mock.method(navigator, "getGamepads");
+  releaseStageInputs();
+  assert.equal(reads.mock.callCount(), 1);
+  assert.equal(readStageGamepads()[0]?.buttons[0].pressed, false);
 });

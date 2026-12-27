@@ -8,6 +8,7 @@ import { theme, withA } from "../../core/theme";
 import { defineRos2Concept, state, topic } from "../../lib/ros2_concept";
 import { tx, getLang, onLangChange } from "../../i18n";
 import { defineStage } from "../../core/stage_def";
+import { createGuidedQuiz } from "../../lib/guided_stars";
 import { registerOverlayPad, unregisterOverlayPad } from "../../lib/overlaypad";
 import {
   BtRouteDemo,
@@ -24,6 +25,7 @@ const WIDTH = 800,
   METRES = 4;
 
 export function makeBtEditor(): Stage {
+  const quiz = createGuidedQuiz("behavior_tree");
   let g!: GameContext;
   let config: BtRouteConfig = { root: "sequence", direct: "fallback", detourFirst: false };
   let scenario: BtRouteScenario = "open";
@@ -380,8 +382,13 @@ export function makeBtEditor(): Stage {
     ]);
   }
   function reset(): void {
+    quiz.reset();
+    restartScene();
+  }
+  function restartScene(): void {
     version++;
     running = false;
+    if (awarded) quiz.resume();
     awarded = false;
     demo = new BtRouteDemo(config, scenario);
     pubElapsed = 0;
@@ -399,12 +406,13 @@ export function makeBtEditor(): Stage {
     if (passed.open && passed.blocked && !awarded) {
       awarded = true;
       const thisVersion = version;
+      const stars = quiz.finish();
       g.sfx.deliver();
       g.setTimeout(() => {
         if (thisVersion !== version || !awarded) return;
         g.sfx.clear();
         g.showClear(
-          3,
+          stars,
           tx(
             "同じBehavior Treeで、通路に応じて直進と迂回を選べました。",
             "One Behavior Tree chose direct movement or a detour to match both scenarios.",
@@ -416,7 +424,7 @@ export function makeBtEditor(): Stage {
   function run(): void {
     if (running) running = false;
     else {
-      if (demo.snapshot.done) reset();
+      if (demo.snapshot.done) restartScene();
       running = true;
     }
     g.sfx.click();
@@ -424,7 +432,7 @@ export function makeBtEditor(): Stage {
     publish(true);
   }
   function step(): void {
-    if (demo.snapshot.done) reset();
+    if (demo.snapshot.done) restartScene();
     running = false;
     demo.step();
     finish();
@@ -440,7 +448,7 @@ export function makeBtEditor(): Stage {
       detourFirst: config.detourFirst,
     };
     passed.open = passed.blocked = false;
-    reset();
+    restartScene();
   }
   function node(id: BtRouteNode, kind: string): string {
     const edit = id === "root" || id === "direct";
@@ -448,6 +456,7 @@ export function makeBtEditor(): Stage {
   }
   function init(ctx: GameContext): void {
     g = ctx;
+    quiz.mount();
     originalHeight = g.canvas.height;
     g.canvas.height = HEIGHT;
     g.overlay.replaceChildren();
@@ -475,12 +484,12 @@ export function makeBtEditor(): Stage {
     panel.querySelector("#bt-swap")!.addEventListener("click", () => {
       config.detourFirst = !config.detourFirst;
       passed.open = passed.blocked = false;
-      reset();
+      restartScene();
     });
     for (const scene of ["open", "blocked"] as const)
       panel.querySelector(`#bt-scene-${scene}`)!.addEventListener("click", () => {
         scenario = scene;
-        reset();
+        restartScene();
       });
     const wrap = document.getElementById("canvas-wrap");
     if (wrap?.parentNode) {
@@ -593,6 +602,7 @@ export function makeBtEditor(): Stage {
     c.restore();
   }
   function dispose(): void {
+    quiz.dispose();
     version++;
     offLanguage();
     if (panel) unregisterOverlayPad(panel);

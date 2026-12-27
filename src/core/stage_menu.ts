@@ -8,8 +8,9 @@
 
 import { sfx } from "./audio";
 import { ui } from "./dom";
-import * as input from "./input";
+import { releaseStageInputs } from "./input_reset";
 import * as modes from "./modes";
+import { nextDialogControl, restoreDialogFocus } from "./modal_visibility";
 import { clearBlockpadHighlights } from "../lib/blockpad";
 
 let open = false;
@@ -90,10 +91,8 @@ export function openMenu(targetMode?: modes.Mode, options: OpenMenuOptions = {})
   tabIdx = TAB_MODES.indexOf(modes.getMode());
   document.body.classList.add("stage-menu-open");
   updateExpanded();
-  // Drop residual held keys from both input streams.
-  input.clearAll();
+  releaseStageInputs();
   clearBlockpadHighlights();
-  prevPad = makePrev();
   sfx.click();
   refreshFocus();
 }
@@ -179,15 +178,8 @@ export function closeMenu(): void {
   document.querySelectorAll(".stage-pill.gp-focus, .mode-tab.gp-focus").forEach((el) => {
     el.classList.remove("gp-focus");
   });
-  prevPad = makePrev();
   clearBlockpadHighlights();
-  if (
-    restoreFocus?.isConnected &&
-    !restoreFocus.matches(":disabled") &&
-    !restoreFocus.closest("[inert]")
-  ) {
-    restoreFocus.focus({ preventScroll: true });
-  }
+  restoreDialogFocus(restoreFocus);
   const afterClose = onCloseOnce;
   onCloseOnce = null;
   afterClose?.();
@@ -251,43 +243,29 @@ export function confirm(): void {
   }
 }
 
-interface PadEdges {
-  up: boolean;
-  down: boolean;
-  left: boolean;
-  right: boolean;
-  a: boolean;
-  b: boolean;
-}
-function makePrev(): PadEdges {
-  return { up: false, down: false, left: false, right: false, a: false, b: false };
-}
-let prevPad = makePrev();
-
-export function pollPad(pad: Gamepad): void {
-  const STICK = 0.4;
-  const ax = pad.axes[0] ?? 0;
-  const ay = pad.axes[1] ?? 0;
-  const left = (pad.buttons[14]?.pressed ?? false) || ax < -STICK;
-  const right = (pad.buttons[15]?.pressed ?? false) || ax > STICK;
-  const up = (pad.buttons[12]?.pressed ?? false) || ay < -STICK;
-  const down = (pad.buttons[13]?.pressed ?? false) || ay > STICK;
-  const a = pad.buttons[0]?.pressed ?? false;
-  const b = pad.buttons[1]?.pressed ?? false;
-
-  if (left && !prevPad.left) stepHorizontal(-1);
-  if (right && !prevPad.right) stepHorizontal(+1);
-  if (up && !prevPad.up) stepVertical(-1);
-  if (down && !prevPad.down) stepVertical(+1);
-  if (a && !prevPad.a) confirm();
-  if (b && !prevPad.b) closeMenu();
-
-  prevPad = { left, right, up, down, a, b };
-}
-
 export function setupStageMenu(d: Deps): void {
   deps = d;
   updateExpanded();
+  // Tabs and cards only change the running stage on explicit selection.
+  ui.modeTabs.querySelectorAll<HTMLButtonElement>(".mode-tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      sfx.click();
+      const target = btn.dataset.mode as modes.Mode;
+      if (open && target === modes.getMode()) closeMenu();
+      // Switching tabs stays in the same menu session, including its deferred briefing.
+      else openMenu(target, { onClose: onCloseOnce ?? undefined });
+    });
+    btn.addEventListener("mouseenter", () => sfx.hover());
+  });
+  // The card list is rebuilt after language, progress or mode changes.
+  ui.stageSelector.addEventListener("click", (event) => {
+    const button = (event.target as Element).closest<HTMLButtonElement>("button");
+    if (button?.matches(".stage-menu-close")) {
+      sfx.click();
+      closeMenu();
+    } else if (button?.dataset.stageId) selectStage(button.dataset.stageId);
+  });
+
   // Native Tab navigation and pointer focus must select the same item as
   // arrows and the controller. There is only one current selection.
   document.addEventListener("focusin", (event) => {
@@ -331,7 +309,5 @@ export function stepTab(direction: -1 | 1): void {
     ...ui.modeTabs.querySelectorAll<HTMLButtonElement>(".mode-tab"),
     ...ui.stageSelector.querySelectorAll<HTMLButtonElement>("button"),
   ].filter((button) => !button.disabled && !button.closest("[hidden], [inert]"));
-  if (!controls.length) return;
-  const index = controls.indexOf(document.activeElement as HTMLButtonElement);
-  controls[(index + direction + controls.length) % controls.length].focus({ preventScroll: true });
+  nextDialogControl(controls, direction)?.focus({ preventScroll: true });
 }

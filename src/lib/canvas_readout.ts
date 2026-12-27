@@ -5,6 +5,7 @@
 // every size. Compact layouts also move timing here. Capture only the live
 // stage canvas, never the Guide's preview canvases.
 import { tx } from "../i18n";
+import { isStageSimulationPaused } from "./input_guard";
 
 let canvas: HTMLCanvasElement | null = null;
 let compact: MediaQueryList | null = null;
@@ -12,8 +13,44 @@ let shortViewport: MediaQueryList | null = null;
 let panel: HTMLElement | null = null;
 let hintElement: HTMLElement | null = null;
 let timerElement: HTMLElement | null = null;
+let revealOnPlay = false;
 let hint = "";
 let timer: { elapsed: number; best?: number } | null = null;
+
+/** Wait until the first playable frame, when the responsive layout and the
+ * wrapped instructions have their actual sizes. Never follow normal scrolling. */
+export function requestGameView(): void {
+  revealOnPlay = true;
+}
+
+function revealGameView(): void {
+  if (!revealOnPlay || !canvas || isStageSimulationPaused()) return;
+  revealOnPlay = false;
+  const wrap = canvas.closest<HTMLElement>(".canvas-wrap");
+  const view = wrap?.ownerDocument.defaultView;
+  if (!wrap || !view) return;
+  const scene = wrap.getBoundingClientRect();
+  if (!scene.height) return;
+  const pad = wrap.ownerDocument.getElementById("touchpad")?.getBoundingClientRect();
+  // In portrait, settings may sit between the sticky board and the pad.
+  // Scroll past those settings only as far as the top of the pad allows.
+  const stacked = pad?.height && !wrap.closest(".touch-play-row");
+  const limit = stacked ? pad.top - scene.height - 16 : scene.top - 8;
+  const bottom = Math.max(scene.bottom, pad?.bottom ?? 0);
+  const needed = bottom + 12 - view.innerHeight;
+  if (stacked && limit < 0) {
+    // The previous stage may have been scrolled to the terminal, leaving the
+    // new pad above or behind the sticky scene.
+    view.scrollBy(0, limit);
+  } else if (needed > 0) {
+    // Keep an entire toolbar or status line above the board when it fits.
+    const anchors = wrap.ownerDocument.querySelectorAll(".header-toolbar, #mode-tabs, #status");
+    const offset = Array.from(anchors, (el) => el.getBoundingClientRect().top - 8).find(
+      (top) => top >= needed,
+    );
+    view.scrollBy(0, Math.min(limit, offset ?? needed));
+  }
+}
 
 /** Show the controls under the board without scrolling its top out of view. */
 export function revealCanvasControls(wrap: HTMLElement) {
@@ -69,7 +106,7 @@ function setText(element: HTMLElement, text: string): void {
   element.hidden = !text;
 }
 
-export function endCanvasReadoutFrame(): void {
+function renderReadout(): void {
   if (!panel || !hintElement || !timerElement) return;
   const showTimer = !!(compact?.matches || shortViewport?.matches) && timer !== null;
   if (!hint && !showTimer) {
@@ -88,7 +125,13 @@ export function endCanvasReadoutFrame(): void {
   panel.hidden = false;
 }
 
+export function endCanvasReadoutFrame(): void {
+  renderReadout();
+  revealGameView();
+}
+
 export function clearCanvasReadout(): void {
+  revealOnPlay = false;
   beginCanvasReadoutFrame();
   if (panel) panel.hidden = true;
   if (hintElement) setText(hintElement, "");

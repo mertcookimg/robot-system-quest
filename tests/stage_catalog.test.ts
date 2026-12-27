@@ -4,30 +4,23 @@
 import test, { after, afterEach, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { Window } from "happy-dom";
-import { createServer, type ViteDevServer } from "vite";
+import { TestBrowser } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 import type { GameContext, Stage } from "../src/types";
 import type { StageListing } from "../src/core/stage_def";
 
-let browser: Window;
+let browser: TestBrowser;
 let server: ViteDevServer;
 let registry: typeof import("../src/core/stage_def");
 let i18n: typeof import("../src/i18n");
 let loadedRuntimeModules: string[];
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 const guide = JSON.parse(
   await readFile(new URL("../src/guide/stages.generated.json", import.meta.url), "utf8"),
 ) as Array<StageListing & { lessonNumber?: number }>;
 
 before(() => {
-  browser = new Window({ url: "http://localhost/" });
-  for (const key of ["window", "document", "localStorage", "HTMLElement"]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    Object.defineProperty(globalThis, key, {
-      configurable: true,
-      value: key === "window" ? browser : Reflect.get(browser, key),
-    });
-  }
+  browser = new TestBrowser({ url: "http://localhost/" });
+  browser.installGlobals(["window", "document", "localStorage", "HTMLElement"]);
 });
 
 beforeEach(async () => {
@@ -36,12 +29,7 @@ beforeEach(async () => {
   loadedRuntimeModules = [];
   // A fresh module graph isolates the registry for each scenario. The plugin
   // observes stage/weight loads without importing those modules itself.
-  server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
+  server = await createTestServer({
     plugins: [
       {
         name: "observe-stage-loads",
@@ -63,11 +51,7 @@ afterEach(async () => {
 });
 
 after(async () => {
-  await browser?.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose();
 });
 
 async function loadCatalog(): Promise<Stage[]> {
@@ -117,6 +101,21 @@ function implementation(id = "lazy_fixture", overrides: Partial<Stage> = {}): St
     ...overrides,
   };
 }
+
+test("a new local match advertises its controls without importing the game", async () => {
+  const meta: StageListing = { ...listing("new_match"), mode: "game", localMultiplayer: true };
+  let imports = 0;
+  registry.registerStageLoader(meta, async () => {
+    imports++;
+    registry.defineStage({ ...meta, build: () => implementation(meta.id) });
+  });
+  assert.equal(registry.supportsLocalMultiplayer(meta.id), true);
+  assert.equal(registry.supportsLocalMultiplayer("unknown"), false);
+  assert.equal(imports, 0);
+  await registry.prepareStage(registry.getStage(meta.id)!);
+  assert.equal(imports, 1);
+  assert.equal(registry.supportsLocalMultiplayer(meta.id), true);
+});
 
 test("lazy handles expose current learning guidance only after implementation loads", async () => {
   let count = 0;
@@ -308,4 +307,67 @@ test("eager and standalone stages do not require asynchronous preparation", () =
   assert.equal(registry.prepareStage(standalone), undefined);
   registry.defineStage({ mode: "game", order: 1, build: () => implementation("eager") });
   assert.equal(registry.prepareStage(registry.getStages()[0]), undefined);
+});
+
+test("menu numbers and the next action follow registration order changes without loading code", () => {
+  const add = (id: string, mode: "lesson" | "game", order: number) => {
+    registry.registerStageLoader({ ...listing(id), mode, order }, async () => {
+      assert.fail("Navigation must not import the implementation");
+    });
+  };
+  add("later", "lesson", 20);
+  assert.equal(registry.getStageCode("later"), "L1");
+  add("early", "lesson", 10);
+  add("game", "game", 1);
+  const stages = registry.getStages();
+  assert.deepEqual(
+    stages.map(({ id }) => registry.getStageCode(id)),
+    ["G1", "L1", "L2"],
+  );
+  assert.equal(registry.nextStageId(stages, "game"), undefined);
+  assert.equal(registry.nextStageId(stages, "early"), "later");
+  assert.equal(registry.nextStageId(stages, "later"), undefined);
+  assert.equal(registry.nextStageId(stages.slice(0, 2), "early"), undefined);
+  const standalone = [implementation("a"), implementation("b")];
+  assert.equal(registry.nextStageId(standalone, "b"), "a");
+});
+
+test("a second selection cannot initialize a stage before its import finishes", async () => {
+  let finish!: () => void;
+  const loading = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  registry.registerStageLoader(listing(), () => loading);
+  const handle = registry.getStages()[0];
+  const pending = registry.prepareStage(handle);
+  registry.defineStage({ ...listing(), build: implementation });
+  assert.equal(registry.prepareStage(handle), pending);
+  finish();
+  await pending;
+  assert.equal(registry.prepareStage(handle), undefined);
+});
+
+test("registering the catalog after an eager import does not lose the implementation", (t) => {
+  const stage = implementation();
+  registry.defineStage({ ...listing(), build: () => stage });
+  const load = t.mock.fn(async () => {});
+  registry.registerStageLoader(listing(), load);
+  const handle = registry.getStages()[0];
+  assert.ok(handle === stage);
+  assert.equal(registry.prepareStage(handle), undefined);
+  assert.equal(load.mock.callCount(), 0);
+});
+
+test("a rejected import cannot leave its partially registered stage playable", async () => {
+  let attempts = 0;
+  registry.registerStageLoader(listing(), async () => {
+    registry.defineStage({ ...listing(), build: implementation });
+    if (++attempts === 1) throw new Error("module evaluation failed");
+  });
+  const handle = registry.getStages()[0];
+  await assert.rejects(registry.prepareStage(handle)!, /evaluation failed/);
+  assert.equal(handle.lessonCmd, "");
+  await registry.prepareStage(handle);
+  assert.equal(attempts, 2);
+  assert.equal(handle.lessonCmd, "ros2 node list");
 });

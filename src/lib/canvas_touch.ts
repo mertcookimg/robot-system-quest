@@ -5,6 +5,8 @@
 // Pointer capture keeps a drag alive even when the finger leaves the canvas,
 // which is required by wiring, goal placement, arm, and image-processing stages.
 
+import { bindTouchGesture } from "./touch_gesture";
+
 const TOUCH_MOUSE_SOURCE = 42;
 
 /**
@@ -50,51 +52,28 @@ function dispatchMouse(
 
 export function setupCanvasTouch(canvas: HTMLCanvasElement): void {
   canvas.classList.add("touch-interactive");
-  let activePointer: number | null = null;
 
   // Mobile browsers can treat a long press on a canvas as an image download
   // request. The canvas is an operation surface here, so suppress that native
   // menu without affecting context menus elsewhere in the page.
   canvas.addEventListener("contextmenu", (event) => event.preventDefault());
 
-  canvas.addEventListener(
-    "pointerdown",
-    (event) => {
-      if (event.pointerType === "mouse" || activePointer !== null) return;
-      event.preventDefault();
-      activePointer = event.pointerId;
-      canvas.setPointerCapture(event.pointerId);
+  bindTouchGesture(canvas, {
+    accept: (event) => event.pointerType !== "mouse",
+    start(event) {
       // Mouse-driven stages often update their cursor in `mousemove` and act
       // on it in `mousedown`. Sync the touch position first so a tap never
       // acts on the previous cursor position.
       dispatchMouse(canvas, "mousemove", event);
       dispatchMouse(canvas, "mousedown", event);
     },
-    { passive: false },
-  );
-
-  canvas.addEventListener(
-    "pointermove",
-    (event) => {
-      if (event.pointerId !== activePointer) return;
+    move(event) {
       event.preventDefault();
       dispatchMouse(canvas, "mousemove", event);
     },
-    { passive: false },
-  );
-
-  const finish = (event: PointerEvent, cancelled: boolean) => {
-    if (event.pointerId !== activePointer) return;
-    event.preventDefault();
-    dispatchMouse(canvas, cancelled ? "mouseleave" : "mouseup", event);
-    activePointer = null;
-  };
-  canvas.addEventListener("pointerup", (event) => finish(event, false), { passive: false });
-  canvas.addEventListener("pointercancel", (event) => finish(event, true), { passive: false });
-  canvas.addEventListener("lostpointercapture", (event) => {
-    if (event.pointerId === activePointer) {
-      dispatchMouse(canvas, "mouseleave", event);
-      activePointer = null;
-    }
+    end(event, cancelled) {
+      event.preventDefault();
+      dispatchMouse(canvas, cancelled ? "mouseleave" : "mouseup", event);
+    },
   });
 }

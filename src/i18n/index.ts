@@ -5,6 +5,7 @@
 // string and `setLang()` to change language. CSS uses the body classes
 // `lang-ja` / `lang-en` to swap visible UI. Dictionaries live in ./ja
 // and ./en — add new keys to *both* files when extending.
+import { replaceUrl } from "../lib/history";
 import { JA } from "./ja";
 import { EN } from "./en";
 import { loadString, saveString, StorageKeys } from "../core/storage";
@@ -65,12 +66,7 @@ export function withLang(href: string): string {
 
 function syncLangUrl(): void {
   if (typeof location === "undefined" || typeof history === "undefined") return;
-  try {
-    // Preserve stage, direct-open, unrelated query parameters and the hash.
-    history.replaceState(history.state, "", withLang(location.href));
-  } catch {
-    // Restricted browsing contexts may not allow history updates.
-  }
+  replaceUrl(withLang(location.href));
 }
 
 /**

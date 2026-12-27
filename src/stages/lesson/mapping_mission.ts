@@ -1,6 +1,7 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
+import { timedLessonStars, MAP_TIME_LIMIT } from "../../lib/lesson_stars";
 import { stageColor } from "../../lib/stage_colors";
 
 // mapping_mission: Mapping Mission (Teleop SLAM)
@@ -67,7 +68,7 @@ const maze: number[][] = [
 
 const START = { col: 1, row: 1 };
 const TARGET_COVERAGE = 1.0;
-const TIME_LIMIT = 120;
+const TIME_LIMIT = MAP_TIME_LIMIT;
 
 export function makeMappingMission(): Stage {
   let g!: GameContext;
@@ -327,14 +328,14 @@ export function makeMappingMission(): Stage {
     // ── coverage check ──
     const seenExp = countSeenExplorable();
     const cov = explorableCount > 0 ? seenExp / explorableCount : 0;
-    if (cov >= TARGET_COVERAGE) {
+    if (cov >= TARGET_COVERAGE && elapsed <= TIME_LIMIT) {
       cleared = true;
       cmd.v = 0;
       cmd.w = 0;
       particles.burst(robot.x, robot.y, "#087764", 36, 240);
       g.shake(0.5);
       g.setStatus(t("mapping_mission.status.complete"), "var(--ok)");
-      const stars = elapsed < 70 ? 3 : elapsed < 100 ? 2 : 1;
+      const stars = timedLessonStars("mapping_mission", elapsed);
       const stats =
         `Coverage <b>100%</b> (${seenExp} / ${explorableCount} cells)<br>` +
         `Time     <b>${elapsed.toFixed(2)} s</b>`;

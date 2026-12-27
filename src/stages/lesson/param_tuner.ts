@@ -1,6 +1,7 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
+import { timedLessonStars } from "../../lib/lesson_stars";
 import { stageColor } from "../../lib/stage_colors";
 import { theme, themeColor } from "../../core/theme";
 
@@ -188,6 +189,7 @@ export function makeParamTuner(): Stage {
     particles.reset();
     trail.reset();
     elapsed = 0;
+    ctrlAcc = 0;
     bumpFlash = 0;
     cleared = false;
     wpIdx = 0;
@@ -218,7 +220,7 @@ export function makeParamTuner(): Stage {
     setStatusBadge("success", "success");
     g.shake(0.5);
     particles.burst(robot.x, robot.y, COLORS.OK, 36);
-    const stars = elapsed < 24 ? 3 : elapsed < 42 ? 2 : 1;
+    const stars = timedLessonStars("param_tuner", elapsed);
     const stats =
       `Time      <b>${elapsed.toFixed(2)} s</b><br>` +
       `max_speed <b>${b.max_speed.toFixed(2)} m/s</b> · turn_gain <b>${b.turn_gain.toFixed(2)}</b>`;

@@ -11,6 +11,7 @@
 // Call poll() once at the top of a stage's update(), then query. No wiring in
 // main.ts / loop.ts is required.
 
+import { primaryGamepad } from "./stage_gamepads";
 import { isStageInteractionBlocked } from "./input_guard";
 
 const DEAD = 0.35;
@@ -19,19 +20,13 @@ let prev: boolean[] = [];
 let cur: boolean[] = [];
 let axes: number[] = [];
 
-function findPad(): Gamepad | null {
-  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-  for (const p of pads) if (p) return p;
-  return null;
-}
-
 /** Snapshot the pad for this frame. Safe to call when no pad is connected. */
 export function poll(): void {
   if (isStageInteractionBlocked()) {
     suspend();
     return;
   }
-  const pad = findPad();
+  const pad = primaryGamepad();
   prev = cur;
   if (!pad) {
     cur = [];
@@ -78,8 +73,7 @@ export function reset(): void {
   axes = [];
 }
 
-export function suspend(): void {
-  const pad = findPad();
+export function suspend(pad = primaryGamepad()): void {
   cur = pad?.buttons.map((button) => button.pressed) ?? [];
   prev = cur;
   axes = [];

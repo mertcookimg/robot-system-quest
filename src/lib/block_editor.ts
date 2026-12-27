@@ -1,15 +1,8 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
-// Helpers for stages that use the block editor (the right-side
-// palette + program panel in LESSON stages). The actual DOM lives in
-// index.html (#block-editor); each stage previously found and wired the
-// palette, RUN/STOP/CLEAR buttons, and status badge by hand.
-//
-// This module collapses the common DOM lookups and wiring into a single
-// `setupBlockEditor()` call. Stages retain full control of how to *render*
-// their program (since each stage has different block kinds), and just
-// pass `onRun` / `onStop` / `onClear` callbacks.
+// Wire the shared palette and RUN/STOP/CLEAR controls in #block-editor.
+// Stages render their own program rows.
 
 export interface BlockEditorRefs {
   editor: HTMLElement;

@@ -5,13 +5,11 @@
 // layout are outside this integration test; all shell event wiring is real.
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { Window } from "happy-dom";
-import { createServer, type ViteDevServer } from "vite";
+import { TestBrowser, SHELL_GLOBALS, loadPageBody } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 
 async function boot(t: TestContext, url: string, progress: Record<string, { stars: number }> = {}) {
-  const browser = new Window({ url });
-  const descriptors = new Map<string, PropertyDescriptor | undefined>();
+  const browser = new TestBrowser({ url });
   let server: ViteDevServer | undefined;
   let manager: typeof import("../src/core/stage_manager") | undefined;
   let timers: typeof import("../src/core/stage_timers") | undefined;
@@ -20,52 +18,9 @@ async function boot(t: TestContext, url: string, progress: Record<string, { star
   t.after(async () => {
     timers?.clearStageTimeouts();
     if (manager?.isStageReady()) manager.getCurrent().dispose();
-    await server?.close();
-    await browser.happyDOM.close();
-    for (const [key, descriptor] of descriptors) {
-      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-      else Reflect.deleteProperty(globalThis, key);
-    }
+    await browser.dispose(server);
   });
-  for (const key of [
-    "window",
-    "document",
-    "navigator",
-    "location",
-    "history",
-    "localStorage",
-    "Element",
-    "HTMLElement",
-    "HTMLButtonElement",
-    "HTMLInputElement",
-    "HTMLSelectElement",
-    "HTMLCanvasElement",
-    "Event",
-    "CustomEvent",
-    "MouseEvent",
-    "KeyboardEvent",
-    "FocusEvent",
-    "MutationObserver",
-    "IntersectionObserver",
-    "ResizeObserver",
-    "DOMRect",
-    "NodeFilter",
-    "getComputedStyle",
-    "matchMedia",
-    "requestAnimationFrame",
-    "cancelAnimationFrame",
-  ]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    let value = key === "window" ? browser : Reflect.get(browser, key);
-    if (
-      ["getComputedStyle", "matchMedia", "requestAnimationFrame", "cancelAnimationFrame"].includes(
-        key,
-      )
-    ) {
-      value = value.bind(browser);
-    }
-    Object.defineProperty(globalThis, key, { configurable: true, value });
-  }
+  browser.installGlobals([...SHELL_GLOBALS, "FocusEvent", "NodeFilter"]);
   Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => [] });
   Object.defineProperty(document, "hidden", { configurable: true, value: false });
   browser.HTMLCanvasElement.prototype.getContext = function () {
@@ -90,19 +45,10 @@ async function boot(t: TestContext, url: string, progress: Record<string, { star
       },
     );
   } as typeof browser.HTMLCanvasElement.prototype.getContext;
-  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  document.body.innerHTML = html
-    .match(/<body[^>]*>([\s\S]*?)<\/body>/i)![1]
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+  await loadPageBody();
   localStorage.setItem("robot_audio", "off");
   localStorage.setItem("robot_quest_progress_v5", JSON.stringify(progress));
-  server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  });
+  server = await createTestServer();
   await server.ssrLoadModule("/src/main.ts");
   manager = (await server.ssrLoadModule(
     "/src/core/stage_manager.ts",
@@ -130,7 +76,8 @@ async function boot(t: TestContext, url: string, progress: Record<string, { star
     true,
     "The full entry point must finish initializing its stage",
   );
-  return { manager, intro, menu, lesson, modes, guard };
+  const gamepad = await server.ssrLoadModule("/src/core/gamepad.ts");
+  return { manager, intro, menu, lesson, modes, guard, gamepad };
 }
 
 function homeCard(mode: "game" | "lesson"): HTMLButtonElement {
@@ -310,4 +257,83 @@ test("returning Home waits for its next lazy stage and keeps the briefing behind
   await new Promise((resolve) => setTimeout(resolve, 250));
   assert.equal(lesson.isOpen(), true, "Closing the menu must offer the deferred briefing");
   assert.equal(document.getElementById("lesson-title")!.textContent, "FOLLOWER");
+});
+
+test("language changes refresh the current stage caption without reloading", async (t) => {
+  const { manager } = await boot(t, "http://localhost/?lang=ja");
+  const caption = document.getElementById("topic-label")!;
+  assert.match(caption.textContent!, /配達ミッション/);
+  const stage = manager.getCurrent();
+  document.querySelector<HTMLButtonElement>("#intro-screen [data-lang=en]")!.click();
+  assert.equal(caption.textContent, `stage: ${stage.name}`);
+  assert.equal(manager.getCurrent(), stage);
+});
+
+test("holding A from Home cannot immediately confirm the returning player's stage menu", async (t) => {
+  const { manager, menu, gamepad } = await boot(t, "http://localhost/", { delivery: { stars: 3 } });
+  const pad = { buttons: [{ pressed: true }], axes: [0, 0] };
+  Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => [pad] });
+  gamepad.poll();
+  await manager.whenStageReady();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(manager.getCurrentId(), "follower");
+  assert.equal(menu.isOpen(), true);
+  gamepad.poll();
+  assert.equal(menu.isOpen(), true, "The same A press belongs to Home");
+  pad.buttons[0].pressed = false;
+  gamepad.poll();
+  pad.buttons[0].pressed = true;
+  gamepad.poll();
+  assert.equal(menu.isOpen(), false, "A new press can select the highlighted stage");
+});
+
+test("Home uses a single progress snapshot for the menu and resume target", async (t) => {
+  const { manager, menu } = await boot(t, "http://localhost/", { delivery: { stars: 2 } });
+  const read = localStorage.getItem.bind(localStorage);
+  let progressReads = 0;
+  t.mock.method(localStorage, "getItem", (key: string) => {
+    if (key === "robot_quest_progress_v5" && ++progressReads > 1) return null;
+    return read(key);
+  });
+  homeCard("game").click();
+  await manager.whenStageReady();
+  assert.equal(manager.getCurrentId(), "follower");
+  assert.equal(menu.isOpen(), true);
+  assert.equal(progressReads, 1);
+});
+
+test("Home cannot reopen the old mode over a newer selection", async (t) => {
+  const { manager, menu, modes } = await boot(t, "http://localhost/", { delivery: { stars: 1 } });
+  homeCard("game").click();
+  assert.equal(manager.getCurrentId(), "follower");
+  assert.equal(manager.isStageReady(), false);
+  menu.selectStage("navigation");
+  await manager.whenStageReady();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(manager.getCurrentId(), "navigation");
+  assert.equal(modes.getMode(), "lesson");
+  assert.equal(menu.isOpen(), false);
+});
+
+test("returning to the same stage ID does not revive a superseded Home request", async (t) => {
+  const { manager, menu } = await boot(t, "http://localhost/", { delivery: { stars: 1 } });
+  homeCard("game").click();
+  assert.equal(manager.getCurrentId(), "follower");
+  menu.selectStage("delivery");
+  menu.selectStage("follower");
+  await manager.whenStageReady();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(manager.getCurrentId(), "follower");
+  assert.equal(manager.isStageReady(), true);
+  assert.equal(menu.isOpen(), false, "The explicit selection owns the screen");
+});
+
+test("returning to Home starts its scrollable card at the top", async (t) => {
+  const { intro } = await boot(t, "http://localhost/");
+  const card = document.querySelector<HTMLElement>(".intro-card")!;
+  card.scrollTop = 440;
+  intro.start();
+  document.getElementById("home-toggle")!.click();
+  assert.equal(card.scrollTop, 0);
+  assert.ok(document.activeElement === homeCard("game"));
 });

@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { setImmediate } from "node:timers/promises";
-import { createServer } from "vite";
+import { createTestServer } from "./helpers/vite";
 
 test("photo previews defer their payload, deduplicate preparation, recover from failure and preserve pixels", async () => {
   let photoModuleLoads = 0;
@@ -49,12 +49,7 @@ test("photo previews defer their payload, deduplicate preparation, recover from 
       },
     },
   });
-  const server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
+  const server = await createTestServer({
     plugins: [
       {
         name: "track-deferred-preview-payload",

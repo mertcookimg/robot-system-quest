@@ -7,7 +7,13 @@
 // file's top-level code, which in turn calls `defineStage(...)` to register
 // itself with the runtime registry.
 
-const modules = import.meta.glob("../stages/**/*.ts", { eager: true });
+import type { defineStage } from "./stage_def";
+import { validateStageFiles } from "./stage_files";
 
-// Touch the result to avoid tree-shaking the imports out.
+const modules = import.meta.glob<ReturnType<typeof defineStage>>("../stages/**/*.ts", {
+  eager: true,
+  import: "default",
+});
+validateStageFiles(modules);
+
 export const STAGE_MODULE_COUNT = Object.keys(modules).length;

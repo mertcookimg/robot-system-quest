@@ -3,6 +3,7 @@
 
 /* Read each experiment in order: evidence, next action, optional controls. */
 .imitation-lab {
+  container: imitation-lab / inline-size;
   overflow-wrap: anywhere;
   --il-line: var(--line-soft);
   --il-muted: var(--fg-mid);
@@ -678,6 +679,8 @@
   .imitation-lab {
     padding: 12px;
   }
+}
+@container imitation-lab (max-width: 560px) {
   .il-workflow {
     padding-inline: 12px;
     margin-inline: -12px;
@@ -785,7 +788,7 @@
   }
 }
 
-@media (max-width: 360px) {
+@container imitation-lab (max-width: 320px) {
   .il-category {
     grid-template-columns: minmax(0, 1fr);
     gap: 6px;
@@ -798,7 +801,7 @@
   }
 }
 
-@media (max-width: 420px) {
+@container imitation-lab (max-width: 380px) {
   .il-category,
   .il-result-cards {
     grid-template-columns: minmax(0, 1fr);

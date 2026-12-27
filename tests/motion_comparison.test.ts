@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import test, { after, afterEach, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { Window } from "happy-dom";
+import { TestBrowser, DOM_GLOBALS } from "./helpers/browser";
 import { setLang } from "../src/i18n/index.ts";
 import { MotionComparison, timedMotionCommand } from "../src/lib/motion_comparison.ts";
 import {
@@ -13,33 +13,22 @@ import {
 } from "../src/lib/blockpad.ts";
 import type { GameContext, Stage } from "../src/types";
 
-let browser: Window;
+let browser: TestBrowser;
 let context: GameContext;
 let stage: Stage | undefined;
 let factory: Record<string, () => Stage>;
 let extraComparison: MotionComparison | undefined;
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 
 before(async () => {
-  browser = new Window({ url: "http://localhost/" });
-  for (const key of [
-    "window",
-    "document",
-    "navigator",
-    "localStorage",
+  browser = new TestBrowser({ url: "http://localhost/" });
+  browser.installGlobals([
+    ...DOM_GLOBALS,
     "Node",
-    "HTMLElement",
     "HTMLInputElement",
     "HTMLButtonElement",
     "Event",
     "MutationObserver",
-  ]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    Object.defineProperty(globalThis, key, {
-      configurable: true,
-      value: key === "window" ? browser : Reflect.get(browser, key),
-    });
-  }
+  ]);
   Object.defineProperty(browser.HTMLElement.prototype, "offsetParent", {
     configurable: true,
     get() {
@@ -85,11 +74,7 @@ afterEach(() => {
   extraComparison = undefined;
 });
 after(async () => {
-  await browser.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose();
 });
 function el<T extends HTMLElement = HTMLElement>(id: string): T {
   return document.getElementById(id) as T;

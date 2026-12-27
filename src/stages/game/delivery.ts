@@ -25,6 +25,7 @@ import { formatPose, formatTwist, formatSeconds } from "../../lib/hud";
 import { canMoveTo as inWalls } from "../../lib/walls";
 import { defineRos2Concept, state, topic } from "../../lib/ros2_concept";
 import { t, tx } from "../../i18n";
+import { timedGameStars } from "../../lib/game_stars";
 import { defineStage } from "../../core/stage_def";
 
 const ROBOT_R = 16;
@@ -149,7 +150,7 @@ export function makeDelivery(): Stage {
         g.sfx.deliver();
         g.shake(0.6);
         g.setStatus(t("delivery.status.complete"), "var(--ok)");
-        const stars = elapsed < 25 ? 3 : elapsed < 45 ? 2 : 1;
+        const stars = timedGameStars("delivery", elapsed);
         const stats =
           `Time      <b>${elapsed.toFixed(2)} s</b><br>` + `Distance  <b>${trail.length}</b> nodes`;
         const timeSeconds = elapsed;

@@ -1,6 +1,7 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
+import { timedLessonStars } from "../../lib/lesson_stars";
 import { lessonFlow } from "../../learning/lesson_flow";
 import { stageColor } from "../../lib/stage_colors";
 
@@ -106,7 +107,6 @@ export function makeIkReach(): Stage {
     if (edgeFlash > 0) edgeFlash = Math.max(0, edgeFlash - dt * 2);
     if (cleared) return;
 
-    elapsed += dt;
     armpad.poll();
     const k = g.keys;
 
@@ -129,6 +129,7 @@ export function makeIkReach(): Stage {
       g.sfx.click();
     }
     prevE = eNow;
+    if (elapsed > 0 || elbowUp || cursor.x !== HOME.x || cursor.y !== HOME.y) elapsed += dt;
 
     // ── Solve IK for the cursor, slew the arm toward it ──
     const sol = ik(cursor.x, cursor.y, elbowUp);
@@ -187,7 +188,7 @@ export function makeIkReach(): Stage {
 
   function finish() {
     cleared = true;
-    const stars = elapsed < 16 ? 3 : elapsed < 26 ? 2 : 1;
+    const stars = timedLessonStars("ik_reach", elapsed);
     g.setStatus(t("ik_reach.status.clear"), "var(--ok)");
     const jt = g.getBestTime("joint_teleop");
     const compare =

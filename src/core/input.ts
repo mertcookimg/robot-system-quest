@@ -6,12 +6,22 @@
 // "releasing" a key that the other still holds (e.g. keyboard W held while a
 // gamepad poll arrives that doesn't see the dpad pressed).
 
+import { createHeldKeys } from "../lib/touch_keys";
+
+const sources = createHeldKeys();
 const kbKeys = new Set<string>();
 const padKeys = new Set<string>();
 const merged = new Set<string>();
 
 export function getKeys(): ReadonlySet<string> {
   return merged;
+}
+
+/** Navigation and driving both need to know whether another device still
+ * owns a released key. Clear this state together with the drive keys. */
+export function updateKeySource(event: KeyboardEvent, key: string): boolean {
+  sources.update(event, key);
+  return sources.has(key);
 }
 
 export function setKbKey(key: string, held: boolean): void {
@@ -25,6 +35,7 @@ export function setPadKey(key: string, held: boolean): void {
 }
 
 export function clearKb(): void {
+  sources.clear();
   kbKeys.clear();
 }
 
@@ -33,8 +44,8 @@ export function clearPad(): void {
 }
 
 export function clearAll(): void {
-  kbKeys.clear();
-  padKeys.clear();
+  clearKb();
+  clearPad();
 }
 
 /** Recompute the public `keys` view. Must be called once per frame. */

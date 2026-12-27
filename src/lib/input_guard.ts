@@ -48,14 +48,20 @@ export function isStageSimulationPaused(): boolean {
 }
 
 /** Terminal controls capture player input while the simulation keeps running. */
-export function isStageInteractionBlocked(): boolean {
-  return (
+export function stageInputState(): "paused" | "inspecting" | "playing" {
+  if (isStageSimulationPaused()) return "paused";
+  if (
     stageInputSuppressed ||
-    isStageSimulationPaused() ||
     isTerminalFocused() ||
     isLearningSupportFocused() ||
-    !!document.getElementById("terminal-pad-palette")
-  );
+    document.getElementById("terminal-pad-palette")
+  )
+    return "inspecting";
+  return "playing";
+}
+
+export function isStageInteractionBlocked(): boolean {
+  return stageInputState() !== "playing";
 }
 
 /** Consume a UI dismissal for the entire update, including direct pad readers. */

@@ -4,52 +4,27 @@
 // actual stage and CSS imports; Happy DOM supplies events and HTML interfaces.
 import test, { after, afterEach, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { Window } from "happy-dom";
-import { createServer, type ViteDevServer } from "vite";
+import { TestBrowser, LAB_GLOBALS } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 import type { GameContext, Stage, TopicReading } from "../src/types";
-import { createReinforcementTrainer, RL_EPISODES } from "../src/lib/reinforcement_model";
+import { createReinforcementTrainer, RL_BONUS, RL_EPISODES } from "../src/lib/reinforcement_model";
 
-let browser: Window;
+let browser: TestBrowser;
 let server: ViteDevServer;
 let makeStage: () => Stage;
 let setLang: (lang: "ja" | "en") => void;
 let stage: Stage;
+let context: GameContext;
 let awardCalls: Array<{ stars: number; message: string }>;
 let statuses: string[];
 let canvasText: string[];
 let messages: { topic: string; msg: string; reading?: TopicReading }[];
 let scrolls = 0;
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 
 before(async () => {
-  browser = new Window({ url: "http://localhost/" });
-  for (const key of [
-    "window",
-    "document",
-    "navigator",
-    "localStorage",
-    "HTMLElement",
-    "HTMLButtonElement",
-    "HTMLInputElement",
-    "HTMLSelectElement",
-    "Event",
-    "MouseEvent",
-    "FocusEvent",
-    "KeyboardEvent",
-  ]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    Object.defineProperty(globalThis, key, {
-      configurable: true,
-      value: key === "window" ? browser : Reflect.get(browser, key),
-    });
-  }
-  server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  });
+  browser = new TestBrowser({ url: "http://localhost/" });
+  browser.installGlobals(LAB_GLOBALS);
+  server = await createTestServer();
   const module = await server.ssrLoadModule("/src/stages/lesson/reinforcement_learning.ts");
   makeStage = module.makeReinforcementLearning;
   setLang = (await server.ssrLoadModule("/src/i18n/index.ts")).setLang;
@@ -80,7 +55,7 @@ beforeEach(() => {
     },
   ) as unknown as CanvasRenderingContext2D;
   const noop = () => {};
-  const context = {
+  context = {
     canvas: document.getElementById("game") as HTMLCanvasElement,
     ctx: canvasContext,
     keys: new Set<string>(),
@@ -106,12 +81,7 @@ beforeEach(() => {
 afterEach(() => stage?.dispose());
 
 after(async () => {
-  await server?.close();
-  await browser?.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose(server);
 });
 
 const panel = () => document.querySelector<HTMLElement>(".reinforcement-lab")!;
@@ -234,6 +204,43 @@ test("only completed training and a fresh comparison publish policy and evaluati
   assert.equal(messages.length, count);
 });
 
+test("both comparison boards use the published policies and the localized result labels", () => {
+  completedExperiment();
+  click("change");
+  train();
+  compare();
+  const policies = payloads("/rl/policy");
+  assert.equal(policies.length, 2);
+  const symbols = policies.flatMap(({ grid }) =>
+    grid
+      .split("/")
+      .flatMap((row, y) =>
+        Array.from(row, (symbol, x) =>
+          x === RL_BONUS.x && y === RL_BONUS.y ? "★" : symbol,
+        ).filter((symbol) => symbol !== "G" && symbol !== "#"),
+      ),
+  );
+  canvasText = [];
+  stage.draw();
+  assert.deepEqual(
+    canvasText.filter((text) => /^[↑→↓←★]$/.test(text)),
+    ["★", "★"],
+  );
+  click("details");
+  for (const lang of ["en", "ja"] as const) {
+    setLang(lang);
+    canvasText = [];
+    stage.draw();
+    assert.deepEqual(
+      canvasText.filter((text) => /^[↑→↓←★]$/.test(text)),
+      symbols,
+    );
+    const headings = Array.from(element("cards").querySelectorAll("h4"), (h) => h.textContent);
+    assert.deepEqual(headings, lang === "en" ? ["Previous", "Current"] : ["前回", "今回"]);
+    for (const heading of headings) assert.ok(canvasText.includes(heading!));
+  }
+});
+
 test("600 trials finish within 2.1 simulated seconds and all three results appear immediately", () => {
   assert.equal(visible(button("train")), true);
   assert.equal(visible(button("compare")), false);
@@ -252,7 +259,7 @@ test("600 trials finish within 2.1 simulated seconds and all three results appea
   assert.match(element("reflection").textContent!, /Not always/);
   click("finish");
   assert.equal(awardCalls.length, 1);
-  assert.equal(awardCalls[0].stars, 3);
+  assert.equal(awardCalls[0].stars, 1);
   frames(10);
   button("finish").click();
   assert.equal(awardCalls.length, 1);
@@ -273,6 +280,56 @@ test("the default preview ends after a short first-start excerpt without playing
   frames(100);
   assert.ok(canvasText.includes("Same start 1 / 3"));
   assert.equal(element("cards").textContent, results);
+});
+
+function previewPositions() {
+  const positions: [number, number][] = [];
+  context.ctx.translate = (x, y) => {
+    // Exclude the robot sprite's local vertical bob.
+    if (x !== 0) positions.push([x, y]);
+  };
+  stage.draw();
+  assert.equal(positions.length, 2);
+  return positions;
+}
+
+test("pausing a preview freezes the exact position between moves", () => {
+  train();
+  click("compare");
+  const start = previewPositions();
+  stage.update(0.1);
+  const moving = previewPositions();
+  assert.notDeepEqual(moving, start);
+  click("pause");
+  assert.deepEqual(previewPositions(), moving);
+  frames(4);
+  assert.deepEqual(previewPositions(), moving);
+  click("pause");
+  assert.deepEqual(previewPositions(), moving);
+  stage.update(0.05);
+  assert.notDeepEqual(previewPositions(), moving);
+});
+
+test("changing preview speed scales only subsequent updates", () => {
+  train();
+  click("compare");
+  stage.update(0.1);
+  stage.update(0.05);
+  const normal = previewPositions();
+  click("show-results");
+  click("details");
+  click("replay");
+  stage.update(0.1);
+  const moving = previewPositions();
+  const speed = element<HTMLSelectElement>("speed");
+  speed.value = "0.5";
+  speed.dispatchEvent(new Event("change"));
+  assert.deepEqual(previewPositions(), moving);
+  stage.update(0.1);
+  assert.deepEqual(previewPositions(), normal);
+  speed.value = "2";
+  speed.dispatchEvent(new Event("change"));
+  assert.deepEqual(previewPositions(), normal);
 });
 
 test("only starting training or a preview reveals an offscreen board", () => {
@@ -352,7 +409,7 @@ test("lesson completion is available while the optional preview is still playing
   assert.equal(visible(button("show-results")), true);
   click("finish");
   assert.equal(awardCalls.length, 1);
-  assert.equal(awardCalls[0].stars, 3);
+  assert.equal(awardCalls[0].stars, 1);
   assert.equal(visible(button("show-results")), false);
 });
 
@@ -378,10 +435,55 @@ test("changing rewards and retraining remove stale comparison details and compar
   assert.match(element("score-note").textContent!, /scores cannot be directly ranked/);
   assert.match(element("result-note").textContent!, /back and forth to the star/);
   click("finish");
+  assert.equal(awardCalls[0].stars, 2);
   assert.equal(
     awardCalls.length,
     1,
     "Failure to reach the goal must not prevent lesson completion",
+  );
+});
+
+test("repeated reflections add only one star and a comparison of reward rules adds another", () => {
+  completedExperiment();
+  click("details");
+  click("depends");
+  click("depends");
+  assert.match(button("finish").textContent!, /★2/);
+  click("change");
+  completedExperiment();
+  assert.match(button("finish").textContent!, /★3/);
+  click("reset");
+  click("undo");
+  click("finish");
+  assert.deepEqual(
+    awardCalls.map((entry) => entry.stars),
+    [3],
+  );
+});
+
+test("correcting a wrong reflection keeps two stars until a new attempt", () => {
+  completedExperiment();
+  click("details");
+  click("always");
+  click("depends");
+  assert.match(button("finish").textContent!, /★2/);
+  click("change");
+  completedExperiment();
+  assert.match(element("reflection").textContent!, /Reset/);
+  assert.match(button("finish").textContent!, /★2/);
+  click("reset");
+  click("undo");
+  assert.match(button("finish").textContent!, /★2/);
+  click("reset");
+  completedExperiment();
+  click("details");
+  click("depends");
+  click("change");
+  completedExperiment();
+  click("finish");
+  assert.deepEqual(
+    awardCalls.map((entry) => entry.stars),
+    [3],
   );
 });
 
@@ -467,6 +569,24 @@ test("reset during playback restores the already-computed results without restar
   assert.equal(visible(button("show-results")), false);
   assert.equal(visible(button("compare")), false);
   assert.equal(visible(button("finish")), true);
+});
+
+test("re-entering the cached stage starts fresh without undoing the previous visit", () => {
+  completedExperiment();
+  stage.dispose();
+  stage.init(context);
+  assert.equal(visible(button("train")), true);
+  assert.equal(visible(button("undo")), false);
+  assert.equal(visible(element("learning")), false);
+  assert.equal(visible(element("results")), false);
+  assert.equal(element("cards").textContent, "");
+  assert.equal(visible(button("finish")), false);
+
+  train();
+  click("reset");
+  click("undo");
+  assert.equal(visible(button("compare")), true);
+  assert.equal(visible(element("results")), false);
 });
 
 test("dispose removes the panel and unregisters language and blur reactions", () => {

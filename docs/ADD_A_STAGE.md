@@ -2,6 +2,8 @@
 
 Each stage has a TypeScript entry point in `src/stages/game/` or `src/stages/lesson/`.
 Keep reusable controls, simulation logic, and learning models in `src/lib/`.
+See [Maintaining Robot System Quest](ARCHITECTURE.md) for module responsibilities,
+state lifetimes, and focused tests.
 
 The playable app reads generated stage listings and uses Vite's lazy `import.meta.glob` to
 load the selected stage. Each file's `defineStage()` manifest registers its mode, display order,
@@ -35,12 +37,13 @@ src/stages/lesson/pid_tuning.ts
 - Game: introduces a concept through play or a mission.
 - Lesson: explains a concept through interaction, comparison, construction, or observation.
 - The filename and `Stage.id` must match and use lowercase snake_case. IDs must be unique.
-- Keep helper files outside these directories: the README generator treats each `.ts` file as a stage.
-- Do not nest stage entry points in subdirectories; the runtime glob recurses, but the README generator does not.
+- Keep helper files outside these directories. The collector treats each `.ts` file as a stage.
+- Put stage files directly under their mode directory. The collector validates the same paths used by the runtime loader.
 
-The README generator currently parses source text. Keep `id: "...",` followed by
-`name: "...",` on the next line, using literal double-quoted strings. Keep `mode` and
-`order` as literals in the `defineStage()` call as well.
+Both generators evaluate the exported manifests. Property order, formatting, and the
+choice of a literal or a translated getter do not affect registration. Use a finite,
+positive `order` unique within its mode. The README uses the English `ros2.title`
+and falls back to the English stage name.
 
 ## 2. Implement `Stage`
 
@@ -192,15 +195,29 @@ setup, event registration, and work that needs `GameContext` until `init()`. Met
 readable and serializable before initialization because the Guide generator evaluates it then.
 Do not resolve manifest-owned `t()` strings in the factory before `defineStage()` registers them.
 
-Stage instances are reused across visits. Save the context before calling `reset()` and make
-`dispose()` safe even if the instance has not been initialized. Restore any changed canvas
+Stage instances are reused across visits. Save the context before calling `reset()`. If
+`init()` throws, the [stage manager](../src/core/stage_manager.ts) calls `dispose()` before
+offering Retry. Make cleanup safe for partial initialization. Restore any changed canvas
 dimensions, layout, language subscriptions, and global listeners when leaving a stage.
+An import failure before `init()` starts requires no stage cleanup.
 
 The shell pauses `update()` while a menu or lesson/help/completion dialog is open,
 and while the page is inactive. Terminal controls and the command palette keep `update()`
 running with stage inputs neutral. `draw()` can still run while paused, so keep simulation changes in `update()`.
 Use `g.setTimeout()` for delayed stage actions; the shell cancels these callbacks on reset or
 stage change. Set your own `cleared` flag before calling `g.awardStars()` to avoid repeated awards.
+
+Define a one-star success condition and two higher goals in the appropriate module under
+`src/lib/` (`game_stars.ts`, `lesson_stars.ts`, `guided_stars.ts` or `lab_stars.ts`).
+Keep the grading function and both languages' goal labels together. The stage checks
+success before awarding stars. A failed attempt should stay playable or trigger a retry.
+The shared [star goals](../src/lib/star_goals.ts) supply the opening instructions, Guide
+and results. Test both sides of each threshold and run [the catalog check](../tests/star_goals.test.ts).
+
+For three stars, try an optimized route with the supported player controls. Verify the
+target in the browser with a small margin for frame timing and repeat randomized tasks
+with different starts. A lesson can use accuracy or a controlled comparison instead of
+speed. Start the clock at the action being graded so players can read the instructions.
 
 For a timed ranking, pass `{ timeSeconds: completedTime }` as the result options. Capture that
 number when the attempt finishes, before any delayed callback, and include penalties if they
@@ -329,7 +346,7 @@ Run `npm run gen:guide` after editing stage metadata. It evaluates the manifests
 and English and writes two catalogs:
 
 - [`src/guide/stages.generated.json`](../src/guide/stages.generated.json) contains `StageMeta`, mode, derived lesson number, and diagram. `lessonModal` belongs to the in-game briefing and is not copied into this catalog.
-- [`src/core/stages.generated.json`](../src/core/stages.generated.json) contains only IDs, modes, ordering, and bilingual names and lesson labels. Runtime menus use it before stage implementations load.
+- [`src/core/stages.generated.json`](../src/core/stages.generated.json) contains IDs, modes, ordering, local multiplayer flags, and bilingual names and lesson labels. Runtime menus use it before stage implementations load.
 
 [`src/guide/stages.ts`](../src/guide/stages.ts) exposes the catalog to the Guide. Do not import
 playable stage factories, `stage_collect`, or model weights into Guide code. The Vite build
@@ -341,8 +358,8 @@ metadata-only types are suitable for Guide animations.
 | File                                                    | What to add or update                                                                                                    |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | [`src/guide/content.ts`](../src/guide/content.ts)       | Bilingual card actions, overview, learning goals, steps, exercise, and insight via `guideCopyFor()` / `cardPreviewFor()` |
-| [`src/guide/card_demos.ts`](../src/guide/card_demos.ts) | Lightweight card animation; include new Lesson IDs in `LESSON_IDS` for Lesson styling                                    |
-| [`src/core/lesson_demo.ts`](../src/core/lesson_demo.ts) | Game detail animation in `STAGE_DEMO`                                                                                    |
+| [`src/guide/lab_guides.ts`](../src/guide/lab_guides.ts) | Full bilingual article and card action for a mini lab |
+| [`src/guide/preview_games.ts`](../src/guide/preview_games.ts) and [`preview_lessons.ts`](../src/guide/preview_lessons.ts) | Register the renderer in the matching preview map. Picker cards and detail previews share it. |
 | Stage manifest's `diagram`                              | SVG shown in Lesson details                                                                                              |
 
 Generic copy, diagrams, and animations are available as fallbacks. Check that they actually
@@ -396,19 +413,24 @@ them in `dispose()` to restore the shared shell.
 
 ### Two-player games
 
-Use [`src/lib/two_player.ts`](../src/lib/two_player.ts) for separate player inputs:
+Create one `match` with [`makeMatchControls(stageId, options)`](../src/lib/match_controls.ts)
+in the stage factory. Call `match.init(g, reset)` in `init()` and `match.dispose()` in
+`dispose()`. It owns the settings panel and keyboard listeners throughout both 1P and 2P.
+Set `localMultiplayer: true` in the game's `defineStage` declaration. Run `npm run gen:guide`
+to include the menu badge in the lightweight catalog before any stage code loads.
 
-- Player 1: gamepad 1 or `WASD`; action with `A` / `X` on the pad or `E` / `Space` on the keyboard.
-- Player 2: gamepad 2 or arrow keys; action with `A` / `X` on the pad or `Enter` on the keyboard.
-- Boost: shoulder button or trigger; left `Shift` / `X` for Player 1 and right `Shift` for Player 2.
+In `update()`, call `match.pollToggle()` before reading `match.pollP1()`. When
+`match.twoPlayers` is true, read Player 2 with
+[`twoPlayer.pollP2()`](../src/lib/two_player.ts). The controls use these bindings.
 
-Call `setActive(true)` when entering two-player mode and `setActive(false)` when leaving it
-or disposing the stage. Reset button-edge state on restart as in the reference games, and
-update the observable graph when a second player is added or removed.
+- Player 1 uses gamepad 1 or `WASD`, with `A` / `X` on the pad or `E` / `Space` on the keyboard.
+- Player 2 uses gamepad 2 or the arrow keys, with `A` / `X` on the pad or `Enter` on the keyboard.
+- Both can boost with a shoulder button or trigger. Keyboard controls use left `Shift` / `X`
+  for Player 1 and right `Shift` for Player 2.
 
-A two-player match is not a single-player run. Pass `{ record: false }` to `g.showClear()` or
-`g.awardStars()` for its result so the match time, ghost and stars are not saved as Player 1's
-record.
+Call `twoPlayer.resetEdges()` on restart and update the observable graph when a second
+player joins or leaves. Pass `{ record: false }` to `g.showClear()` or `g.awardStars()`
+for local 2P results to keep single-player times, ghosts and stars separate.
 
 ## Shared modules and reference stages
 
@@ -418,9 +440,10 @@ Reuse existing modules where they provide the required behavior:
 | ----------------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | `lib/draw.ts`, `lib/hud.ts`                                                   | Shared drawing and pose, Twist, and time formatting                |
 | `lib/walls.ts`, `lib/trail.ts`, `lib/particles.ts`                            | Collision checks, paths, and effects                               |
-| `lib/start_drag.ts`                                                           | START movement for Feedforward / Feedback stages                   |
+| `lib/triangle_course.ts`                                                      | Shared starting pose, triangle drawing and completion checks       |
 | `lib/camera_mission.ts`                                                       | Shared camera Lesson behavior                                      |
 | `lib/arm.ts`                                                                  | Arm kinematics and rendering data                                  |
+| [`lib/imitation/`](../src/lib/imitation/)                                       | Imitation lab state, comparisons, controls, and rendering           |
 | `lib/imitation_data.ts`, `lib/imitation_model.ts`, `lib/imitation_visuals.ts` | Demonstration data, behavior-cloning model, and shared lab visuals |
 | `lib/reinforcement_model.ts`                                                  | Reinforcement-learning simulation and policy                       |
 | `lib/vla_model.ts`, `lib/world_model.ts`                                      | VLA and world-model inference / experiment logic                   |
@@ -479,7 +502,8 @@ physical controller drivers, so start `npm run dev` and verify:
 - Help, menus, completion dialogs, and an inactive window pause the simulation. Terminal controls and the command palette keep it running with stage inputs neutral; releasing focus or refocusing the window does not replay a held action.
 - Declared topics and terminal observations match real stage interactions, including final results and player-mode changes.
 - Lesson briefings, Japanese display labels, Guide copy, diagrams, and animations explain the activity in both languages.
-- Instructions, controls, results, and completion actions remain visible at narrow and wide widths (for example 375, 768, and 1280 px).
+- Check instructions, controls, results, and completion actions in portrait (320×568 and 390×844), landscape (568×320 and 667×375), tablet (768×1024), and desktop (1366×768) layouts. Rotate back to portrait with the touchpad active and check that the board does not cover it.
+- Switch languages with a Guide video chapter selected, then use browser history. Check the chapter, labels, and destination links. With reduced motion enabled, verify that Home previews still reflect color and theme changes.
 
 ## How automatic registration works
 
@@ -489,8 +513,12 @@ physical controller drivers, so start `npm run dev` and verify:
 | [`src/core/stages.generated.json`](../src/core/stages.generated.json) | Supplies IDs, modes, ordering, and bilingual names and lesson labels for menus |
 | [`src/core/stage_collect.ts`](../src/core/stage_collect.ts)         | Eagerly imports all playable modules for catalog generation and tests |
 | [`src/core/stage_def.ts`](../src/core/stage_def.ts)                 | Registers stage loaders and loaded manifests, translations, and diagrams |
+| [`src/core/stage_manager.ts`](../src/core/stage_manager.ts)         | Coordinates stage loading, initialization, cleanup, and retry        |
+| [`src/core/completion.ts`](../src/core/completion.ts)               | Records stars, timed rankings and best replays for eligible attempts |
 | [`src/core/modes.ts`](../src/core/modes.ts)                         | Builds the runtime Game / Lesson lists                             |
-| [`scripts/gen-stage-list.mjs`](../scripts/gen-stage-list.mjs)       | Validates IDs/orders and generates the README stage tables         |
+| [`src/core/stage_files.ts`](../src/core/stage_files.ts) | Validates IDs, file paths and orders before generation |
+| [`scripts/read-stage-catalog.mjs`](../scripts/read-stage-catalog.mjs) | Evaluates the stage definitions for each requested language |
+| [`scripts/gen-stage-list.mjs`](../scripts/gen-stage-list.mjs)       | Generates the README tables from the English stage metadata         |
 | [`scripts/gen-guide-catalog.mjs`](../scripts/gen-guide-catalog.mjs) | Evaluates manifests in both languages and generates both JSON catalogs |
 | [`src/guide/stages.ts`](../src/guide/stages.ts)                     | Reads the generated catalog without loading playable stages        |
 

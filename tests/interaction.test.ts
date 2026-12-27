@@ -5,12 +5,11 @@
 // physical controller drivers are outside this deterministic integration test.
 import test, { after, afterEach, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { Window } from "happy-dom";
-import { createServer, type ViteDevServer } from "vite";
+import { TestBrowser, SHELL_GLOBALS, loadPageBody } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 import type { Stage } from "../src/types";
 
-let browser: Window;
+let browser: TestBrowser;
 let server: ViteDevServer;
 let input: typeof import("../src/core/input");
 let twoPlayer: typeof import("../src/lib/two_player");
@@ -47,63 +46,23 @@ let canvasUps = 0;
 let canvasLeaves = 0;
 let rafId = 0;
 const raf = new Map<number, FrameRequestCallback>();
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 
 before(async () => {
-  browser = new Window({ url: "http://localhost/" });
-  for (const key of [
-    "window",
-    "document",
-    "navigator",
-    "history",
-    "localStorage",
-    "Element",
-    "HTMLElement",
-    "HTMLButtonElement",
-    "HTMLInputElement",
-    "HTMLSelectElement",
-    "HTMLCanvasElement",
-    "Event",
-    "CustomEvent",
-    "MouseEvent",
-    "FocusEvent",
-    "KeyboardEvent",
-    "MutationObserver",
-    "IntersectionObserver",
-    "ResizeObserver",
-    "DOMRect",
-    "getComputedStyle",
-    "matchMedia",
-    "requestAnimationFrame",
-    "cancelAnimationFrame",
-  ]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    let value = key === "window" ? browser : Reflect.get(browser, key);
-    if (["getComputedStyle", "matchMedia"].includes(key)) value = value.bind(browser);
-    if (key === "requestAnimationFrame")
-      value = (callback: FrameRequestCallback) => {
-        const id = ++rafId;
-        raf.set(id, callback);
-        return id;
-      };
-    if (key === "cancelAnimationFrame") value = (id: number) => raf.delete(id);
-    Object.defineProperty(globalThis, key, { configurable: true, value });
-  }
+  browser = new TestBrowser({ url: "http://localhost/" });
+  browser.installGlobals([...SHELL_GLOBALS, "FocusEvent"], {
+    requestAnimationFrame: (callback: FrameRequestCallback) => {
+      const id = ++rafId;
+      raf.set(id, callback);
+      return id;
+    },
+    cancelAnimationFrame: (id: number) => raf.delete(id),
+  });
   Object.defineProperty(document, "hidden", { configurable: true, get: () => pageHidden });
   Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => pads });
   Object.defineProperty(navigator, "maxTouchPoints", { configurable: true, value: 1 });
-  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  document.body.innerHTML = html
-    .match(/<body[^>]*>([\s\S]*?)<\/body>/i)![1]
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+  await loadPageBody();
   localStorage.setItem("robot_audio", "off");
-  server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  });
+  server = await createTestServer();
   ui = (await server.ssrLoadModule("/src/core/dom.ts")).ui;
   input = (await server.ssrLoadModule("/src/core/input.ts")) as typeof input;
   twoPlayer = (await server.ssrLoadModule("/src/lib/two_player.ts")) as typeof twoPlayer;
@@ -182,8 +141,6 @@ before(async () => {
     resetCurrentStage() {
       restarts++;
     },
-    startGame() {},
-    restartFromAllClear() {},
   });
   lesson = (await server.ssrLoadModule("/src/core/lesson_modal.ts")) as typeof lesson;
   lesson.setupLessonModal(
@@ -193,7 +150,7 @@ before(async () => {
   );
   help.setupHelp();
   const gamepad = await server.ssrLoadModule("/src/core/gamepad.ts");
-  gamepad.setupGamepad({ startGame() {}, resetCurrentStage() {} });
+  gamepad.setupGamepad({ resetCurrentStage() {} });
   const touchpad = await server.ssrLoadModule("/src/lib/touchpad.ts");
   touchpad.setupTouchpad();
   const canvasTouch = await server.ssrLoadModule("/src/lib/canvas_touch.ts");
@@ -260,12 +217,7 @@ afterEach(() => {
 });
 
 after(async () => {
-  await server.close();
-  await browser.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose(server);
 });
 
 test("gamepad directions scroll long guides and help without moving the stage", async () => {
@@ -701,6 +653,45 @@ test("releasing Cmd drops drive keys whose keyup macOS never sends", () => {
   input.syncKeys();
   assert.equal(input.getKeys().has("d"), false);
   assert.equal(twoPlayer.pollP1().right, false);
+});
+
+test("confirming a menu cannot also trigger a match action, even on key repeat", () => {
+  for (const [value, poll] of [
+    [" ", twoPlayer.pollP1],
+    ["Enter", twoPlayer.pollP2],
+  ] as const) {
+    menu.openMenu();
+    assert.equal(key(value).defaultPrevented, true);
+    assert.equal(menu.isOpen(), false);
+    assert.equal(poll().action, false, "The menu owns the dismissal key");
+    ui.canvas.dispatchEvent(
+      new KeyboardEvent("keydown", { key: value, bubbles: true, repeat: true }),
+    );
+    assert.equal(poll().action, false, "Holding the dismissal key cannot trigger an action");
+    key(value, "keyup");
+    key(value);
+    assert.equal(poll().actionEdge, true, "A fresh key press still controls the player");
+    key(value, "keyup");
+  }
+});
+
+test("match shortcuts are owned by the mounted match and ignore repeats and browser shortcuts", () => {
+  const toggle = (options: KeyboardEventInit = {}) =>
+    ui.canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true, ...options }));
+  toggle();
+  assert.equal(twoPlayer.pollToggleEdge(), true);
+  assert.equal(twoPlayer.pollToggleEdge(), false);
+  for (const modifier of ["ctrlKey", "metaKey", "altKey", "repeat"]) {
+    toggle({ [modifier]: true });
+    assert.equal(twoPlayer.pollToggleEdge(), false, modifier);
+  }
+  toggle();
+  twoPlayer.setActive(false);
+  toggle();
+  twoPlayer.setActive(true);
+  assert.equal(twoPlayer.pollToggleEdge(), false, "Queued toggles cannot cross a stage change");
+  toggle();
+  assert.equal(twoPlayer.pollToggleEdge(), true);
 });
 
 test("focused stage buttons retain Space and Enter without triggering direct player actions", () => {
@@ -1150,6 +1141,13 @@ test("Select closes the stage menu without leaking held Start into block-program
     pad([9]); // Release Select; keep Start held while control returns to the editor.
     gamepad.poll();
     assert.equal(rows(), 2, "Holding Start after dismissal must remain consumed");
+
+    menu.openMenu();
+    gamepad.poll();
+    key("Escape");
+    assert.equal(menu.isOpen(), false);
+    gamepad.poll();
+    assert.equal(rows(), 2, "Closing with the keyboard also preserves held Start");
 
     pad();
     gamepad.poll();
@@ -1776,4 +1774,116 @@ test("releasing panel inputs inside Help makes the first returning press fresh",
     overlayPad.unregisterOverlayPad();
     panel.remove();
   }
+});
+
+test("a held menu shortcut stays consumed through open and close", async () => {
+  const gamepad = await server.ssrLoadModule("/src/core/gamepad.ts");
+  pad([8]);
+  gamepad.poll();
+  assert.equal(menu.isOpen(), true);
+  gamepad.poll();
+  assert.equal(menu.isOpen(), true);
+  pad();
+  gamepad.poll();
+  pad([8]);
+  gamepad.poll();
+  gamepad.poll();
+  assert.equal(menu.isOpen(), false);
+});
+
+test("disconnecting a second controller cannot replay the first controller's held Select", async () => {
+  const gamepad = await server.ssrLoadModule("/src/core/gamepad.ts");
+  const first = pad([8]);
+  const second = { ...first, index: 1 };
+  pads = [first, second];
+  gamepad.poll();
+  assert.equal(menu.isOpen(), true);
+  pads = [first, null];
+  window.dispatchEvent(Object.assign(new Event("gamepaddisconnected"), { gamepad: second }));
+  gamepad.poll();
+  assert.equal(menu.isOpen(), true);
+  pad();
+  gamepad.poll();
+  pad([8]);
+  gamepad.poll();
+  assert.equal(menu.isOpen(), false);
+});
+
+test("losing the gamepad releases drive keys even before a disconnect event", async (t) => {
+  const gamepad = await server.ssrLoadModule("/src/core/gamepad.ts");
+  const blockpad = await server.ssrLoadModule("/src/lib/blockpad.ts");
+  blockpad.setBlockpadGamepadDisabled(true);
+  t.after(() => blockpad.setBlockpadGamepadDisabled(false));
+  nav.deactivateNavpad();
+  pad([12]);
+  gamepad.poll();
+  input.syncKeys();
+  assert.equal(input.getKeys().has("w"), true);
+  pads = [null];
+  gamepad.poll();
+  input.syncKeys();
+  assert.equal(input.getKeys().has("w"), false, "Missing controllers cannot leave drive keys held");
+
+  const stick = pad([], [0, -1]);
+  pads = [{ ...stick, buttons: [] }];
+  gamepad.poll();
+  input.syncKeys();
+  assert.equal(input.getKeys().has("w"), true);
+  pads = [];
+  gamepad.poll();
+  input.syncKeys();
+  assert.equal(input.getKeys().has("w"), false, "An axes-only controller also releases drive keys");
+});
+
+test("a held dialog direction moves once, and a fresh press works on the next result", async () => {
+  const gamepad = await server.ssrLoadModule("/src/core/gamepad.ts");
+  const show = () =>
+    clear.show(1, "", { current, stages: [current], onRenderSelector() {} }, { record: false });
+  show();
+  pad([14]);
+  gamepad.poll();
+  assert.equal(document.activeElement, ui.restartBtn);
+  pad([], [-1, 0]);
+  gamepad.poll();
+  assert.equal(document.activeElement, ui.restartBtn, "D-pad and stick hold the same direction");
+  clear.close();
+  pad();
+  gamepad.poll();
+  show();
+  pad([14]);
+  gamepad.poll();
+  assert.equal(document.activeElement, ui.restartBtn);
+});
+
+test("a press held through loading must not act on a newly mounted settings panel", async (t) => {
+  const gamepad = await server.ssrLoadModule("/src/core/gamepad.ts");
+  const blockpad = await server.ssrLoadModule("/src/lib/blockpad.ts");
+  const overlay = await server.ssrLoadModule("/src/lib/overlaypad.ts");
+  const panel = document.createElement("div");
+  const button = document.createElement("button");
+  panel.append(button);
+  for (const el of [panel, button])
+    Object.defineProperty(el, "offsetParent", { value: document.body });
+  const click = t.mock.fn();
+  button.addEventListener("click", click);
+  blockpad.setBlockpadGamepadDisabled(true);
+  t.after(() => {
+    document.body.classList.remove("stage-loading");
+    blockpad.setBlockpadGamepadDisabled(false);
+    overlay.unregisterOverlayPad(panel);
+    panel.remove();
+  });
+  document.body.classList.add("stage-loading");
+  pad([0]);
+  gamepad.poll();
+  document.body.classList.remove("stage-loading");
+  ui.stageOverlay.append(panel);
+  overlay.registerOverlayPad(panel);
+  gamepad.poll();
+  assert.equal(click.mock.callCount(), 0);
+  pad();
+  gamepad.poll();
+  pad([0]);
+  gamepad.poll();
+  assert.equal(click.mock.callCount(), 1);
 });

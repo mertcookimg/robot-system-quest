@@ -3,26 +3,8 @@
 
 import { cssStageColor } from "./stage_colors";
 
-// Generic toggle button helper for the block-editor's `.be-actions` row.
-// Used for stage-specific modes like Practice / Mission, or any other
-// 2-state switch the stage wants to expose.
-//
-// Usage:
-//   const t = setupModeToggle("be-practice", {
-//     onLabel:  "🔄 PRACTICE (RT)",
-//     offLabel: "🎯 MISSION (RT)",
-//     onColor:  "var(--accent)",
-//     offColor: "",
-//     onTitle:  "Practice mode — no clear screen",
-//     offTitle: "Mission mode — clear when conditions are met",
-//     onChange: (active) => { practiceMode = active; },
-//   });
-//   ...
-//   t.dispose();
-
+// The block editor routes RT to the practice toggle in both triangle lessons.
 export interface ModeToggleOptions {
-  /** Button id used by blockpad shortcuts (expected: RT=be-practice, LT=be-move-start). */
-  // (handled via positional arg)
   onLabel: string;
   offLabel: string;
   onTitle?: string;
@@ -41,14 +23,13 @@ export interface ModeToggleOptions {
 
 export interface ModeToggleHandle {
   isActive(): boolean;
-  setActive(v: boolean): void;
   dispose(): void;
 }
 
 export function setupModeToggle(buttonId: string, opts: ModeToggleOptions): ModeToggleHandle {
   const actions = document.querySelector(".be-actions");
   if (!actions) {
-    return { isActive: () => false, setActive: () => {}, dispose: () => {} };
+    return { isActive: () => false, dispose: () => {} };
   }
   let btn = actions.querySelector<HTMLButtonElement>(`#${buttonId}`);
   if (!btn) {
@@ -87,12 +68,6 @@ export function setupModeToggle(buttonId: string, opts: ModeToggleOptions): Mode
 
   return {
     isActive: () => active,
-    setActive: (v: boolean) => {
-      if (active === v) return;
-      active = v;
-      refresh();
-      opts.onChange?.(active);
-    },
     dispose: () => {
       if (btn?.parentNode) btn.parentNode.removeChild(btn);
       btn = null;

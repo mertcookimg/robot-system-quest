@@ -1,6 +1,7 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
+import { timedLessonStars } from "../../lib/lesson_stars";
 import { stageColor } from "../../lib/stage_colors";
 import { theme } from "../../core/theme";
 
@@ -77,6 +78,7 @@ export function makeObjectDetection(): Stage {
   let program: Block[] = [];
   let isRunning = false;
   let elapsed = 0;
+  let driveTime = 0;
   let pubAcc = 0;
   let runCount = 0;
   let cleared = false;
@@ -104,7 +106,7 @@ export function makeObjectDetection(): Stage {
 
   function reset() {
     mission.reset();
-    elapsed = 0;
+    elapsed = driveTime = 0;
     pubAcc = 0;
     cleared = false;
     isRunning = false;
@@ -396,7 +398,7 @@ export function makeObjectDetection(): Stage {
   function onRun() {
     runCount++;
     mission.resetRun();
-    elapsed = 0;
+    elapsed = driveTime = 0;
     pubAcc = 0;
     cleared = false;
     isRunning = true;
@@ -439,6 +441,7 @@ export function makeObjectDetection(): Stage {
       g.setStatus(t("object_detection.run_msg2"), "var(--accent)");
     }
     if (isRunning) elapsed += dt;
+    if (v !== 0 || w !== 0) driveTime += dt;
     g.ghost.recordPose(elapsed, robot.x, robot.y, robot.theta);
 
     runPipeline();
@@ -473,9 +476,10 @@ export function makeObjectDetection(): Stage {
         setStatusBadge("success", "success");
         g.shake(0.4);
         particles.burst(robot.x, robot.y, COLORS.OK, 36);
-        const stars = elapsed < 30 ? 3 : elapsed < 50 ? 2 : 1;
+        const stars = timedLessonStars("object_detection", driveTime);
         const stats =
           `Time   <b>${elapsed.toFixed(2)} s</b><br>` +
+          `Drive <b>${driveTime.toFixed(2)} s</b><br>` +
           `objects <b>${mission.capturedCount()} / ${OBJECTS.length}</b><br>` +
           `model  <b>${MODELS[lastModel]}</b><br>` +
           `threshold <b>${lastThreshold.toFixed(2)}</b>`;

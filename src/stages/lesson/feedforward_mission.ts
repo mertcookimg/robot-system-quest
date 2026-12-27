@@ -1,6 +1,7 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
+import { missionStars } from "../../lib/lesson_stars";
 import { stageColor } from "../../lib/stage_colors";
 import { theme, themeColor } from "../../core/theme";
 
@@ -230,7 +231,7 @@ export function makeFeedforwardMission(): Stage {
       g.shake(0.5);
       particles.burst(robot.x, robot.y, COLORS.OK, 36);
       const blockCount = runtime.length;
-      const stars = blockCount <= 5 ? 3 : blockCount <= 8 ? 2 : 1;
+      const stars = missionStars(blockCount, elapsed);
       const stats =
         `Blocks    <b>${blockCount}</b><br>` + `Time      <b>${elapsed.toFixed(2)} s</b>`;
       const timeSeconds = elapsed;

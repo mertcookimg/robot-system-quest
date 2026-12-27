@@ -10,11 +10,7 @@ import * as topicMonitor from "./topic_monitor";
 import * as ambient from "./ambient";
 import * as crash from "./crash";
 import * as stageManager from "./stage_manager";
-import {
-  isStageInteractionBlocked,
-  isStageSimulationPaused,
-  withStageInputSuppressed,
-} from "../lib/input_guard";
+import { stageInputState, withStageInputSuppressed } from "../lib/input_guard";
 import { releaseStageInputs } from "./input_reset";
 import { beginCanvasReadoutFrame, endCanvasReadoutFrame } from "../lib/canvas_readout";
 import { ui } from "./dom";
@@ -34,28 +30,19 @@ export function startLoop(): void {
     // Wrap stage ticks in try/catch — a single throwing stage shouldn't
     // freeze the canvas or desync overlays. The rAF is requeued either way.
     try {
-      const wasGated = isStageInteractionBlocked();
-      const wasPaused = isStageSimulationPaused();
-      gamepad.poll(dt);
+      const before = stageInputState();
+      const pad = gamepad.poll(dt);
 
-      // A press used to close a dialog is consumed for this whole frame.
-      const gated = wasGated || isStageInteractionBlocked();
-      const paused = wasPaused || isStageSimulationPaused();
+      // Only a pad action can change the active UI during this synchronous poll.
+      // A press used to close a dialog is consumed for the whole frame.
+      const after = pad ? stageInputState() : before;
+      const gated = before !== "playing" || after !== "playing";
+      const paused = before === "paused" || after === "paused";
       if (gated) releaseStageInputs();
 
       // Navpad runs even with no gamepad (keyboard-only). Polled outside
       // gamepad.poll() so it gets called every frame.
-      if (!gated && isNavpadActive()) {
-        const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-        let pad: Gamepad | null = null;
-        for (const p of pads) {
-          if (p) {
-            pad = p;
-            break;
-          }
-        }
-        pollNavpad(pad, dt);
-      }
+      if (!gated && isNavpadActive()) pollNavpad(pad, dt);
 
       input.syncKeys();
 

@@ -3,33 +3,27 @@
 
 import test, { after, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { Window } from "happy-dom";
-import { createServer, type ViteDevServer } from "vite";
+import { TestBrowser } from "./helpers/browser";
+import { createTestServer, type ViteDevServer } from "./helpers/vite";
 
-let browser: Window;
+let browser: TestBrowser;
 let server: ViteDevServer;
 let share: typeof import("../src/core/community_share");
 let setLang: (lang: "ja" | "en") => void;
 let host: HTMLElement;
-const descriptors = new Map<string, PropertyDescriptor | undefined>();
 const discussions = "https://github.com/mertcookimg/robot-system-quest/discussions";
 
 before(async () => {
-  browser = new Window({ url: "https://example.test/?lang=en" });
-  for (const key of ["window", "document", "navigator", "location", "history", "localStorage"]) {
-    descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    Object.defineProperty(globalThis, key, {
-      configurable: true,
-      value: key === "window" ? browser : Reflect.get(browser, key),
-    });
-  }
-  server = await createServer({
-    configFile: false,
-    appType: "custom",
-    logLevel: "error",
-    server: { middlewareMode: true, watch: null, ws: false },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  });
+  browser = new TestBrowser({ url: "https://example.test/?lang=en" });
+  browser.installGlobals([
+    "window",
+    "document",
+    "navigator",
+    "location",
+    "history",
+    "localStorage",
+  ]);
+  server = await createTestServer();
   share = (await server.ssrLoadModule("/src/core/community_share.ts")) as typeof share;
   ({ setLang } = await server.ssrLoadModule("/src/i18n/index.ts"));
 });
@@ -42,12 +36,7 @@ beforeEach(() => {
 });
 
 after(async () => {
-  await server?.close();
-  await browser?.happyDOM.close();
-  for (const [key, descriptor] of descriptors) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  await browser?.dispose(server);
 });
 
 test("completion invitations use localized direct Discussions links without copy controls", () => {

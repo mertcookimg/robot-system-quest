@@ -95,6 +95,20 @@ checks that both catalogs are current. The production build keeps playable stage
 weights out of the Guide's dependencies and the playable app's initial static dependencies.
 Edit the stage manifests rather than the generated JSON.
 
+## Earning stars
+
+One star clears a stage. The opening instructions, Stage guide and Learning guide list
+the three goals for each stage. After earning one or two stars, check the results for
+the next goal. Your best rating stays saved across retries and scoring updates.
+Local two-player matches do not affect single-player records.
+
+Three stars are an expert challenge. Some games require a fast finish and a high
+score or a decisive win. Lessons reward precision, efficient programs and controlled
+experiments. In L1–L3 and L14–L15, answer both optional predictions correctly on your
+first try. In L21–L22, compare the two settings and answer the reflection correctly
+on your first try. Correcting an answer can still earn two stars. Reset the stage for
+a fresh attempt. L23–L24 ask you to compare outcomes across all three setups.
+
 ## Controls
 
 Controls depend on the stage. Open **Help** for common controls and **Stage guide** for the current stage's controls and completion conditions. **Learning guide** opens the separate guide with concepts and experiments.
@@ -144,7 +158,7 @@ In the block editor, click/tap blocks and values to edit, then use **RUN** or **
 Standard gamepad directions select, `A` adds/edits/confirms, and `B` leaves editing. `X` runs,
 `Y` stops, and `LB` / `RB` reorder blocks. In Edge Detection and Object Detection, `Y` switches
 DRIVE / TUNE instead. **Gamepad `Start` clears the entire program (CLEAR).**
-`LT` / `RT` toggle the start-position and practice controls when those buttons are present.
+In the triangle lessons, `RT` switches between the challenge and practice modes.
 
 On touch devices, use the displayed D-PAD / JOY or dedicated arm controls. The generic
 BOOST / OK / ✕ / R buttons send `Shift` / `Space` / `Esc` / `R`, so their roles depend on the
@@ -296,6 +310,9 @@ Consult Stage guide for game-specific actions.
 
 ## Project structure
 
+See [Maintaining Robot System Quest](docs/ARCHITECTURE.md) for where to change a rule,
+how stage lifetimes work, and which tests exercise each boundary.
+
 ```text
 index.html                    Home / Game / Lesson
 guide/index.html              Robotics Learning Guide
@@ -325,9 +342,11 @@ tests/
   stage_readability.test.ts    HTML results, labels, reset, and cleanup
   guide_ui.test.ts             Guide content, navigation, and metadata isolation
 scripts/
+  read-stage-catalog.mjs       Reads the same stage definitions for both generators
   gen-stage-list.mjs           Generates the README stage lists
   gen-guide-catalog.mjs        Generates Guide metadata and runtime stage listings
 docs/
+  ARCHITECTURE.md             Module responsibilities and lifecycle decisions
   ADD_A_STAGE.md              Instructions for adding a new stage
 ```
 
@@ -401,8 +420,8 @@ gamepads. Check both Japanese and English.
 | L11 | `mapping_mission` | Mapping — build /map from known poses and LiDAR ranges |
 | L12 | `localization_mission` | MCL — estimate pose inside a known map |
 | L13 | `navigation` | Navigation — send a goal and follow an A* path |
-| L14 | `behavior_tree` | Behavior Tree |
-| L15 | `image_processing` | Image Processing |
+| L14 | `behavior_tree` | Behavior Tree — conditions, Sequence and Fallback |
+| L15 | `image_processing` | Image Processing — Pixels, Grayscale and Smoothing |
 | L16 | `edge_detection` | Extract edges from brightness changes |
 | L17 | `object_detection` | Simulated Object Detection |
 | L18 | `joint_teleop` | JointState — jog each joint directly and watch the tip (forward kinematics) |
