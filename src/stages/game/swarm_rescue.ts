@@ -78,6 +78,7 @@ export function makeSwarmRescue(): Stage {
   let switchFlash = 0;
   let cleared = false;
   let prevSwitch = [false, false, false];
+  let prevCycle = false;
   let pubAcc = 0;
   let scoutTarget = { x: 180, y: 250 };
   let scoutRetarget = 0;
@@ -245,6 +246,7 @@ export function makeSwarmRescue(): Stage {
     cleared = false;
     pubAcc = 0;
     prevSwitch = [false, false, false];
+    prevCycle = false;
     armpad.reset();
     scoutTarget = { x: 180, y: 250 };
     scoutRetarget = 0;
@@ -305,9 +307,10 @@ export function makeSwarmRescue(): Stage {
       return;
     }
 
-    // Pad Y cycles SCOUT → CARRIER → RELAY without taking movement away
-    // from the left stick.
-    if (armpad.buttonEdge(3)) switchBot((active + 1) % bots.length);
+    // Cycle once per press, even when OK is held while steering.
+    const cycle = g.keys.has("enter");
+    if (armpad.buttonEdge(3) || (cycle && !prevCycle)) switchBot((active + 1) % bots.length);
+    prevCycle = cycle;
 
     ["1", "2", "3"].forEach((key, i) => {
       const now = g.keys.has(key);
@@ -600,8 +603,8 @@ export default defineStage({
       en: "Bring at least one lost mini-bot to the charging home within 150 seconds. A weak link only slows a robot to 75%, so it can still return easily.",
     },
     first: {
-      ja: "まずは何も押さず、3機が自動で動く様子を観察しましょう。壁で止まった機体や遠回りしている機体があれば、1・2・3またはゲームパッドのYで機体を選び、手動操作で助けます。",
-      en: "First, watch all three robots work automatically. If one gets stuck or takes a long route, select it with 1, 2, 3, or pad Y and help manually.",
+      ja: "最初は1の偵察機を操作します。まず偵察機で霧を晴らし、動けない仲間がいれば操作を切り替えて助けましょう。1・2・3で直接選択、タッチのOK・Enter・パッドYで順に切り替えます。",
+      en: "Start by driving the scout to lift the fog. Switch to teammates to help them around walls. Select with 1, 2 or 3, or cycle with the touchpad OK button, Enter or pad Y.",
     },
   },
   strings: {
@@ -613,7 +616,7 @@ export default defineStage({
       "status.saved": "おかえり! {n}/{total}",
       "status.all_safe": "みんな充電ホームへ帰れた!",
       "status.timeup": "お迎えタイム終了!",
-      hint: "1 / 2 / 3 または Pad Y: 機体を選択 ・ WASD / 矢印 / 左スティック: 移動 ・ R: リスタート",
+      hint: "1 / 2 / 3で機体選択 ・ OK / Enter / Pad Yで順送り ・ WASD / 矢印 / 左スティックで移動",
     },
     en: {
       "status.scout": "Robot 1 selected — reveal fog and find lost mini-bots",
@@ -623,7 +626,7 @@ export default defineStage({
       "status.saved": "Welcome home! {n}/{total}",
       "status.all_safe": "Every mini-bot made it home!",
       "status.timeup": "Pickup time is over!",
-      hint: "1 / 2 / 3 or pad Y: select robot · WASD / arrows / left stick: move · R: restart",
+      hint: "1 / 2 / 3 to select · OK / Enter / pad Y to cycle · WASD / arrows / stick to move",
     },
   },
   build: makeSwarmRescue,

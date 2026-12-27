@@ -384,8 +384,8 @@ const lessons: Record<string, LessonSource> = {
       "Read object classes, positions and confidence, then compare selection thresholds",
     ],
     observe: [
-      "枠が位置、ラベルが種類、数値が信頼度スコアを表します。対象の近くで止まり、model（模擬検出器の設定）を変えずにthreshold（残すスコアの下限）だけを調整しましょう。結果は毎回揺らぐため、何度か見比べます。",
-      "Boxes show positions, labels show classes, and numbers are confidence scores. Stop near a target, keep model (the simulated detector setting) unchanged, and adjust only threshold, the minimum retained score. Results vary from frame to frame, so compare several outputs.",
+      "枠が位置、ラベルが種類、数値が信頼度スコアを表します。対象の近くで止まり、model（模擬検出器の設定）を変えずにthreshold（残すスコアの下限）だけを調整しましょう。正しい枠を残しながら、破線の誤検出を除けるか確かめます。",
+      "Boxes show positions, labels show classes, and numbers are confidence scores. Stop near a target, keep model (the simulated detector setting) unchanged, and adjust only threshold, the minimum retained score. Try removing the dashed false box while keeping a real target.",
     ],
     question: [
       "信頼度の閾値を上げれば、物体をより多く見つけられるでしょうか？",

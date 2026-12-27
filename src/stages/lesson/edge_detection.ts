@@ -1,7 +1,7 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
-import { timedLessonStars } from "../../lib/lesson_stars";
+import { cameraStars } from "../../lib/lesson_stars";
 import { theme, withA } from "../../core/theme";
 
 import { stageColor } from "../../lib/stage_colors";
@@ -17,7 +17,7 @@ import { defineStage } from "../../core/stage_def";
 import { lessonFlow } from "../../learning/lesson_flow";
 import { drawHint, COLORS, clearBackground } from "../../lib/draw";
 import { rosAngularFromCanvas } from "../../lib/control_math";
-import { toGray, gaussianBlur, cannyEdges } from "../../lib/imgproc";
+import { createEdgePipeline } from "../../lib/imgproc";
 import { mountEdgeControls, type EdgeSettings } from "../../lib/edge_controls";
 import { isOverlayPadActive } from "../../lib/overlaypad";
 import { isStageInteractionBlocked, isTypingTarget } from "../../lib/input_guard";
@@ -47,7 +47,6 @@ const LINE_PATH: { x: number; y: number }[] = [
   { x: 450, y: 430 },
 ];
 
-// -- Colored "observation targets" (decorative objects for canny).
 const TARGETS: CameraTarget[] = [
   { x: 200, y: 230, r: 14, color: "#fb7185", label: "RED" },
   { x: 320, y: 240, r: 14, color: "#5eead4", label: "CYAN" },
@@ -66,6 +65,7 @@ export function makeCameraMission(): Stage {
   const { robot, particles, captured } = mission;
   const settings: EdgeSettings = { sigma: 1, low: 35, high: 90 };
   let frozen = false;
+  let compared = false;
   let waitingForDriveRelease = false;
   let frameId = 0;
   let isRunning = false;
@@ -74,9 +74,14 @@ export function makeCameraMission(): Stage {
   let pubAcc = 0;
   let cleared = false;
 
-  // Last pipeline result.
-  let camRgba: Uint8ClampedArray = new Uint8ClampedArray(IMG_W * IMG_H * 4);
-  let detected: Uint8Array = new Uint8Array(IMG_W * IMG_H);
+  const pipeline = createEdgePipeline(IMG_W, IMG_H);
+  const framePose = { ...robot };
+  let camRgba: Uint8ClampedArray;
+  let detected: Uint8Array;
+  let imagePending = false;
+  let scanPending = false;
+  let maskImage: ImageData | undefined;
+  let maskDirty = true;
 
   // For the last frame: target indices currently in-view + their score
   // ratios, used to render lock-on reticles.
@@ -101,23 +106,47 @@ export function makeCameraMission(): Stage {
     );
   }
 
-  function captureFrame() {
-    camRgba = mission.captureCamera();
+  // A sensor sample uses the pose before physics. Materialize its pixels only
+  // for a scorable target or the last sample that reaches the display.
+  function queueFrame() {
+    Object.assign(framePose, robot);
+    imagePending = true;
+    scanPending = true;
+  }
+
+  function ensureImage() {
+    if (!imagePending) return;
+    camRgba = mission.captureCamera(framePose);
+    runImagePipeline();
+    imagePending = false;
+  }
+
+  function previewFrame() {
     frameId++;
+    queueFrame();
+    ensureImage();
+    updateTargetCapture(false);
+  }
+
+  function sampleFrame() {
+    frameId++;
+    if (framePose.x !== robot.x || framePose.y !== robot.y || framePose.theta !== robot.theta) {
+      queueFrame();
+    }
+    if (scanPending) updateTargetCapture(true);
   }
 
   function reset() {
     mission.reset();
     elapsed = driveTime = pubAcc = 0;
-    cleared = isRunning = frozen = false;
+    cleared = isRunning = frozen = compared = false;
     waitingForDriveRelease = false;
     lastV = lastW = 0;
     targetSeen.length = 0;
     if (canvasWrap) canvasWrap.style.display = canvasDisplay;
     g.ghost.startRecording();
     g.setStatus(t("edge_detection.tip"), "");
-    captureFrame();
-    runImagePipeline(false);
+    previewFrame();
     controls?.refresh();
   }
 
@@ -126,9 +155,8 @@ export function makeCameraMission(): Stage {
     waitingForDriveRelease = true;
     lastV = lastW = 0;
     // Capture at the current pose before pausing; projection and image stay aligned.
-    captureFrame();
     if (canvasWrap) canvasWrap.style.display = frozen ? "none" : canvasDisplay;
-    runImagePipeline(false);
+    previewFrame();
     controls?.refresh();
     refreshStatus();
   }
@@ -144,7 +172,19 @@ export function makeCameraMission(): Stage {
       settings,
       frozen: () => frozen,
       onFreeze: toggleFreeze,
-      onChange: () => runImagePipeline(false),
+      onChange: () => {
+        const before = frozen && !compared ? detected.slice() : undefined;
+        if (imagePending) ensureImage();
+        else runImagePipeline();
+        updateTargetCapture(false);
+        if (before && detected.some((value, i) => value !== before[i])) {
+          compared = true;
+          g.setStatus(
+            tx("固定画像での比較を確認しました", "Compared settings on the same frame"),
+            "var(--ok)",
+          );
+        }
+      },
       canvas: g.canvas,
       width: IMG_W,
       height: IMG_H,
@@ -161,78 +201,57 @@ export function makeCameraMission(): Stage {
     mission.leave();
   }
 
-  // ====================================================================
-  // Update each frame: capture → image processing → manual cmd_vel → physics.
-  // ====================================================================
-  function runImagePipeline(allowCapture = true) {
+  function runImagePipeline() {
     const t0 = performance.now();
-    const gray = gaussianBlur(toGray(camRgba, IMG_W, IMG_H), IMG_W, IMG_H, settings.sigma);
-    detected = cannyEdges(gray, IMG_W, IMG_H, settings.low, settings.high);
+    const result = pipeline.run(camRgba, settings.sigma, settings.low, settings.high);
+    detected = result.detected;
     lastPipelineMs = performance.now() - t0;
-    updateTargetCapture(allowCapture && !frozen);
-    if (frozen) controls?.drawPreview(gray, detected);
+    maskDirty = true;
+    if (frozen) controls?.drawPreview(result.gray, detected);
   }
 
-  // Circle detection score:
-  //   ring match rate × (1 - inner-density penalty).
-  // Ring: sample N points along the projected radius; an edge within
-  // ±2px counts as a hit (lenient).
-  // Inside: edges densely covering r*0.55 disc penalize (noise filter).
-  function captureScore(cx: number, cy: number, projR: number): number {
-    // -- Ring match rate (lenient 5x5 neighborhood).
-    const N = Math.max(24, Math.floor((2 * Math.PI * projR) / 1.2));
-    let ringHits = 0;
-    for (let k = 0; k < N; k++) {
-      const a = (k / N) * Math.PI * 2;
-      const px = Math.round(cx + projR * Math.cos(a));
-      const py = Math.round(cy + projR * Math.sin(a));
-      let found = false;
-      for (let dy = -2; dy <= 2 && !found; dy++) {
-        const yy = py + dy;
-        if (yy < 0 || yy >= IMG_H) continue;
-        const off = yy * IMG_W;
-        for (let dx = -2; dx <= 2; dx++) {
-          const xx = px + dx;
-          if (xx < 0 || xx >= IMG_W) continue;
-          if (detected[off + xx]) {
-            found = true;
-            break;
-          }
-        }
-      }
-      if (found) ringHits++;
-    }
-    const ringRate = ringHits / N;
-
-    // -- Interior edge density (penalty only for heavy noise).
-    const innerR = projR * 0.55;
-    const innerR2 = innerR * innerR;
-    const ir = Math.max(1, Math.ceil(innerR));
-    let inTotal = 0,
-      inEdges = 0;
-    for (let dy = -ir; dy <= ir; dy++) {
-      const yy = Math.round(cy) + dy;
-      if (yy < 0 || yy >= IMG_H) continue;
-      const off = yy * IMG_W;
-      for (let dx = -ir; dx <= ir; dx++) {
-        if (dx * dx + dy * dy > innerR2) continue;
-        const xx = Math.round(cx) + dx;
-        if (xx < 0 || xx >= IMG_W) continue;
-        inTotal++;
-        if (detected[off + xx]) inEdges++;
+  // A circle painted on the floor is foreshortened in the image. Project the
+  // actual contour and sample its interior with the same camera geometry.
+  function captureScore(target: CameraTarget): number {
+    let hits = 0;
+    let noise = 0;
+    let samples = 0;
+    const count = 48;
+    for (let i = 0; i < count; i++) {
+      const angle = (2 * Math.PI * i) / count;
+      const dx = target.r * Math.cos(angle);
+      const dy = target.r * Math.sin(angle);
+      const rim = mission.projectToCamera(target.x + dx, target.y + dy);
+      if (rim && hasEdge(rim.xi, rim.yi, 1)) hits++;
+      for (const r of [0.25, 0.55]) {
+        const inner = mission.projectToCamera(target.x + r * dx, target.y + r * dy);
+        if (!inner) continue;
+        samples++;
+        if (hasEdge(inner.xi, inner.yi, 0)) noise++;
       }
     }
-    const inDensity = inTotal > 0 ? inEdges / inTotal : 0;
-    // Penalty kicks in at density 0.4 and saturates at 0.7.
-    const penalty = Math.max(0, Math.min(1, (inDensity - 0.4) * 3));
+    const density = samples ? noise / samples : 1;
+    return (hits / count) * Math.max(0, 1 - Math.max(0, density - 0.4) * 3);
+  }
 
-    return Math.max(0, ringRate * (1 - penalty));
+  function hasEdge(cx: number, cy: number, radius: number): boolean {
+    const x = Math.round(cx);
+    const y = Math.round(cy);
+    for (let row = Math.max(0, y - radius); row <= Math.min(IMG_H - 1, y + radius); row++) {
+      for (let col = Math.max(0, x - radius); col <= Math.min(IMG_W - 1, x + radius); col++) {
+        if (detected[row * IMG_W + col]) return true;
+      }
+    }
+    return false;
   }
 
   const CAPTURE_THRESHOLD = 0.4; // 40% ring match captures the target
   const MIN_PROJ_R = 5;
 
   function updateTargetCapture(allowCapture: boolean) {
+    // A settings preview cannot score. Re-evaluate it on the next live tick,
+    // even if the robot has not moved.
+    scanPending = !allowCapture;
     targetSeen.length = 0;
     for (let i = 0; i < TARGETS.length; i++) {
       if (captured[i]) continue;
@@ -242,10 +261,12 @@ export function makeCameraMission(): Stage {
       const projR = (t.r * FOCAL_LEN) / proj.depth;
       // Skip targets too far away (projection too small).
       if (projR < MIN_PROJ_R) continue;
-      const score = captureScore(proj.xi, proj.yi, projR);
+      ensureImage();
+      const score = captureScore(t);
       targetSeen.push({ idx: i, xi: proj.xi, yi: proj.yi, r: projR, score });
       if (allowCapture && score >= CAPTURE_THRESHOLD) {
         captured[i] = true;
+        scanPending = true; // Remove this reticle on the following tick.
         g.shake(0.18);
         particles.burst(t.x, t.y, t.color, 18, 180);
         g.sfx.pickup();
@@ -273,7 +294,6 @@ export function makeCameraMission(): Stage {
     lastV = v;
     lastW = w;
 
-    // Only count as "running" when moving — idle doesn't advance the timer.
     if (!isRunning && (v !== 0 || w !== 0)) {
       isRunning = true;
       g.setStatus(t("edge_detection.run_msg2"), "var(--accent)");
@@ -282,11 +302,7 @@ export function makeCameraMission(): Stage {
     if (v !== 0 || w !== 0) driveTime += dt;
     g.ghost.recordPose(elapsed, robot.x, robot.y, robot.theta);
 
-    // Pausing preserves the camera noise too; setting changes recompute on demand.
-    if (!frozen) {
-      captureFrame();
-      runImagePipeline();
-    }
+    if (!frozen) sampleFrame();
 
     // Pseudo-publish /cmd_vel and /image_raw messages.
     pubAcc += dt;
@@ -315,10 +331,11 @@ export function makeCameraMission(): Stage {
         cleared = true;
         g.shake(0.4);
         particles.burst(robot.x, robot.y, COLORS.OK, 36);
-        const stars = timedLessonStars("edge_detection", driveTime);
+        const stars = cameraStars("edge_detection", driveTime, compared);
         const stats =
           `Time   <b>${elapsed.toFixed(2)} s</b><br>` +
           `Drive <b>${driveTime.toFixed(2)} s</b><br>` +
+          `Comparison <b>${compared ? "OK" : "—"}</b><br>` +
           `targets <b>${mission.capturedCount()} / ${TARGETS.length}</b><br>` +
           `pipeline <b>${lastPipelineMs.toFixed(1)} ms / frame</b>`;
         const timeSeconds = elapsed;
@@ -337,6 +354,7 @@ export function makeCameraMission(): Stage {
       `mode:     ${frozen ? "fixed-frame comparison" : "teleop + image processing"}`,
       `settings: sigma=${settings.sigma.toFixed(1)} low=${settings.low} high=${settings.high}`,
       `time:     ${elapsed.toFixed(2)} s`,
+      `drive:    ${driveTime.toFixed(2)} s  compare: ${compared ? "OK" : "—"}`,
       `pose:     ${formatPose(robot, { pxPerM: PX_PER_M })}`,
       `targets:  ${mission.capturedCount()} / ${TARGETS.length} captured`,
       `cmd_vel:  v=${v.toFixed(2)} m/s  w=${rosAngularFromCanvas(w).toFixed(2)} rad/s`,
@@ -348,11 +366,13 @@ export function makeCameraMission(): Stage {
   // Draw
   // ====================================================================
   function draw() {
+    if (frozen && canvasWrap) return;
+    ensureImage();
     const c = g.ctx;
     clearBackground(c);
 
     // Left: top-down map (world, targets, goal, trail, ghost, robot, …).
-    mission.drawTopDown(c, elapsed);
+    mission.drawTopDown(c, elapsed, driveTime);
 
     // ------ Right pane: camera + canny ------
     drawRightPanel(c);
@@ -429,7 +449,7 @@ export function makeCameraMission(): Stage {
     c.fillText(tx("明るさの境目（エッジ）", "BRIGHTNESS EDGES"), x0, 32 + IMG_H + 26);
 
     // canny mask
-    drawEdgeMask(c, x0, 32 + IMG_H + 36, detected, IMG_W, IMG_H);
+    drawEdgeMask(c, x0, 32 + IMG_H + 36);
     c.strokeStyle = theme.fgDim;
     c.strokeRect(x0 - 1, 32 + IMG_H + 35, IMG_W + 2, IMG_H + 2);
 
@@ -463,24 +483,20 @@ export function makeCameraMission(): Stage {
     c.restore();
   }
 
-  function drawEdgeMask(
-    c: CanvasRenderingContext2D,
-    dx: number,
-    dy: number,
-    mask: Uint8Array,
-    w: number,
-    h: number,
-  ) {
-    const id = c.createImageData(w, h);
-    for (let i = 0; i < w * h; i++) {
-      const j = i * 4;
-      const v = mask[i] > 0 ? 1 : 0;
-      id.data[j] = v ? 125 : 8;
-      id.data[j + 1] = v ? 211 : 10;
-      id.data[j + 2] = v ? 252 : 18;
-      id.data[j + 3] = 255;
+  function drawEdgeMask(c: CanvasRenderingContext2D, dx: number, dy: number) {
+    maskImage ??= c.createImageData(IMG_W, IMG_H);
+    if (maskDirty) {
+      const { data } = maskImage;
+      for (let i = 0; i < detected.length; i++) {
+        const j = i * 4;
+        data[j] = detected[i] ? 125 : 8;
+        data[j + 1] = detected[i] ? 211 : 10;
+        data[j + 2] = detected[i] ? 252 : 18;
+        data[j + 3] = 255;
+      }
+      maskDirty = false;
     }
-    c.putImageData(id, dx, dy);
+    c.putImageData(maskImage, dx, dy);
   }
 
   return {

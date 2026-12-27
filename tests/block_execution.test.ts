@@ -65,6 +65,7 @@ beforeEach(() => {
     sfx: new Proxy({}, { get: () => noop }),
     ghost: new Proxy({}, { get: () => noop }),
   } as unknown as GameContext;
+  context.awardStars = (stars, stats, _delay, options) => context.showClear(stars, stats, options);
 });
 
 afterEach(() => {
@@ -429,9 +430,19 @@ for (const name of ["L4", "L9"] as const) {
   });
 }
 
+type Program = readonly { kind: string; [key: string]: string | number }[];
+
+function enterProgram(blocks: Program) {
+  click("#be-clear");
+  blocks.forEach((block, index) => {
+    click(`.be-palette-block[data-add="${block.kind}"]`);
+    for (const [key, value] of Object.entries(block))
+      if (typeof value === "number") setParameter(index, key, value);
+  });
+}
+
 function setupMission(name: "L6" | "L8"): Stage {
   const stage = load(name === "L6" ? makeFeedforwardMission : makeFeedbackMission);
-  click("#be-clear");
   const blocks =
     name === "L6"
       ? [
@@ -451,12 +462,177 @@ function setupMission(name: "L6" | "L8"): Stage {
           { kind: "turn_right", angle: 90, yawrate: Math.PI / 2 },
           { kind: "go_straight", distance: 3.4, velocity: 1 },
         ];
-  blocks.forEach((block, index) => {
-    click(`.be-palette-block[data-add="${block.kind}"]`);
-    for (const [key, value] of Object.entries(block))
-      if (typeof value === "number") setParameter(index, key, value);
-  });
+  enterProgram(blocks);
   return stage;
+}
+
+const timed = (linear: number, angular: number, duration: number) => ({
+  kind: "cmd_vel",
+  linear,
+  angular,
+  duration,
+});
+const straight = (distance: number, velocity: number) => ({
+  kind: "go_straight",
+  distance,
+  velocity,
+});
+const turn = (angle: number, yawrate: number, right = false) => ({
+  kind: right ? "turn_right" : "turn_left",
+  angle,
+  yawrate,
+});
+const lidar = (threshold: number, fwd_speed: number, turn_speed: number) => ({
+  kind: "lidar_avoid",
+  threshold,
+  fwd_speed,
+  turn_speed,
+});
+const frameRates = [30, 50, 59.94, 60, 120, 144] as const;
+
+const solutions: [string, () => Stage, Program, number][] = [
+  [
+    "L4",
+    () => makeParamTuner(),
+    [{ kind: "drive_params", max_speed: 3.85, turn_gain: 4.5, accel: 10 }],
+    4.6,
+  ],
+  [
+    "L5",
+    () => makeFeedforwardController(),
+    Array.from({ length: 3 }, () => [timed(1, 0, 1.4), timed(0, 2.0943951, 1)]).flat(),
+    7.2,
+  ],
+  [
+    "L6",
+    () => makeFeedforwardMission(),
+    [timed(2.5, 0, 2.56), timed(0, -3.14159265, 0.5), timed(2.5, 0, 1.36)],
+    4.3,
+  ],
+  [
+    "L7",
+    () => makeFeedbackController(),
+    Array.from({ length: 3 }, () => [straight(1.4, 1), turn(120, 1.57079633)]).flat(),
+    8.2,
+  ],
+  [
+    "L8",
+    () => makeFeedbackMission(),
+    [straight(6.4, 2.5), turn(90, 3.14159265, true), straight(3.4, 2.5)],
+    4.3,
+  ],
+  ["L9", () => makeLidarAvoidance(), [lidar(1.3, 6.5, 1.8)], 6.9],
+];
+
+for (const [name, make, program, seconds] of solutions) {
+  test(`${name}: the same inputs have identical scores, times and errors across frame rates`, () => {
+    const stage = load(make);
+    enterProgram(program);
+    let expectedStats: string | undefined;
+    for (const fps of [...frameRates, "variable"] as const) {
+      stage.reset();
+      clearResults.length = 0;
+      stage.update(0.007);
+      click("#be-run");
+      const rate = fps === "variable" ? 60 : fps;
+      for (let i = 0; i < rate * (seconds + 1) && !clearResults.length; i++) {
+        stage.update(1 / rate + (fps === "variable" ? Math.sin(i) * 0.0005 : 0));
+      }
+      const label = `${name} at ${fps} fps`;
+      assert.equal(clearResults.length, 1, label);
+      assert.equal(clearResults[0].stars, 3, label);
+      const stats = clearResults[0].stats;
+      assert.ok(stats.includes(`<b>${seconds.toFixed(2)} s</b>`), label);
+      expectedStats ??= stats;
+      assert.equal(stats, expectedStats, label);
+    }
+  });
+}
+
+const shortcuts: [string, () => Stage, Program][] = [
+  [
+    "L5",
+    () => makeFeedforwardController(),
+    [timed(1, 0, 1.4), timed(-1, 0, 1.4), timed(0, 1.05, 1), timed(1, 0, 1.4), timed(-1, 0, 1.4)],
+  ],
+  ["L6", () => makeFeedforwardMission(), [timed(435, -29.3, 1)]],
+  [
+    "L7",
+    () => makeFeedbackController(),
+    [straight(1.4, 1), straight(1.4, -1), turn(60, 1), straight(1.4, 1), straight(1.4, -1)],
+  ],
+  ["L8", () => makeFeedbackMission(), [turn(28, 1, true), straight(7.2, 435)]],
+  ["L9", () => makeLidarAvoidance(), [lidar(1, 384, 0.5)]],
+];
+
+for (const [name, make, program] of shortcuts) {
+  test(`${name}: skipping a triangle edge or jumping a wall cannot earn a star`, () => {
+    const stage = load(make);
+    enterProgram(program);
+    for (const fps of [30, 60, 120, 144]) {
+      stage.reset();
+      click("#be-run");
+      const badge = document.getElementById("be-status")!;
+      for (let i = 0; i < fps * 10 && badge.classList.contains("running"); i++)
+        stage.update(1 / fps);
+      assert.equal(clearResults.length, 0);
+      assert.ok(badge.classList.contains("error"));
+    }
+  });
+}
+
+test("L4: the default program demonstrates completion before tuning for the next star", () => {
+  const stage = load(makeParamTuner);
+  click("#be-run");
+  for (let i = 0; i < 35 * 30 && !clearResults.length; i++) stage.update(1 / 30);
+  assert.equal(clearResults[0]?.stars, 1);
+});
+
+test("L5: fractional ticks and zero durations cannot add motion or extra block time", () => {
+  const stage = load(makeFeedforwardController);
+  const side = [
+    timed(1, 0, 0.005),
+    timed(10, 0, 0),
+    timed(1, 0, 1.395),
+    timed(0, (2 * Math.PI) / 3, 1),
+  ];
+  enterProgram([...side, ...side, ...side]);
+  click("#be-run");
+  for (let i = 0; i < 216; i++) stage.update(1 / 30);
+  assert.equal(clearResults[0]?.stars, 3);
+  assert.ok(clearResults[0].stats.includes("<b>7.20 s</b>"));
+  assert.match(clearResults[0].stats, /Closure\s*<b>0\.00 m/);
+});
+
+test("L7: a last-tick reversal waits for actual odometry before ending a block", () => {
+  const stage = load(makeFeedbackController);
+  enterProgram([straight(0.1, 1)]);
+  click("#be-run");
+  stage.update(0.09);
+  setParameter(0, "velocity", -1);
+  stage.update(0.01);
+  assert.ok(document.getElementById("be-status")!.classList.contains("running"));
+  stage.update(0.18);
+  assert.equal(document.getElementById("be-status")!.textContent, "adjust and retry");
+});
+
+for (const name of ["L4", "L9"] as const) {
+  test(`${name}: control messages are published ten times per simulated second after every RUN`, () => {
+    const stage = load(name === "L4" ? makeParamTuner : makeLidarAvoidance);
+    const topic = name === "L4" ? "/robot/manual_control/cmd_vel" : "/robot/lidar/scan";
+    let count = 0;
+    context.publish = (name) => {
+      if (name === topic) count++;
+    };
+    for (const fps of [30, 144]) {
+      click("#be-run");
+      count = 0;
+      for (let i = 0; i < fps; i++) stage.update(1 / fps);
+      assert.equal(count, 10);
+      stage.update(0.08);
+      click("#be-stop");
+    }
+  });
 }
 
 for (const name of ["L6", "L8"] as const) {

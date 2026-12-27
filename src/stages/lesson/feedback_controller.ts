@@ -3,7 +3,7 @@
 
 // Based on robot_ros2_lecture / robot_feedback_control.py.
 // Use odometry for straight-line distance and accumulate yaw changes across turns.
-import { W, H, type Stage, type GameContext } from "../../types";
+import { type Stage, type GameContext } from "../../types";
 import { defineStage } from "../../core/stage_def";
 import { lessonFlow } from "../../learning/lesson_flow";
 import {
@@ -12,7 +12,6 @@ import {
   drawRobotLabel,
   drawTimer,
   drawHint,
-  fmtTwist,
   clearBackground,
 } from "../../lib/draw";
 import { Trail } from "../../lib/trail";
@@ -27,98 +26,23 @@ import {
   finishTriangleLesson,
 } from "../../lib/triangle_course";
 import { t, tx } from "../../i18n";
-import { MotionComparison, feedbackMotionCommand } from "../../lib/motion_comparison";
-import { createHeadingTracker } from "../../lib/control_math";
+import { MotionComparison } from "../../lib/motion_comparison";
+import { MotionRun, PX_PER_M, type FeedbackBlock as Block } from "../../lib/motion_run";
+import { fixedStep } from "../../lib/fixed_step";
 
-const PX_PER_M = 100;
-const ROBOT_R = 14;
 const TOPIC_CMD = "/robot/manual_control/cmd_vel";
 const TOPIC_ODOM = "/robot/odometry/odometry";
-
-type Block =
-  | { kind: "go_straight"; distance: number; velocity: number }
-  | { kind: "turn_left"; angle: number; yawrate: number }
-  | { kind: "turn_right"; angle: number; yawrate: number };
-
-interface BlockRuntime {
-  block: Block;
-  start: (rx: number, ry: number, ryaw: number) => void;
-  step: (rx: number, ry: number, ryaw: number) => { v: number; w: number; done: boolean };
-}
-
-function makeRuntime(b: Block): BlockRuntime {
-  switch (b.kind) {
-    case "go_straight": {
-      let x0 = 0,
-        y0 = 0;
-      return {
-        block: b,
-        start: (rx, ry) => {
-          x0 = rx;
-          y0 = ry;
-        },
-        step: (rx, ry) => {
-          const dist = Math.hypot(rx - x0, ry - y0) / PX_PER_M; // [m]
-          if (dist < b.distance) {
-            return { v: b.velocity * PX_PER_M, w: 0, done: false };
-          }
-          return { v: 0, w: 0, done: true };
-        },
-      };
-    }
-    case "turn_left": {
-      let turned = createHeadingTracker(0);
-      return {
-        block: b,
-        start: (_rx, _ry, ryaw) => {
-          turned = createHeadingTracker(ryaw);
-        },
-        step: (_rx, _ry, ryaw) => {
-          // Accumulate the unwrapped turn so 180° and larger angles finish.
-          const d = turned(ryaw);
-          const target = b.angle * (Math.PI / 180);
-          if (Math.abs(d) < target) {
-            return { v: 0, w: b.yawrate, done: false };
-          }
-          return { v: 0, w: 0, done: true };
-        },
-      };
-    }
-    case "turn_right": {
-      let turned = createHeadingTracker(0);
-      return {
-        block: b,
-        start: (_rx, _ry, ryaw) => {
-          turned = createHeadingTracker(ryaw);
-        },
-        step: (_rx, _ry, ryaw) => {
-          const d = turned(ryaw);
-          const target = b.angle * (Math.PI / 180);
-          if (Math.abs(d) < target) {
-            return { v: 0, w: -b.yawrate, done: false };
-          }
-          return { v: 0, w: 0, done: true };
-        },
-      };
-    }
-  }
-}
 
 export function makeFeedbackController(): Stage {
   let g!: GameContext;
   const robot = { ...TRIANGLE_START };
   const trail = new Trail({ max: 350, interval: 0.04 });
   let program: Block[] = [];
-  let runtime: BlockRuntime[] = [];
-  let runIdx = -1;
-  let blockT = 0;
+  const simulation = fixedStep(update, 100);
   let isRunning = false;
   let elapsed = 0;
-  let pubAcc = 0;
   let runCount = 0;
   let cleared = false;
-  let lastV = 0;
-  let lastW = 0;
   let practice: ModeToggleHandle | null = null;
   let bp: BlockProgramHandle | null = null;
   const comparison = new MotionComparison(PX_PER_M);
@@ -126,6 +50,15 @@ export function makeFeedbackController(): Stage {
 
   let editorEl: HTMLElement | null = null;
   let statusBadgeEl: HTMLElement | null = null;
+
+  const run = new MotionRun({
+    robot,
+    course: { triangle },
+    comparison,
+    trail,
+    cmdTopic: TOPIC_CMD,
+    odomTopic: TOPIC_ODOM,
+  });
 
   function setStatusBadge(text: string, kind: "" | "running" | "success" | "error") {
     if (!statusBadgeEl) return;
@@ -138,14 +71,11 @@ export function makeFeedbackController(): Stage {
     comparison.cancel();
     Object.assign(robot, TRIANGLE_START);
     trail.reset();
-    runIdx = -1;
-    blockT = 0;
+    run.reset();
     isRunning = false;
     elapsed = 0;
-    pubAcc = 0;
+    simulation.reset();
     cleared = false;
-    lastV = 0;
-    lastW = 0;
     triangle.reset(robot.x, robot.y);
     g.ghost.startRecording();
     setStatusBadge("idle", "");
@@ -189,8 +119,15 @@ export function makeFeedbackController(): Stage {
           params: (b) =>
             b.kind === "go_straight"
               ? [
-                  { key: "distance", value: b.distance, step: 0.1, unit: "m" },
-                  { key: "velocity", value: b.velocity, step: 0.05, unit: "m/s" },
+                  { key: "distance", value: b.distance, min: 0, step: 0.1, unit: "m" },
+                  {
+                    key: "velocity",
+                    value: b.velocity,
+                    min: -10,
+                    max: 10,
+                    step: 0.05,
+                    unit: "m/s",
+                  },
                 ]
               : [],
         },
@@ -202,8 +139,8 @@ export function makeFeedbackController(): Stage {
           params: (b) =>
             b.kind === "turn_left"
               ? [
-                  { key: "angle", value: b.angle, step: 5, unit: "°" },
-                  { key: "yawrate", value: b.yawrate, step: 0.1, unit: "rad/s" },
+                  { key: "angle", value: b.angle, min: 0, step: 5, unit: "°" },
+                  { key: "yawrate", value: b.yawrate, min: -20, max: 20, step: 0.1, unit: "rad/s" },
                 ]
               : [],
         },
@@ -215,14 +152,14 @@ export function makeFeedbackController(): Stage {
           params: (b) =>
             b.kind === "turn_right"
               ? [
-                  { key: "angle", value: b.angle, step: 5, unit: "°" },
-                  { key: "yawrate", value: b.yawrate, step: 0.1, unit: "rad/s" },
+                  { key: "angle", value: b.angle, min: 0, step: 5, unit: "°" },
+                  { key: "yawrate", value: b.yawrate, min: -20, max: 20, step: 0.1, unit: "rad/s" },
                 ]
               : [],
         },
       ],
       isRunning: () => isRunning,
-      runIdx: () => runIdx,
+      runIdx: () => run.index,
       onRun: () => onRun(),
       onStop: () => onStop(),
       onClear: () => {
@@ -284,18 +221,15 @@ export function makeFeedbackController(): Stage {
     Object.assign(robot, TRIANGLE_START);
     trail.reset();
     elapsed = 0;
+    simulation.reset();
     g.ghost.startRecording();
     cleared = false;
     triangle.reset(robot.x, robot.y);
-    runtime = program.map(makeRuntime);
-    runIdx = 0;
-    comparison.begin(feedbackMotionCommand(program[0]), robot);
-    blockT = 0;
+    run.start(program);
     isRunning = true;
-    runtime[0].start(robot.x, robot.y, -robot.theta);
     setStatusBadge("running", "running");
     g.sfx.click();
-    g.setStatus(t("block.running_feedback", { n: runtime.length }), "");
+    g.setStatus(t("block.running_feedback", { n: run.length }), "");
     bp?.refresh();
   }
 
@@ -303,8 +237,6 @@ export function makeFeedbackController(): Stage {
     comparison.cancel();
     if (!isRunning) return;
     isRunning = false;
-    lastV = 0;
-    lastW = 0;
     setStatusBadge("aborted", "error");
     g.setStatus(t("block.stop_aborted"), "var(--warn)");
     bp?.refresh();
@@ -312,8 +244,6 @@ export function makeFeedbackController(): Stage {
 
   function programDone() {
     isRunning = false;
-    lastV = 0;
-    lastW = 0;
     setStatusBadge("done", "success");
     bp?.refresh();
 
@@ -330,7 +260,7 @@ export function makeFeedbackController(): Stage {
     }
 
     const result = triangle.result(robot.x, robot.y);
-    cleared = finishTriangleLesson(g, result, elapsed, program.length);
+    cleared = finishTriangleLesson(g, result, elapsed, run.length);
     setStatusBadge(
       cleared ? "triangle complete" : "adjust and retry",
       cleared ? "success" : "error",
@@ -339,9 +269,9 @@ export function makeFeedbackController(): Stage {
 
   function update(dt: number) {
     if (cleared) return;
-    elapsed += dt;
 
     if (!isRunning) {
+      elapsed += dt;
       g.setHud([
         "mode:    feedback editor",
         `pose:    ${formatPose({ ...robot, theta: -robot.theta }, { pxPerM: PX_PER_M })}`,
@@ -354,75 +284,32 @@ export function makeFeedbackController(): Stage {
       return;
     }
 
-    const cur = runtime[runIdx];
-    if (!cur) {
+    const previous = run.index;
+    const status = run.advance(g, dt);
+    elapsed = run.elapsed;
+    if (status === "done") {
       programDone();
       return;
     }
-
-    blockT += dt;
-
-    // -- Control-law step: like the lecture, keep publishing cmd_vel
-    //    until the target is reached.
-    const r = cur.step(robot.x, robot.y, -robot.theta);
-    lastV = r.v;
-    lastW = r.w;
-
-    if (r.done) {
-      if (runIdx === 0) comparison.finish();
-      // Publish a single cmd_vel = 0 (equivalent to lecture's stop()).
-      g.publish(TOPIC_CMD, fmtTwist(0, 0));
-      runIdx++;
-      if (runIdx >= runtime.length) {
-        programDone();
-        return;
-      }
-      blockT = 0;
-      runtime[runIdx].start(robot.x, robot.y, -robot.theta);
-      bp?.refresh();
-    } else {
-      // Physics: theta += w*dt, x/y += v * cos/sin(theta).
-      // Convert ROS yaw (counter-clockwise positive) to Canvas rotation.
-      robot.theta -= r.w * dt;
-      let nx = robot.x + r.v * Math.cos(robot.theta) * dt;
-      let ny = robot.y + r.v * Math.sin(robot.theta) * dt;
-      nx = Math.max(ROBOT_R, Math.min(W - ROBOT_R, nx));
-      ny = Math.max(ROBOT_R, Math.min(H - ROBOT_R, ny));
-      robot.x = nx;
-      robot.y = ny;
-      triangle.observe(robot.x, robot.y);
-
-      if (runIdx === 0) comparison.observe(robot, dt);
-      trail.update(dt, robot.x, robot.y);
-      // Publish velocity and Odometry at 10 Hz.
-      pubAcc += dt;
-      if (pubAcc > 1 / 10) {
-        pubAcc = 0;
-        g.publish(TOPIC_CMD, fmtTwist(r.v / PX_PER_M, r.w));
-        g.publish(
-          TOPIC_ODOM,
-          `nav_msgs/msg/Odometry pose:(x=${(robot.x / PX_PER_M).toFixed(2)} y=${((H - robot.y) / PX_PER_M).toFixed(2)} yaw=${(-robot.theta).toFixed(2)})`,
-        );
-      }
-    }
+    if (previous !== run.index) bp?.refresh();
+    const cmd = run.command;
 
     g.ghost.recordPose(elapsed, robot.x, robot.y, robot.theta);
 
     // Values used for the progress readout.
-    const inProgress = describeProgress(cur.block, robot, blockT);
+    const inProgress = describeProgress(program[run.index]);
     g.setHud([
       `mode:     feedback running`,
-      `block:    [${runIdx + 1}/${runtime.length}] ${cur.block.kind}`,
+      `block:    [${run.index + 1}/${run.length}] ${program[run.index].kind}`,
       `progress: ${inProgress}`,
       `odom:     ${formatPose({ ...robot, theta: -robot.theta }, { pxPerM: PX_PER_M })}`,
-      `cmd_vel:  ${formatTwist({ v: lastV, w: lastW }, { pxPerM: PX_PER_M })}`,
+      `cmd_vel:  ${formatTwist({ v: cmd.linear * PX_PER_M, w: cmd.angular }, { pxPerM: PX_PER_M })}`,
       `triangle: ${triangle.progress()}`,
     ]);
   }
 
   // One-liner progress per block.
-  function describeProgress(b: Block, _r: typeof robot, _t: number): string {
-    // We don't keep the latest runtime value, so just return the block kind.
+  function describeProgress(b: Block): string {
     switch (b.kind) {
       case "go_straight":
         return `target ${b.distance.toFixed(2)} m  @  ${b.velocity.toFixed(2)} m/s`;
@@ -569,7 +456,7 @@ class RobotFeedbackControl(Node):
       },
     },
     init,
-    update,
+    update: simulation.update,
     draw,
     reset,
     dispose,
@@ -631,8 +518,8 @@ export default defineStage({
       en: "Use odometry to estimate how far the robot has moved or turned, then stop at the target. Keep distance fixed and compare the stopping position and time at different speeds.",
     },
     goal: {
-      ja: "三角形チャレンジで、go_straight（1.4m）とturn_left（120°）を3組並べます。ガイドの3辺をたどり、STARTへ戻って停止するとクリアです。",
-      en: "In Triangle challenge, use three pairs of go_straight (1.4 m) and turn_left (120°). Follow all three guide edges and stop back at START.",
+      ja: "三角形チャレンジで、go_straightと旋回ブロックを使って1辺1.4mのガイドを一周します。各辺の中点から20cm以内を通り、STARTへ戻って止まりましょう。",
+      en: "In Triangle challenge, use go_straight and turn blocks to trace all three 1.4 m sides. Pass within 20 cm of each midpoint and stop back at START.",
     },
     first: {
       ja: "初期ブロックで▶ RUN。次は先頭のgo_straightのdistance=1.0を保ち、velocity（速度）だけを0.4から0.8に変え、距離と時間を比べましょう。",

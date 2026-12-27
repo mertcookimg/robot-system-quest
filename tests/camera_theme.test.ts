@@ -71,9 +71,14 @@ test("light map colors do not alter the camera input used by detection lessons",
     assert.equal(canvases[1].floor, "#ffffff");
     assert.deepEqual(mission.captureCamera(), firstInput);
     assert.ok(firstInput.some((value, i) => i % 4 !== 3 && value > 0));
+    const previousPose = { ...mission.robot };
     mission.robot.x = 123;
     mission.captured[0] = true;
-    const runningInput = mission.captureCamera().slice();
+    const buffer = mission.captureCamera();
+    const runningInput = buffer.slice();
+    assert.notDeepEqual(runningInput, firstInput);
+    assert.equal(mission.captureCamera(previousPose), buffer);
+    assert.deepEqual(buffer, firstInput, "a deferred sample renders the saved pre-step pose");
     setTheme("dark");
     assert.equal(canvases[1].floor, theme.floor, "An active cached map repaints on toggle");
     assert.equal(mission.robot.x, 123);

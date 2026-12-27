@@ -64,6 +64,19 @@ const SPOTS = [
 ];
 const START = { x: 200, y: 250, theta: 0 };
 
+/** Each four-delivery round includes every destination exactly once. */
+export function deliveryRound(previous?: number): number[] {
+  const available = SPOTS.map((_, index) => index);
+  const order: number[] = [];
+  while (available.length > 0) {
+    const choices = available.filter((index) => order.length > 0 || index !== previous);
+    const next = choices[Math.floor(Math.random() * choices.length)];
+    order.push(next);
+    available.splice(available.indexOf(next), 1);
+  }
+  return order;
+}
+
 export function makeBatteryRush(): Stage {
   let g!: GameContext;
   const robot = { x: START.x, y: START.y, theta: START.theta };
@@ -71,6 +84,7 @@ export function makeBatteryRush(): Stage {
   const trail = new Trail({ max: 80 });
   const particles = new Particles();
   let carrying = false;
+  let destinations: number[] = [];
   let spotIdx = 0;
   let battery = 100;
   let charging = false;
@@ -85,9 +99,8 @@ export function makeBatteryRush(): Stage {
   let bumpFlash = 0;
 
   function pickNextSpot() {
-    let next = spotIdx;
-    while (next === spotIdx) next = Math.floor(Math.random() * SPOTS.length);
-    spotIdx = next;
+    if (!destinations.length) destinations = deliveryRound(spotIdx);
+    spotIdx = destinations.shift()!;
   }
 
   function reset() {
@@ -99,7 +112,8 @@ export function makeBatteryRush(): Stage {
     trail.reset();
     particles.reset();
     carrying = false;
-    spotIdx = Math.floor(Math.random() * SPOTS.length);
+    destinations = deliveryRound();
+    pickNextSpot();
     battery = 100;
     charging = false;
     lowWarned = false;
@@ -146,16 +160,16 @@ export function makeBatteryRush(): Stage {
     }
 
     // --- Teleop with boost; a drained pack limps.
-    const boosting = g.keys.has("shift") && battery > 0;
     const limp = battery < LIMP_BATT ? 0.6 : 1;
     const tw = teleop(g.keys, { baseLin: BASE_LIN, baseAng: BASE_ANG });
-    cmd.lin = tw.lin * (boosting && tw.lin > 0 ? BOOST_MULT : 1) * limp;
+    const boosting = g.keys.has("shift") && tw.lin > 0;
+    cmd.lin = tw.lin * (boosting ? BOOST_MULT : 1) * limp;
     cmd.ang = tw.ang;
 
     // --- Battery drain / charge.
     const moving = cmd.lin !== 0 || cmd.ang !== 0;
     charging = Math.hypot(robot.x - DOCK.x, robot.y - DOCK.y) < DOCK.r;
-    let rate = -DRAIN_IDLE - (moving ? DRAIN_MOVE : 0) - (boosting && moving ? DRAIN_BOOST : 0);
+    let rate = -DRAIN_IDLE - (moving ? DRAIN_MOVE : 0) - (boosting ? DRAIN_BOOST : 0);
     if (charging) rate += CHARGE_RATE;
     battery = Math.max(0, Math.min(100, battery + rate * dt));
     if (battery <= 0) {
@@ -563,8 +577,8 @@ export default defineStage({
       en: "Charge is published on /robot/battery_state (sensor_msgs/msg/BatteryState) and shown in the HUD. This Game warns below 25%, but you must drive back to the dock yourself. Automatic return on a physical robot combines battery monitoring with navigation.",
     },
     goal: {
-      ja: "75秒間に1件以上配達するとクリアです。移動、ブースト、壁への衝突でバッテリーが減り、0%になると故障してゲームオーバーです。⚡ドックに乗ると急速充電できます。",
-      en: "Deliver at least one package in 75 seconds to clear. Driving, boosting and wall hits drain the pack; 0% = breakdown. Park on the ⚡ dock to fast-charge!",
+      ja: "75秒間に1件以上配達するとクリアです。4件ごとに全4か所を1回ずつ回ります。移動・前進ブースト・壁への衝突で残量が減り、0%になると故障します。⚡ドックで急速充電しましょう。",
+      en: "Deliver a parcel in 75 seconds to clear. Every four deliveries visit all four destinations once each. Driving, forward boost and wall hits drain the battery. Recharge at the ⚡ dock before it reaches 0%.",
     },
     first: {
       ja: "まず緑のPICKUPへ向かいましょう。荷物を持ったら、矢印の先にあるDELIVERリングへ運びます。残量が25%を切ったら、早めにドックへ戻りましょう。",

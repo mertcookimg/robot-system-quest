@@ -25,6 +25,7 @@ import { teleop } from "../../lib/teleop";
 import { formatPose, formatTwist } from "../../lib/hud";
 import { t, tx } from "../../i18n";
 import { explorationStars } from "../../lib/game_stars";
+import { fixedStep } from "../../lib/fixed_step";
 
 const TILE = 50;
 const COLS = 16;
@@ -71,7 +72,7 @@ export function makeLidarExplorer(): Stage {
   let elapsed = 0;
   let cleared = false;
   let bumpFlash = 0;
-  let scanAcc = 0;
+  const scanner = fixedStep(scan, SCAN_HZ);
   let pubAcc = 0;
   let battery = 100;
   const collected = new Set<string>();
@@ -92,6 +93,8 @@ export function makeLidarExplorer(): Stage {
     cleared = false;
     bumpFlash = 0;
     battery = 100;
+    scanner.reset();
+    pubAcc = 0;
     discovered.clear();
     visibleNow.clear();
     collected.clear();
@@ -175,6 +178,35 @@ export function makeLidarExplorer(): Stage {
     return MAX_DIST;
   }
 
+  function scan() {
+    lastScan = [];
+    visibleNow.clear();
+    let minDist = MAX_DIST;
+    let numHits = 0;
+    for (let i = 0; i < N_RAYS; i++) {
+      const a = (i / N_RAYS) * Math.PI * 2;
+      const d = rayCast(robot.x, robot.y, a);
+      const hit = d < MAX_DIST;
+      lastScan.push({ angle: a, dist: d, hit });
+      if (hit) {
+        numHits++;
+        if (d < minDist) minDist = d;
+        const hx = robot.x + Math.cos(a) * d;
+        const hy = robot.y + Math.sin(a) * d;
+        const col = Math.floor(hx / TILE);
+        const row = Math.floor(hy / TILE);
+        if (isWall(col, row)) {
+          visibleNow.add(`${col},${row}`);
+          discovered.add(`${col},${row}`);
+        }
+      }
+    }
+    g.publish(
+      "/scan",
+      `sensor_msgs/msg/LaserScan ranges_min:${minDist.toFixed(0).padStart(3, " ")}px hits:${String(numHits).padStart(3, " ")}/${N_RAYS}`,
+    );
+  }
+
   function update(dt: number) {
     elapsed += dt;
     if (cleared) return;
@@ -207,36 +239,7 @@ export function makeLidarExplorer(): Stage {
     robot.theta += cmd.ang * dt;
     if (bumpFlash > 0) bumpFlash = Math.max(0, bumpFlash - dt);
 
-    scanAcc += dt;
-    if (scanAcc > 1 / SCAN_HZ) {
-      scanAcc = 0;
-      lastScan = [];
-      visibleNow.clear(); // Render only cells hit by this scan.
-      let minDist = MAX_DIST;
-      let numHits = 0;
-      for (let i = 0; i < N_RAYS; i++) {
-        const a = (i / N_RAYS) * Math.PI * 2;
-        const d = rayCast(robot.x, robot.y, a);
-        const hit = d < MAX_DIST;
-        lastScan.push({ angle: a, dist: d, hit });
-        if (hit) {
-          numHits++;
-          if (d < minDist) minDist = d;
-          const hx = robot.x + Math.cos(a) * d;
-          const hy = robot.y + Math.sin(a) * d;
-          const col = Math.floor(hx / TILE);
-          const row = Math.floor(hy / TILE);
-          if (isWall(col, row)) {
-            visibleNow.add(`${col},${row}`);
-            discovered.add(`${col},${row}`);
-          }
-        }
-      }
-      g.publish(
-        "/scan",
-        `sensor_msgs/msg/LaserScan ranges_min:${minDist.toFixed(0).padStart(3, " ")}px hits:${String(numHits).padStart(3, " ")}/${N_RAYS}`,
-      );
-    }
+    scanner.update(dt);
 
     pubAcc += dt;
     if (pubAcc > 1 / 20) {

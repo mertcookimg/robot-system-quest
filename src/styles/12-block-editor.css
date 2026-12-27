@@ -63,7 +63,6 @@
   color: var(--fg-dim);
 }
 
-/* === Block Editor (Stage 6: Feedforward Mission) === */
 .block-editor {
   width: min(800px, 100%);
   background: var(--panel);

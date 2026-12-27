@@ -104,6 +104,24 @@ export interface CameraMissionOpts {
 
 export type CameraMission = ReturnType<typeof createCameraMission>;
 
+// A camera column is a ray whose parameter is forward depth, in world pixels.
+// Use the same occlusion test for the image and the simulated detector.
+export function cameraWallDepth(x: number, y: number, dx: number, dy: number): number {
+  let nearest = Infinity;
+  for (const wall of WALLS) {
+    if (dx === 0 && (x < wall.x || x > wall.x + wall.w)) continue;
+    if (dy === 0 && (y < wall.y || y > wall.y + wall.h)) continue;
+    const x1 = dx === 0 ? -Infinity : (wall.x - x) / dx;
+    const x2 = dx === 0 ? Infinity : (wall.x + wall.w - x) / dx;
+    const y1 = dy === 0 ? -Infinity : (wall.y - y) / dy;
+    const y2 = dy === 0 ? Infinity : (wall.y + wall.h - y) / dy;
+    const entry = Math.max(0, Math.min(x1, x2), Math.min(y1, y2));
+    const exit = Math.min(Math.max(x1, x2), Math.max(y1, y2));
+    if (entry <= exit) nearest = Math.min(nearest, entry);
+  }
+  return nearest;
+}
+
 export function createCameraMission(opts: CameraMissionOpts) {
   const robot = { x: START.x, y: START.y, theta: START.theta };
   const particles = new Particles();
@@ -126,11 +144,20 @@ export function createCameraMission(opts: CameraMissionOpts) {
   const mapCtx = mapCanvas.getContext("2d")!;
   let worldData: Uint8ClampedArray | null = null; // cached after paintWorld()
 
-  // -- Camera offscreen (rewritten every frame).
+  // -- Camera offscreen.
+  const depths = new Float64Array(IMG_W);
+  // Fixed-pattern sensor noise makes repeated observations comparable and
+  // prevents stationary targets from passing on an unusually lucky frame.
+  let noiseSeed = 2026;
+  const noise = Float32Array.from({ length: IMG_W * IMG_H }, () => {
+    noiseSeed = (Math.imul(noiseSeed, 1664525) + 1013904223) >>> 0;
+    return (noiseSeed / 4294967296 - 0.5) * 32;
+  });
   const camCanvas = document.createElement("canvas");
   camCanvas.width = IMG_W;
   camCanvas.height = IMG_H;
   const camCtx = camCanvas.getContext("2d", { willReadFrequently: true })!;
+  let cameraFrame: ImageData | undefined;
   let stopThemeListener: (() => void) | undefined;
 
   /** Call from the stage's init(): binds the context and enters DRIVE mode. */
@@ -264,16 +291,11 @@ export function createCameraMission(opts: CameraMissionOpts) {
   }
 
   // ====================================================================
-  // Render the pseudo-camera frame (POV / floor projection).
-  // Top half = sky, bottom half = floor under perspective projection.
-  // Each pixel inverse-projects to world coords and samples the world buffer.
-  // Returns the RGBA buffer for use as pipeline input.
+  // The sky and horizon never change. Only replace the floor on each capture.
   // ====================================================================
-  function captureCamera(): Uint8ClampedArray {
+  function createCameraFrame() {
     const id = camCtx.createImageData(IMG_W, IMG_H);
     const data = id.data;
-    const cosT = Math.cos(robot.theta);
-    const sinT = Math.sin(robot.theta);
 
     // Top half: sky, dark above and slightly brighter near the horizon.
     for (let yi = 0; yi < HORIZON_Y; yi++) {
@@ -297,6 +319,19 @@ export function createCameraMission(opts: CameraMissionOpts) {
       data[j + 2] = 92;
       data[j + 3] = 255;
     }
+    return id;
+  }
+
+  /** The sensor owns these pixels. Copy them to retain a snapshot across captures. */
+  function captureCamera(pose = robot): Uint8ClampedArray {
+    cameraFrame ??= createCameraFrame();
+    const { data } = cameraFrame;
+    const cosT = Math.cos(pose.theta);
+    const sinT = Math.sin(pose.theta);
+    for (let x = 0; x < IMG_W; x++) {
+      const slope = (x - IMG_W / 2) / FOCAL_LEN;
+      depths[x] = cameraWallDepth(pose.x, pose.y, cosT - sinT * slope, sinT + cosT * slope);
+    }
 
     // Bottom half: floor projection.
     // dy = yi - horizon (>0). Smaller dy = farther, larger dy = nearer.
@@ -310,20 +345,24 @@ export function createCameraMission(opts: CameraMissionOpts) {
       const blend = fog * 0.7;
       const distPerFocal = distance / FOCAL_LEN;
       // The forward translation for this row is constant per row.
-      const fwdX = cosT * distance;
-      const fwdY = sinT * distance;
+      const fwdX = pose.x + cosT * distance;
+      const fwdY = pose.y + sinT * distance;
       for (let xi = 0; xi < IMG_W; xi++) {
         const lat = (xi - IMG_W / 2) * distPerFocal;
         // World coords (canvas: +x=right, +y=down,
         // forward=(cos θ, sin θ), right=(-sin θ, cos θ)).
-        const wx = robot.x + fwdX - sinT * lat;
-        const wy = robot.y + fwdY + cosT * lat;
+        const wx = fwdX - sinT * lat;
+        const wy = fwdY + cosT * lat;
         const ix = wx | 0,
           iy = wy | 0;
         let r = fogR,
           gg = fogG,
           bb = fogB;
-        if (worldData && ix >= 0 && ix < MAP_W && iy >= 0 && iy < MAP_H) {
+        if (distance > depths[xi]) {
+          r = 58;
+          gg = 67;
+          bb = 102;
+        } else if (worldData && ix >= 0 && ix < MAP_W && iy >= 0 && iy < MAP_H) {
           const k = (iy * MAP_W + ix) * 4;
           r = worldData[k];
           gg = worldData[k + 1];
@@ -333,17 +372,17 @@ export function createCameraMission(opts: CameraMissionOpts) {
         r = r * (1 - blend) + fogR * blend;
         gg = gg * (1 - blend) + fogG * blend;
         bb = bb * (1 - blend) + fogB * blend;
-        // Noise.
-        const n = (Math.random() - 0.5) * 32;
+        // ImageData clamps each channel to the byte range.
+        const n = noise[yi * IMG_W + xi];
         const j = (yi * IMG_W + xi) * 4;
-        data[j] = Math.max(0, Math.min(255, r + n));
-        data[j + 1] = Math.max(0, Math.min(255, gg + n));
-        data[j + 2] = Math.max(0, Math.min(255, bb + n));
+        data[j] = r + n;
+        data[j + 1] = gg + n;
+        data[j + 2] = bb + n;
         data[j + 3] = 255;
       }
     }
 
-    camCtx.putImageData(id, 0, 0);
+    camCtx.putImageData(cameraFrame, 0, 0);
     return data;
   }
 
@@ -362,6 +401,7 @@ export function createCameraMission(opts: CameraMissionOpts) {
     const yi = HORIZON_Y + (FOCAL_LEN * CAM_HEIGHT) / forward;
     const xi = IMG_W / 2 + (lateral * FOCAL_LEN) / forward;
     if (xi < 0 || xi >= IMG_W || yi < HORIZON_Y || yi >= IMG_H) return null;
+    if (cameraWallDepth(robot.x, robot.y, dx, dy) <= 1) return null;
     return { xi, yi, depth: forward, lateral };
   }
 
@@ -452,7 +492,7 @@ export function createCameraMission(opts: CameraMissionOpts) {
   // ====================================================================
   // Top-down (left pane) rendering.
   // ====================================================================
-  function drawTopDown(c: CanvasRenderingContext2D, elapsed: number) {
+  function drawTopDown(c: CanvasRenderingContext2D, elapsed: number, driveTime: number) {
     c.drawImage(mapCanvas, 0, 0);
     drawGrid(c, MAP_W, MAP_H);
 
@@ -557,11 +597,11 @@ export function createCameraMission(opts: CameraMissionOpts) {
     c.font = "600 12px ui-monospace, monospace";
     c.textAlign = "right";
     c.textBaseline = "middle";
-    c.fillText(`${elapsed.toFixed(2)}s`, MAP_W - 28, 25);
+    c.fillText(`${driveTime.toFixed(2)}s`, MAP_W - 28, 25);
     c.fillStyle = stageColor("#586a82");
     c.font = "11px ui-monospace, monospace";
     c.textAlign = "left";
-    c.fillText("TIME", MAP_W - 122, 26);
+    c.fillText("DRIVE", MAP_W - 122, 26);
     c.restore();
 
     // Mode badge (top-left): which input the pad is driving right now.

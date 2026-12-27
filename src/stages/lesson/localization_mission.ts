@@ -191,6 +191,15 @@ export function makeLocalizationMission(): Stage {
 
   let elapsed = 0;
   let mclAcc = 0;
+  let distinguished = false;
+  let holdPeak = 0;
+  // Keep filter noise independent of rendering, particles and prior attempts.
+  // G draws the next cloud, while a full reset repeats the exercise.
+  let seed = 0;
+  function random() {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
   let pubAcc = 0;
   let convergeTimer = 0; // time the cloud has stayed converged
   let bumpFlash = 0;
@@ -229,8 +238,8 @@ export function makeLocalizationMission(): Stage {
   function gauss(): number {
     let u = 0,
       v = 0;
-    while (u === 0) u = Math.random();
-    while (v === 0) v = Math.random();
+    while (u === 0) u = random();
+    while (v === 0) v = random();
     return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
   }
   function isWall(col: number, row: number): boolean {
@@ -239,21 +248,23 @@ export function makeLocalizationMission(): Stage {
   }
   function randFreePose(): P {
     for (let tries = 0; tries < 50; tries++) {
-      const col = 1 + Math.floor(Math.random() * (COLS - 2));
-      const row = 1 + Math.floor(Math.random() * (ROWS - 2));
+      const col = 1 + Math.floor(random() * (COLS - 2));
+      const row = 1 + Math.floor(random() * (ROWS - 2));
       if (maze[row][col] === 1) continue;
       return {
-        x: col * TILE + TILE / 2 + (Math.random() - 0.5) * TILE * 0.6,
-        y: WORLD_Y + row * TILE + TILE / 2 + (Math.random() - 0.5) * TILE * 0.6,
-        theta: Math.random() * Math.PI * 2,
+        x: col * TILE + TILE / 2 + (random() - 0.5) * TILE * 0.6,
+        y: WORLD_Y + row * TILE + TILE / 2 + (random() - 0.5) * TILE * 0.6,
+        theta: random() * Math.PI * 2,
         weight: 1 / N_PARTICLES,
       };
     }
     const c = cellCenter(START.col, START.row);
-    return { x: c.x, y: c.y, theta: Math.random() * Math.PI * 2, weight: 1 / N_PARTICLES };
+    return { x: c.x, y: c.y, theta: random() * Math.PI * 2, weight: 1 / N_PARTICLES };
   }
   function scatterAll() {
     cloud = [];
+    distinguished = false;
+    holdPeak = travelDs = travelDtheta = mclAcc = 0;
     for (let i = 0; i < N_PARTICLES; i++) cloud.push(randFreePose());
     convergeTimer = 0;
     // Refresh the metrics immediately (uniform weights → tiny cluster share).
@@ -317,6 +328,18 @@ export function makeLocalizationMission(): Stage {
       const d = rayDist(robot.x, robot.y, a);
       zRobot.push(d);
       lastScan.push({ angle: a, dist: d });
+    }
+    // The alternate starting pose is exactly six columns to the right.
+    // Only a scan inconsistent with that translated path rules it out.
+    if (!distinguished) {
+      const start = cellCenter(START.col, START.row);
+      const twinX = robot.x + 6 * TILE;
+      distinguished =
+        Math.hypot(robot.x - start.x, robot.y - start.y) >= TILE &&
+        (!canMoveTo(twinX, robot.y) ||
+          lastScan.some(
+            ({ angle, dist }) => Math.abs(dist - rayDist(twinX, robot.y, angle)) >= 2 * RAY_STEP,
+          ));
     }
     // Weight each particle with a per-beam Gaussian + uniform mixture
     // (AMCL's z_hit + z_rand beam model). The uniform floor keeps the weight
@@ -434,7 +457,7 @@ export function makeLocalizationMission(): Stage {
     const next: P[] = [];
     // Low-variance (systematic) resampler over the whole set.
     const step = 1 / M;
-    let r = Math.random() * step;
+    let r = random() * step;
     let c = cloud[0].weight;
     let i = 0;
     for (let m = 0; m < M; m++) {
@@ -453,7 +476,7 @@ export function makeLocalizationMission(): Stage {
     }
     // Replace a random handful with fresh global samples.
     for (let k = 0; k < nInject; k++) {
-      next[Math.floor(Math.random() * M)] = randFreePose();
+      next[Math.floor(random() * M)] = randFreePose();
     }
     cloud = next;
   }
@@ -491,14 +514,12 @@ export function makeLocalizationMission(): Stage {
     cmd.v = 0;
     cmd.w = 0;
     elapsed = 0;
-    mclAcc = 0;
+    seed = 12345;
     pubAcc = 0;
     convergeTimer = 0;
     bumpFlash = 0;
     cleared = false;
     prevG = false;
-    travelDs = 0;
-    travelDtheta = 0;
     lastScan = [];
     fx.reset();
     scatterAll(); // also refreshes estimate / clusterShare / spread
@@ -576,8 +597,8 @@ export function makeLocalizationMission(): Stage {
     // actually moved — odometry keeps accumulating while gated, so no motion
     // is ever lost.
     mclAcc += dt;
-    if (mclAcc >= 1 / MCL_HZ) {
-      mclAcc = 0;
+    if (mclAcc >= 1 / MCL_HZ - 1e-9) {
+      mclAcc -= 1 / MCL_HZ;
       if (Math.abs(travelDs) > UPDATE_MIN_D || Math.abs(travelDtheta) > UPDATE_MIN_A) {
         mclStep();
       }
@@ -586,9 +607,13 @@ export function makeLocalizationMission(): Stage {
     estErr = Math.hypot(estX - robot.x, estY - robot.y);
 
     // Convergence hold timer → clear once the cloud stays converged long enough.
-    if (converged()) convergeTimer += dt;
-    else convergeTimer = 0;
-    if (convergeTimer >= HOLD) {
+    if (distinguished && converged()) {
+      convergeTimer += dt;
+      holdPeak = Math.max(holdPeak, estErr);
+    } else {
+      convergeTimer = holdPeak = 0;
+    }
+    if (convergeTimer >= HOLD - 1e-9) {
       winStage();
       return;
     }
@@ -626,10 +651,10 @@ export function makeLocalizationMission(): Stage {
     fx.burst(robot.x, robot.y, "#087764", 40, 260);
     g.shake(0.5);
     g.setStatus(t("localization_mission.status.clear"), "var(--ok)");
-    const stars = localizationStars(estErr / PX_PER_M);
+    const stars = localizationStars(holdPeak / PX_PER_M);
     const stats =
       `Converged onto the true pose<br>` +
-      `Final error <b>${(estErr / PX_PER_M).toFixed(2)} m</b><br>` +
+      `Peak error during hold <b>${(holdPeak / PX_PER_M).toFixed(2)} m</b><br>` +
       `Time <b>${elapsed.toFixed(2)} s</b>`;
     g.awardStars(stars, stats, undefined, { timeSeconds: elapsed });
   }
@@ -656,7 +681,12 @@ export function makeLocalizationMission(): Stage {
   }
 
   function goalLine(): string {
-    return t("localization_mission.hud.goal.step1");
+    return distinguished
+      ? tx(
+          "部屋の違いを確認。推定位置を1.5秒間安定させよう",
+          "Rooms distinguished. Hold the estimate for 1.5 s.",
+        )
+      : t("localization_mission.hud.goal.step1");
   }
 
   // Candidate readout text: "many" while the cloud is still a diffuse scatter,
@@ -678,6 +708,7 @@ export function makeLocalizationMission(): Stage {
       `${t("localization_mission.hud.particles")}: ${cloud.length}`,
       `${t("localization_mission.hud.spread")}: ${(spread / PX_PER_M).toFixed(2)} m`,
       `${t("localization_mission.hud.err")}: ${(estErr / PX_PER_M).toFixed(2)} m`,
+      `hold: ${convergeTimer.toFixed(1)} / ${HOLD}s · max ${(holdPeak / PX_PER_M).toFixed(2)}m`,
       `time: ${elapsed.toFixed(1)}s`,
     ];
   }
@@ -961,7 +992,7 @@ export function makeLocalizationMission(): Stage {
 
     // Call to action — nudge toward the landmark while candidates are tied.
     ctx.font = "700 10px ui-monospace, monospace";
-    if (isTwoWayTie()) {
+    if (!distinguished || isTwoWayTie()) {
       ctx.fillStyle = stageColor("#925b00");
       drawWrappedText(
         ctx,
@@ -1143,8 +1174,8 @@ export default defineStage({
       en: "Blue particles represent possible robot poses. Similar rooms leave several possibilities. Compare simulated LiDAR ranges with the map and watch a distinctive wall help narrow the candidates.",
     },
     goal: {
-      ja: "粒子が実際の位置の近くに集まった状態を1.5秒保ち、LOCALIZEメーターを満タンにしましょう。★は壁の特徴を探すための目印です。",
-      en: "Keep the particles tightly gathered near the actual position for 1.5 seconds to fill LOCALIZE. The ★ marks a useful wall feature.",
+      ja: "1マス以上移動し、★の壁や上の通路で部屋の違いを観測しましょう。粒子が実際の位置の近くに集まった状態を1.5秒保ちます。",
+      en: "Move at least one tile. Distinguish the rooms near the ★ wall or upper corridor, then keep the particles close to the true pose for 1.5 seconds.",
     },
     first: {
       ja: "画面の移動パッド、またはWASD／矢印キーで★の壁が見える場所へ進みます。青い粒子と紫の推定位置（EST）がどう変わるか見てみましょう。",
@@ -1166,7 +1197,7 @@ export default defineStage({
       "btn.relocalize": "GLOBAL RELOCALIZE (G)",
       "meter.label": "LOCALIZE",
       "check.step1": "自己位置を特定する",
-      "hud.goal.step1": "同じ形の部屋が2つ。★まで走って自分の居場所を見分けよう",
+      "hud.goal.step1": "1マス以上進み、★の壁や上の通路で部屋の違いを調べよう",
       "hud.meter": "メーター",
       "hud.modes": "残り候補",
       "hud.modes.many": "多数",
@@ -1177,7 +1208,7 @@ export default defineStage({
       "legend.est": "推定位置 (/amcl_pose)",
       "legend.particles": "仮説の点",
       "cta.converge": "走って仮説を1か所に集めよう",
-      "cta.disambiguate": "候補が2つ！ ★まで走って見分けよう",
+      "cta.disambiguate": "★の壁や上の通路で部屋を見分けよう",
     },
     en: {
       hint: "Use WASD or the arrows to reach ★ and identify which of two identical rooms you're in.",
@@ -1189,7 +1220,7 @@ export default defineStage({
       "btn.relocalize": "GLOBAL RELOCALIZE (G)",
       "meter.label": "LOCALIZE",
       "check.step1": "Find where you are",
-      "hud.goal.step1": "Two identical rooms — drive to the ★ to tell which one you're in",
+      "hud.goal.step1": "Move a tile or more to distinguish the rooms near ★ or the upper corridor",
       "hud.meter": "meter",
       "hud.modes": "candidates left",
       "hud.modes.many": "many",
@@ -1200,7 +1231,7 @@ export default defineStage({
       "legend.est": "estimate (/amcl_pose)",
       "legend.particles": "hypothesis dots",
       "cta.converge": "Drive to gather the hypotheses",
-      "cta.disambiguate": "2 candidates! drive to the ★ to break the tie",
+      "cta.disambiguate": "Scan the ★ wall or upper corridor",
     },
   },
   build: makeLocalizationMission,

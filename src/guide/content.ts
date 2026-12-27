@@ -82,7 +82,7 @@ const ENGLISH_GUIDE: Record<string, EnglishGuideSeed> = {
     goal: "Relate the target pose, following distance, and manual velocity commands",
     observe: "Watch the distance and progress meter while your controls set the velocity command",
     exercise:
-      "Follow near the inner edge, then the outer edge of the marked band. Compare how you steer through turns. Time outside the band pauses progress without erasing it.",
+      "Follow near the inner edge, then the outer edge of the marked band. Compare how you steer through turns. Progress pauses outside the band or after one second without driving forward or backward.",
     insight:
       "You steer manually in this game. An autonomous follower could instead use the target pose and its own pose to calculate distance and heading errors, then generate velocity commands.",
   },
@@ -442,7 +442,7 @@ const ENGLISH_GUIDE: Record<string, EnglishGuideSeed> = {
     ],
     steps: [
       "Look at the two particle clusters in the similar rooms",
-      "Move where the distinctive wall marked ★ becomes visible",
+      "Drive at least one tile and observe the ★ wall or upper corridor to distinguish the rooms",
       "Watch candidates change according to agreement with measured wall distances",
     ],
     details: [
@@ -541,7 +541,7 @@ const ENGLISH_GUIDE: Record<string, EnglishGuideSeed> = {
       "Capture every target and drive to GOAL; removing every false positive is not required to clear",
     ],
     exercise:
-      "Stop at one viewpoint, keep model unchanged and adjust only threshold, the minimum retained confidence score. Can removing unwanted boxes also hide a real target? Unlike the frozen comparison in L16, these simulated outputs keep fluctuating, so compare several frames. On a gamepad, Y switches between DRIVE and TUNE; RUN restarts from the initial position.",
+      "Stop at one viewpoint, keep model unchanged and adjust only threshold, the minimum retained confidence score. Can removing unwanted boxes also hide a real target? The image stays fixed while stopped. Find a threshold that removes the dashed false box while keeping a real one. On a gamepad, Y switches between DRIVE and TUNE; RUN restarts from the initial position.",
     insight:
       "Threshold selects which detections remain; it does not make the detector understand the image better. For the same output, raising it retains fewer or the same detections and may hide real targets as well as false detections. Change model separately to compare the simulated processing time and score distribution.",
     details: [
@@ -607,8 +607,8 @@ const ENGLISH_GUIDE: Record<string, EnglishGuideSeed> = {
       "Compare the effects of grasp timing and release position",
     ],
     steps: [
-      "Move the tip onto a parcel with the mouse or arrows",
-      "Click, press Enter or use gamepad A to grasp; move to the matching dock",
+      "Tap, move the mouse or use the arrows to aim at a parcel",
+      "When the tip arrives, use OK, a click, Enter or gamepad A to grasp. Move to the matching dock",
       "Press again to release inside the dock and repeat until six parcels are sorted",
     ],
     exercise:
@@ -690,7 +690,7 @@ const COPY: Record<string, GuideCopy> = {
   },
   follower: {
     overview:
-      "自分でロボットを操縦し、動くリーダーを追いかけます。距離が55〜130pxの範囲にいた時間が合計8秒になるとクリアです。範囲を外れている間は進捗が止まりますが、それまでの時間は失われません。",
+      "動くリーダーから55〜130pxの距離で合計8秒追走するとクリアです。範囲を外れるか、前進・後退を1秒以上休むと加算が止まります。それまでの時間は失われません。",
     goals: [
       "PoseとTwistの違いを説明する",
       "リーダーとの距離を見て進行方向を決める",
@@ -1108,7 +1108,7 @@ const COPY: Record<string, GuideCopy> = {
     ],
     steps: [
       "2つの部屋に分かれた粒子の集まりを見る",
-      "★で示した特徴のある壁が見える位置へ移動する",
+      "1マス以上進み、★の壁や上の通路で部屋の違いを観測する",
       "壁までの距離に合う候補へ絞られる様子を見る",
     ],
     exercise:
@@ -1204,7 +1204,7 @@ const COPY: Record<string, GuideCopy> = {
       "全ターゲットを捕捉してGOALへ進む（誤検出の除去自体はクリア条件ではない）",
     ],
     exercise:
-      "同じ位置で止まり、modelを変えずにthreshold（残す信頼度スコアの下限）だけを調整します。不要な枠を減らすと、本当の対象も消えるでしょうか。L16の固定画像比較とは異なり、模擬検出結果は毎回揺らぐので何度か見比べます。ゲームパッドはYで走行（DRIVE）と調整（TUNE）を切り替えます。RUNで最初の位置からやり直せます。",
+      "同じ位置で止まり、modelを変えずにthreshold（残す信頼度スコアの下限）だけを調整します。不要な枠を減らすと、本当の対象も消えるでしょうか。停止中は同じ画像を使います。破線の誤検出が消えて、対象の枠が残る設定を探しましょう。ゲームパッドはYで走行（DRIVE）と調整（TUNE）を切り替えます。RUNで最初の位置からやり直せます。",
     insight:
       "thresholdは出力に残す結果を選ぶ基準で、検出器の理解を改善するものではありません。同じ出力なら、値を上げるほど残る検出は減るか同じになり、誤検出と一緒に本当の対象も除く場合があります。modelは別に変え、模擬処理時間とスコアの変化を比べましょう。",
     details: [
@@ -1264,8 +1264,8 @@ const COPY: Record<string, GuideCopy> = {
       "つかむ時刻と放す位置を変え、結果を比べる",
     ],
     steps: [
-      "マウス / 矢印キーで手先を荷物に合わせる",
-      "クリック・Enter・ゲームパッドAでつかみ、同じ文字と色のドックへ運ぶ",
+      "タップ・マウス・矢印キーで手先を荷物に合わせる",
+      "手先が着いてからOK・クリック・Enter・ゲームパッドAでつかみ、同じ文字と色のドックへ運ぶ",
       "ドック内でもう一度押して放し、6個の仕分けを完了する",
     ],
     exercise:

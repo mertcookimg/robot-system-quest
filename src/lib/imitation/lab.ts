@@ -1,14 +1,15 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
-import type { ImitationSource as Source } from "../imitation_data";
+import { countManualActions, type ImitationSource as Source } from "../imitation_data";
 import { Drive } from "./drive";
 import { Experiment, MIN_TRAINING_SAMPLES, startFit, type Model } from "./experiment";
 
 export type Action =
   | `toggle-${Source}`
-  | "answer-always"
-  | "answer-depends"
+  | "answer-a"
+  | "answer-b"
+  | "answer-c"
   | "toggle-details"
   | "toggle-results"
   | "toggle-test-options"
@@ -123,8 +124,6 @@ export class ImitationLab {
         "toggle-results",
         "view-learning",
         "view-results",
-        "answer-always",
-        "answer-depends",
       ].includes(action);
     const { current, result, dirty, canCompare, canTrain, data } = this.experiment;
     switch (action) {
@@ -144,8 +143,9 @@ export class ImitationLab {
       case "undo-reset":
         return this.canUndo && !this.active;
       case "view-results":
-      case "answer-always":
-      case "answer-depends":
+      case "answer-a":
+      case "answer-b":
+      case "answer-c":
         return !!result && !this.active;
       case "view-learning":
         return !!current && !dirty && !this.active;
@@ -240,8 +240,12 @@ export class ImitationLab {
     ) {
       const before = baseline.model;
       const after = trained.model;
+      // The selected samples still match the fitted model while a comparison runs.
+      const { up, down } = countManualActions(this.experiment.data.selected);
       this.experiment.milestones.compare(
-        before.counts.manual === after.counts.manual &&
+        up > 0 &&
+          down > 0 &&
+          before.counts.manual === after.counts.manual &&
           before.versions.manual === after.versions.manual,
       );
     }
@@ -254,7 +258,6 @@ export class ImitationLab {
       trails,
       speed: this.speed,
     };
-    this.experiment.reflection = undefined;
     this.showResultDetails = false;
     this.showTestOptions = false;
     this.mode = "idle";

@@ -308,7 +308,6 @@ body.intro-open {
   }
 }
 
-/* Mode cards (the only call-to-action) */
 .intro-modes {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -583,7 +582,6 @@ body.intro-open {
   color: var(--line);
 }
 
-/* Hide intro pill emoji on very small screens for cleanliness */
 @media (max-width: 720px) {
   .intro-modes {
     grid-template-columns: 1fr;

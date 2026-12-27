@@ -4,7 +4,7 @@
 import { onLangChange, tx } from "../i18n";
 
 type Copy = readonly [ja: string, en: string];
-interface Prediction {
+interface Question {
   prompt: Copy;
   options: readonly [Copy, Copy, Copy];
   correct: 0 | 1 | 2;
@@ -12,7 +12,7 @@ interface Prediction {
 }
 interface Challenge {
   goal: Copy;
-  questions: readonly [Prediction, Prediction];
+  questions: readonly [Question, Question];
 }
 
 const challenges = {
@@ -21,66 +21,75 @@ const challenges = {
     questions: [
       {
         prompt: [
-          "速度のTopicで指令をくり返し送るのは？",
-          "Who repeatedly sends commands on the velocity topic?",
+          "2台のロボットに同じ速度を知らせるNodeの役割は？",
+          "A node sends the same speed to two robots. What is its role on that topic?",
         ],
         options: [
           ["配信側", "Publisher"],
           ["購読側", "Subscriber"],
-          ["両方が交互に", "Both in turn"],
+          ["配信と購読を交互に行う", "Alternate the two roles"],
         ],
         correct: 0,
         explanation: [
-          "配信側が送信し、購読側が受信します。",
-          "The publisher sends and the subscriber receives.",
+          "1つの配信側から、同じTopicを購読する複数のロボットに指令を送れます。",
+          "A publisher can send a command to multiple robots subscribed to the same topic.",
         ],
       },
       {
         prompt: [
-          "停止指令の代わりに前後の速度を−0.8 m/sにすると？",
-          "What would a forward speed of −0.8 m/s command instead of a stop?",
+          "この教材で0.8 m/sの指令を受けてから次の指令まで0.5秒。何m進む？",
+          "In this lesson the robot obeys a 0.8 m/s command for 0.5 s. How far does it travel?",
         ],
         options: [
-          ["前進", "Move forward"],
-          ["停止", "Stop"],
-          ["後退", "Reverse"],
+          ["0.8 m", "0.8 m"],
+          ["1.6 m", "1.6 m"],
+          ["0.4 m", "0.4 m"],
         ],
         correct: 2,
         explanation: [
-          "負の値は後退、0 m/sは停止の指令です。",
-          "A negative speed commands reverse motion. Zero commands a stop.",
+          "速度の指令が続いた時間を掛けると、0.8×0.5＝0.4 mです。",
+          "Multiply the commanded speed by the time it applied. 0.8 × 0.5 = 0.4 m.",
         ],
       },
     ],
   },
   service_builder: {
-    goal: ["距離を2回聞き、通信方法を選ぶ", "Ask for distance twice and choose how to communicate"],
+    goal: [
+      "移動前後の距離を比べ、通信方法を選ぶ",
+      "Compare readings before and after moving, then choose how to communicate",
+    ],
     questions: [
       {
         prompt: [
-          "1回のService呼び出しで返る距離は？",
-          "What does one distance service call return?",
+          "速度を購読するNodeが、Serviceで温度の問い合わせにも答えます。このServiceでの役割は？",
+          "A node subscribes to speed commands and answers temperature requests. What is its role on the temperature service?",
         ],
         options: [
-          ["変化し続ける距離", "A stream of distances"],
-          ["測定時の距離1つ", "One reading"],
-          ["移動前後の距離", "Two readings before and after moving"],
+          ["Client", "Client"],
+          ["Server", "Server"],
+          ["Subscriber", "Subscriber"],
         ],
         correct: 1,
-        explanation: ["1回の要求に対して1回応答します。", "Each request gets one response."],
+        explanation: [
+          "温度の要求に応答する役はServerです。同じNodeで速度Topicの購読もできます。",
+          "The server replies to temperature requests. The same node can also subscribe to a velocity topic.",
+        ],
       },
       {
         prompt: [
-          "半分進んだ後の距離を同じServiceで知るには？",
-          "How do you get a fresh reading after moving halfway?",
+          "距離の応答は6 m。ゴールへ2 m進み、再測定せず前の応答を開くと？",
+          "The service replied 6 m. You move 2 m toward the goal and reopen that reply without asking again. What does it show?",
         ],
         options: [
-          ["もう一度呼び出す", "Call it again"],
-          ["最初の応答を読み直す", "Reread the old reply"],
-          ["次の応答を待つ", "Wait for the next reply"],
+          ["6 m", "6 m"],
+          ["4 m", "4 m"],
+          ["2 m", "2 m"],
         ],
         correct: 0,
-        explanation: ["新しい値には新しい要求が必要です。", "A new reading needs a new request."],
+        explanation: [
+          "保存した応答は測定時の6 mのままです。今の距離4 mを得るには改めて要求します。",
+          "The saved reply still says 6 m. Request a new reading for the current distance of 4 m.",
+        ],
       },
     ],
   },
@@ -89,34 +98,34 @@ const challenges = {
     questions: [
       {
         prompt: [
-          "残りの距離が0になった後、移動の成否を確認するのは？",
-          "After the distance reaches zero, which message confirms the outcome?",
+          "最後のFeedbackは「残り0.1 m」。まだResultが届きません。何がわかる？",
+          "The last feedback says 0.1 m left. No result has arrived yet. What can you conclude?",
         ],
         options: [
-          ["Goal", "Goal"],
-          ["Feedback", "Feedback"],
-          ["Result", "Result"],
+          ["成功した", "It succeeded"],
+          ["失敗した", "It failed"],
+          ["まだ成否を確認できない", "The outcome is unconfirmed"],
         ],
         correct: 2,
         explanation: [
-          "Goalで目的地を指定し、Resultで成否を受け取ります。",
-          "The goal sets the destination. The result reports the outcome.",
+          "残り距離は経過の報告です。成功や失敗の確認にはResultを待ちます。",
+          "Distance reports describe progress. Wait for the result to confirm success or failure.",
         ],
       },
       {
         prompt: [
-          "走行中に残りの距離を知らせるのは？",
-          "What reports the remaining distance during travel?",
+          "別のActionで荷物を10個運びます。Feedbackに適した内容は？",
+          "An action delivers ten packages. Which message would be useful as feedback?",
         ],
         options: [
-          ["Result", "Result"],
-          ["Feedback", "Feedback"],
-          ["Goal", "Goal"],
+          ["10個の配達を依頼", "Please deliver ten packages"],
+          ["今のところ4個を配達済み", "Four delivered so far"],
+          ["配達を終え、全体の成否を通知", "Final success or failure"],
         ],
         correct: 1,
         explanation: [
-          "Feedbackで完了前の進み具合がわかります。",
-          "Feedback reports progress before completion.",
+          "Feedbackは進行中の報告に使います。依頼はGoal、最終報告はResultです。",
+          "Feedback reports progress. The goal requests the job and the result reports its outcome.",
         ],
       },
     ],
@@ -126,74 +135,74 @@ const challenges = {
     questions: [
       {
         prompt: [
-          "「通れるか調べる→直進」のSequenceで、道がふさがっていたら？",
-          "A Sequence checks the path, then drives straight. What if the check fails?",
+          "Fallbackの左に「鍵を確認→扉を開く」のSequence、右に「呼び鈴」。鍵の確認が失敗したら次は？",
+          "A Fallback first tries a Sequence (check key, open door), then a doorbell. If the key check fails, what runs next?",
         ],
         options: [
-          ["そのまま直進", "Drive straight"],
-          ["開通を待つ", "Wait for the path to clear"],
-          ["そこで失敗を返す", "Return failure"],
+          ["扉を開く", "Open the door"],
+          ["鍵を再確認", "Check the key again"],
+          ["呼び鈴を鳴らす", "Ring the bell"],
         ],
         correct: 2,
         explanation: [
-          "Sequenceは成功したときだけ次の子へ進みます。",
-          "A Sequence needs success to move to the next child.",
+          "Sequenceは扉を開かず失敗を返し、親のFallbackが右の呼び鈴を試します。",
+          "The Sequence skips opening the door and fails. The parent Fallback then tries the bell.",
         ],
       },
       {
         prompt: [
-          "直進の失敗時に迂回を試す親は？",
-          "Which parent tries a detour if the direct route fails?",
+          "Fallbackの左に迂回、右に直進を置きました。道は空いていて、迂回が成功したら？",
+          "A Fallback tries a detour first and the direct route second. The path is clear and the detour succeeds. What happens?",
         ],
         options: [
-          ["Fallback", "Fallback"],
-          ["Sequence", "Sequence"],
-          ["Parallel", "Parallel"],
+          ["迂回だけで終了", "Ends after the detour"],
+          ["直進も実行", "Also runs the direct route"],
+          ["道が空いているので木は失敗", "The tree fails because the path is clear"],
         ],
         correct: 0,
         explanation: [
-          "Fallbackは失敗したら次の子を試します。",
-          "A Fallback tries the next child after failure.",
+          "左の成功でFallbackは終了します。木の成功と「空いていれば直進」という課題の達成は別です。",
+          "The Fallback stops at the first success. A successful tree can still miss the task of going straight when clear.",
         ],
       },
     ],
   },
   image_processing: {
     goal: [
-      "4つの操作を試し、弱と強を比較",
-      "Try all four operations and compare weak and strong smoothing",
+      "4つの実験を開き、RGBを変えて平滑化の弱と強を比較",
+      "Visit all four experiments, change RGB, and compare Gentle and Strong smoothing",
     ],
     questions: [
       {
         prompt: [
-          "赤と緑の光を最大にして、青を0にすると？",
-          "What colour is full red plus full green with no blue?",
+          "RGB (120, 120, 120) で青だけを200に増やすと？",
+          "Starting from RGB (120, 120, 120), increase only blue to 200. What happens?",
         ],
         options: [
-          ["黄", "Yellow"],
-          ["水色", "Cyan"],
-          ["赤紫", "Magenta"],
+          ["青みがかる", "Turns bluish"],
+          ["灰色のまま明るくなる", "Gets lighter but stays gray"],
+          ["黄色みがかる", "Turns yellowish"],
         ],
         correct: 0,
         explanation: [
-          "RGBの値が (255, 255, 0) だと黄色になります。",
-          "RGB (255, 255, 0) makes yellow.",
+          "同じ値なら灰色です。青だけを増やすと青みがかります。",
+          "Equal components make gray. Increasing only blue adds a blue tint.",
         ],
       },
       {
         prompt: [
-          "平滑化を強くすると細かい輪郭は？",
-          "What does stronger smoothing do to fine edges?",
+          "強い平滑化で細い線と床の明るさの差が減りました。この差をより残すには？",
+          "Strong smoothing reduces contrast between a thin line and the floor. What would preserve more contrast in the pixel values?",
         ],
         options: [
-          ["くっきりする", "Sharpen them"],
-          ["変わらない", "Leave them unchanged"],
-          ["ぼやける", "Blur them"],
+          ["さらに強く平滑化する", "Use stronger smoothing"],
+          ["処理後の画素を拡大して表示する", "Magnify the filtered pixels"],
+          ["元画像から弱く平滑化し直す", "Apply gentler smoothing to the original"],
         ],
         correct: 2,
         explanation: [
-          "周囲の画素と混ぜると、ざらつきと細かい模様の両方が弱まります。",
-          "Averaging nearby pixels reduces both noise and fine detail.",
+          "近くの画素を混ぜすぎると線が埋もれます。元画像から弱く処理し直して、線とノイズの両方を確かめます。",
+          "Excess averaging can hide a thin line. Restart from the original with gentler smoothing and check both the line and the noise.",
         ],
       },
     ],
@@ -208,12 +217,12 @@ export function guidedStarGoals(id: string): readonly [string, string, string] |
   return [
     tx(...goal),
     tx(
-      "予想クイズに1問以上正解してクリア（解き直し可）",
-      "Complete the lesson with at least one correct prediction. Retries count.",
+      "応用クイズに1問以上正解してクリア（解き直し可）",
+      "Complete the lesson with one or more quiz answers correct. Retries count.",
     ),
     tx(
-      "予想クイズ2問とも最初の回答で正解してクリア",
-      "Complete the lesson with both predictions correct on the first try",
+      "応用クイズ2問とも最初の回答で正解してクリア",
+      "Complete the lesson with both quiz answers correct on the first try",
     ),
   ];
 }
@@ -288,7 +297,7 @@ export function createGuidedQuiz(id: GuidedLesson) {
       };
     });
     refresh = () => {
-      const title = tx("予想クイズ（任意）", "Optional predictions");
+      const title = tx("応用クイズ（任意）", "Optional quiz");
       const rating = tx(`クリアで★${stars()}`, `★${stars()} on completion`);
       summary.textContent = `${title} (${count()}/${questions.length}) · ${rating}`;
       rule.textContent = missed

@@ -163,7 +163,10 @@ before(async () => {
   ui.canvas.addEventListener("mouseleave", () => canvasLeaves++);
 });
 
-beforeEach(() => {
+let frameTime = 0;
+beforeEach((t) => {
+  frameTime = performance.now();
+  t.mock.method(performance, "now", () => frameTime);
   manager.setStages([current]);
   pads = [];
   pageHidden = false;
@@ -406,7 +409,8 @@ test("Escape closes the explanation without cancelling a completed lesson waitin
   assert.match(ui.clearStats.textContent!, /Completed while reading/);
 });
 
-function frame(): void {
+function frame(milliseconds = 1000 / 60): void {
+  frameTime += milliseconds;
   const callbacks = [...raf.values()];
   raf.clear();
   assert.ok(callbacks.length > 0, "The actual shell loop must remain scheduled");
@@ -526,12 +530,16 @@ test("an unrecorded 2P result keeps P1's best time and stars untouched", async (
     timeSeconds: 2.1,
   });
   assert.equal(clear.isOpen(), true, "The match result is still shown");
+  assert.match(ui.stars.textContent!, /2P/);
+  assert.equal(ui.stars.querySelector(".star"), null);
   assert.deepEqual(rankings.getTopTimes(current.id, 5), []);
   assert.equal(progress.loadProgress()[current.id], undefined);
   assert.equal(ui.clearStats.querySelector(".rankings"), null);
   clear.close();
 
   clear.show(3, "Time <b>5.00 s</b>", deps, { timeSeconds: 5 });
+  assert.equal(ui.stars.querySelectorAll(".star.on").length, 3);
+  assert.equal(ui.stars.querySelector(".match-note"), null);
   assert.deepEqual(rankings.getTopTimes(current.id, 5), [5]);
   assert.equal(progress.loadProgress()[current.id]?.stars, 3);
   clear.close();
@@ -739,6 +747,36 @@ test("blur and hidden documents release shared keys and both direct-player key s
   }
 });
 
+for (const hz of [30, 60, 120, 144]) {
+  test("rendering at " + hz + " Hz keeps the same simulation time and input", () => {
+    key("w");
+    for (let i = 0; i < hz; i++) frame(1000 / hz);
+    key("w", "keyup");
+    assert.equal(draws, hz);
+    assert.equal(updates, 60);
+    assert.equal(forwardFrames, 60);
+    assert.ok(Math.abs(elapsed - 1) < 1e-9);
+  });
+}
+
+test("Home and hidden tabs suspend scene painting until the game is visible", () => {
+  ui.introScreen.classList.add("show");
+  frame();
+  frame();
+  assert.equal(draws, 0);
+  assert.equal(updates, 0);
+  ui.introScreen.classList.remove("show");
+  frame();
+  assert.equal(draws, 1);
+  pageHidden = true;
+  frame();
+  assert.equal(draws, 1);
+  pageHidden = false;
+  frame();
+  assert.equal(draws, 2);
+  assert.equal(updates, 2);
+});
+
 test("help and stage menu pause updates while drawing continues", () => {
   const cases = [
     { name: "help", open: () => help.open(), close: () => help.close() },
@@ -770,9 +808,7 @@ test("help and stage menu pause updates while drawing continues", () => {
   }
 });
 
-test("terminal input, command controls and palette keep time running while capturing player input", (t) => {
-  let now = performance.now();
-  t.mock.method(performance, "now", () => now);
+test("terminal input, command controls and palette keep time running while capturing player input", () => {
   const cases = [
     ...["terminal-input", "terminal-command-select", "terminal-command-run"].map((id) => ({
       name: id,
@@ -791,9 +827,8 @@ test("terminal input, command controls and palette keep time running while captu
     const before = updates;
     const timeBefore = elapsed;
     const drawnBefore = draws;
-    now += 50;
-    frame();
-    assert.equal(updates, before + 1, `${item.name} must keep the lesson updating`);
+    frame(50);
+    assert.equal(updates, before + 3, `${item.name} must keep the lesson updating`);
     assert.ok(elapsed > timeBefore, `${item.name} must keep lesson time advancing`);
     assert.ok(draws > drawnBefore, `${item.name} must keep rendering`);
     assert.equal(actions, 0, `${item.name} must consume Enter and gamepad A`);
@@ -819,9 +854,7 @@ test("terminal input, command controls and palette keep time running while captu
   }
 });
 
-test("the first touch control press exits terminal capture and moves Navigation's cursor", (t) => {
-  let now = performance.now();
-  t.mock.method(performance, "now", () => now);
+test("the first touch control press exits terminal capture and moves Navigation's cursor", () => {
   nav.pollNavpad(null, 0);
   const cursorY = () => parseFloat(document.getElementById("pad-cursor")!.style.top);
   const joystick = document.querySelector<HTMLElement>(".touch-joystick")!;
@@ -841,7 +874,6 @@ test("the first touch control press exits terminal capture and moves Navigation'
       touch(button, "pointerdown", 50, 0);
       assert.ok(document.activeElement === ui.canvas, `${owner}: ${selector} restores focus`);
       assert.equal(terminal.isPadPaletteOpen(), false);
-      now += 1000 / 60;
       frame();
       assert.equal(updates, before + 1, "Returning to controls must not pause a simulation tick");
       assert.equal(
@@ -851,7 +883,6 @@ test("the first touch control press exits terminal capture and moves Navigation'
       );
       const positionAfter = cursorY();
       touch(button, "pointerup", 50, 0);
-      now += 1000 / 60;
       frame();
       assert.equal(cursorY(), positionAfter, "Releasing touch must stop the goal cursor");
     }
@@ -933,22 +964,19 @@ test("A used for terminal commands does not also trigger a game action and fresh
   assert.equal(actions, 1, "A fresh controller press must still reach the stage");
 });
 
-test("Feedforward keeps moving and publishing current odometry while the terminal is in use", async (t) => {
+test("Feedforward keeps moving and publishing current odometry while the terminal is in use", async () => {
   const { makeFeedforwardController } = await server.ssrLoadModule(
     "/src/stages/lesson/feedforward_controller.ts",
   );
   const topics = (await server.ssrLoadModule(
     "/src/core/topic_monitor.ts",
   )) as typeof import("../src/core/topic_monitor");
-  let now = performance.now();
-  t.mock.method(performance, "now", () => now);
   const lesson = makeFeedforwardController() as Stage;
   loadActualStage(lesson);
   (document.getElementById("be-run") as HTMLButtonElement).click();
   const advance = () => {
     for (let index = 0; index < 4; index++) {
-      now += 50;
-      frame();
+      frame(50);
     }
   };
   const currentOdometry = () => topics.recentMessages("/robot/odom", 1)[0];
@@ -1302,9 +1330,7 @@ test("Tennis discards pointer actions during modal and page interruptions", () =
   }
 });
 
-test("Baseball keeps pitching during terminal inspection and accepts the first returning tap", (t) => {
-  let now = performance.now();
-  t.mock.method(performance, "now", () => now);
+test("Baseball keeps pitching during terminal inspection and accepts the first returning tap", () => {
   const baseball = makeBaseball();
   const publications = loadActualStage(baseball);
   const click = () => {
@@ -1324,8 +1350,7 @@ test("Baseball keeps pitching during terminal inspection and accepts the first r
     key("e", "keydown", ui.terminalInput);
     key("e", "keyup", ui.terminalInput);
     for (let index = 0; index < 4; index++) {
-      now += 50;
-      frame();
+      frame(50);
     }
     assert.ok(
       count("/pitch/trajectory") > pitchesBefore,
@@ -1340,8 +1365,7 @@ test("Baseball keeps pitching during terminal inspection and accepts the first r
     );
     click();
     assert.ok(document.activeElement === ui.canvas);
-    now += 50;
-    frame();
+    frame(50);
     assert.equal(count("/bat/swing"), swingsBefore + 1, "A fresh canvas click must still swing");
   }
 });

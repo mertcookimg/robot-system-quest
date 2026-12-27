@@ -30,7 +30,17 @@ before(async () => {
   });
   await loadPageBody();
   localStorage.setItem("robot_audio", "off");
-  server = await createTestServer();
+  let artworkLoaded = false;
+  server = await createTestServer({
+    plugins: [
+      {
+        name: "track-preview-artwork",
+        transform(_source, id) {
+          if (id.endsWith("/card_demos.ts")) artworkLoaded = true;
+        },
+      },
+    ],
+  });
   const registry = await server.ssrLoadModule("/src/core/stage_def.ts");
   for (const [id, mode, order] of [
     ["delivery", "game", 1],
@@ -78,6 +88,7 @@ before(async () => {
     resetCurrentStage: manager.resetCurrent,
   });
   ui.canvas.tabIndex = 0;
+  assert.equal(artworkLoaded, false, "Booting with a closed picker should not load artwork");
 });
 
 beforeEach(() => {
@@ -109,6 +120,27 @@ function key(value: string, shiftKey = false): void {
   (document.activeElement ?? document.body).dispatchEvent(event);
   assert.equal(event.defaultPrevented, true, `The open menu must own ${value}`);
 }
+
+test("only the current open menu owns preview observers", async (t) => {
+  const frame = t.mock.method(globalThis, "requestAnimationFrame");
+  const paint = () => frame.mock.calls.at(-1)!.arguments[0](performance.now());
+  const observe = t.mock.method(ResizeObserver.prototype, "observe");
+  const disconnect = t.mock.method(ResizeObserver.prototype, "disconnect");
+  menu.openMenu("game");
+  paint();
+  menu.closeMenu();
+  menu.openMenu("lesson");
+  paint();
+  await t.waitFor(() => assert.equal(observe.mock.callCount(), 1));
+  assert.ok(observe.mock.calls[0].arguments[0] === pills()[0].querySelector("canvas"));
+  modes.renderSelector();
+  assert.equal(disconnect.mock.callCount(), 1);
+  paint();
+  await t.waitFor(() => assert.equal(observe.mock.callCount(), 2));
+  assert.ok(observe.mock.calls[1].arguments[0] === pills()[0].querySelector("canvas"));
+  menu.closeMenu();
+  assert.equal(disconnect.mock.callCount(), 2);
+});
 
 test("clicking the other mode replaces the open list without changing the running stage", () => {
   tab("game").click();

@@ -40,7 +40,8 @@ export function makeImageProcessing(): Stage {
   let px = INITIAL_PIXEL.x,
     py = INITIAL_PIXEL.y;
   let mixed = [255, 0, 0];
-  let weak = false,
+  let changedRGB = false,
+    weak = false,
     strong = false,
     cleared = false;
   const visited = new Set<Mode>();
@@ -52,6 +53,16 @@ export function makeImageProcessing(): Stage {
   let dirty = true;
   const el = <T extends HTMLElement = HTMLElement>(selector: string) =>
     root!.querySelector<T>(selector)!;
+
+  function setColour(next: number[]) {
+    if (mode !== "rgb") return;
+    changedRGB ||= next.some((value, index) => value !== mixed[index]);
+    mixed = next;
+  }
+
+  function readyToFinish() {
+    return visited.size === modes.length && changedRGB && weak && strong;
+  }
 
   function build() {
     if (root) {
@@ -96,20 +107,23 @@ export function makeImageProcessing(): Stage {
     for (const [i, channel] of ["r", "g", "b"].entries())
       el<HTMLInputElement>(`#image-${channel}`).addEventListener("input", (event) => {
         const value = Number((event.target as HTMLInputElement).value);
-        mixed[i] = Math.max(0, Math.min(255, Math.round(Number.isFinite(value) ? value : 0)));
+        const next = [...mixed];
+        next[i] = Math.max(0, Math.min(255, Math.round(Number.isFinite(value) ? value : 0)));
+        setColour(next);
         refresh();
         publish();
       });
     for (const button of root.querySelectorAll<HTMLButtonElement>("[data-color]"))
       button.addEventListener("click", () => {
-        mixed =
+        setColour(
           button.dataset.color === "black"
             ? [0, 0, 0]
             : button.dataset.color === "white"
               ? [255, 255, 255]
               : button.dataset.color === "yellow"
                 ? [255, 255, 0]
-                : sample(model.color);
+                : sample(model.color),
+        );
         refresh();
         publish();
       });
@@ -142,7 +156,7 @@ export function makeImageProcessing(): Stage {
             0,
             Math.min(HEIGHT - 1, Math.floor(((event.clientY - rect.top) / rect.height) * HEIGHT)),
           );
-          if (mode === "rgb") mixed = sample(model.color);
+          if (mode === "rgb") setColour(sample(model.color));
           refresh();
           publish();
         }
@@ -196,7 +210,7 @@ export function makeImageProcessing(): Stage {
   function movePixel(dx: number, dy: number) {
     px = Math.max(0, Math.min(WIDTH - 1, px + dx));
     py = Math.max(0, Math.min(HEIGHT - 1, py + dy));
-    if (mode === "rgb") mixed = sample(model.color);
+    if (mode === "rgb") setColour(sample(model.color));
     refresh();
     publish();
   }
@@ -372,7 +386,7 @@ export function makeImageProcessing(): Stage {
               "なめらかになりますが、細い線や境界もぼけていませんか。",
               "The image is smoother. Are the thin lines and boundaries also blurred?",
             );
-    const ready = visited.size === modes.length && weak && strong;
+    const ready = readyToFinish();
     el<HTMLButtonElement>("#image-finish").disabled = !ready || cleared;
     el("#image-finish").hidden = mode !== "noise";
     el("#image-next").hidden = mode === "noise";
@@ -388,15 +402,20 @@ export function makeImageProcessing(): Stage {
                 "画像の拡大・色づくり・白黒化も試してみましょう。",
                 "Try magnifying, colour mixing and grayscale, too.",
               )
-            : !weak
+            : !changedRGB
               ? tx(
-                  "「弱く」を試し、処理前後を比べましょう。",
-                  "Try Gentle and compare before and after.",
+                  "「色をつくる」に戻り、つまみか色のボタンでRGBを変えましょう。",
+                  "Return to Make a colour and change RGB with a slider or preset.",
                 )
-              : tx(
-                  "「強く」も試して、細い線を比べましょう。",
-                  "Try Strong as well, and compare the fine lines.",
-                );
+              : !weak
+                ? tx(
+                    "「弱く」を試し、処理前後を比べましょう。",
+                    "Try Gentle and compare before and after.",
+                  )
+                : tx(
+                    "「強く」も試して、細い線を比べましょう。",
+                    "Try Strong as well, and compare the fine lines.",
+                  );
     for (const side of ["before", "after"] as const) {
       const canvas = el<HTMLCanvasElement>(`[data-image="${side}"]`);
       const colourPreview = mode === "rgb" && side === "after";
@@ -500,7 +519,7 @@ export function makeImageProcessing(): Stage {
     }
   }
   function finish() {
-    if (cleared || visited.size !== modes.length || !weak || !strong) return;
+    if (cleared || !readyToFinish()) return;
     cleared = true;
     refresh();
     g.sfx.clear();
@@ -519,7 +538,7 @@ export function makeImageProcessing(): Stage {
     px = INITIAL_PIXEL.x;
     py = INITIAL_PIXEL.y;
     mixed = [255, 0, 0];
-    weak = strong = cleared = false;
+    changedRGB = weak = strong = cleared = false;
     visited.clear();
     visited.add("pixels");
     filtered = model.smooth(0);
@@ -686,8 +705,8 @@ export default defineStage({
       en: "Images are grids of coloured pixels. Try magnification, RGB colour mixing, grayscale, and noise reduction to see how changing numbers changes an image.",
     },
     goal: {
-      ja: "4つの実験を開き、ノイズ低減で「弱く」と「強く」を比べたら、「比較を終える」を押して完了しましょう。",
-      en: "Visit all four experiments, compare Gentle and Strong noise reduction, then select Finish comparing.",
+      ja: "4つの実験を開き、「色をつくる」でRGBを変えます。ノイズ低減で「弱く」と「強く」を比べ、「比較を終える」を押しましょう。",
+      en: "Visit all four experiments. Change RGB in Make a colour, compare Gentle and Strong noise reduction, then select Finish comparing.",
     },
     first: {
       ja: "写真のカップやレモンの境目をタップ／クリックします。右の9×9画素の拡大表示で、色の違うマスを見つけてみましょう。",

@@ -9,7 +9,7 @@ import { loadProgress, type Progress } from "./progress";
 import { StorageKeys, loadString, saveString } from "./storage";
 import { getStageCode, modeIds, supportsLocalMultiplayer, type Mode } from "./stage_def";
 import { stageDisplayLesson, stageDisplayName, starsMarkup } from "./stage_labels";
-import { setupCardDemos } from "../guide/card_demos";
+import { mountCardDemos } from "./card_demo_loader";
 import { getLang, onLangChange, tx } from "../i18n";
 import { getLessonLearning, lessonGroupLabel } from "../learning/lessons";
 import type { Stage } from "../types";
@@ -29,7 +29,7 @@ interface Deps {
 }
 
 let deps: Deps | null = null;
-let disposeStageDemos: () => void = () => {};
+let disposeStageDemos: (() => void) | undefined;
 const LESSON_CATEGORY_LABELS: Readonly<Record<string, readonly [string, string]>> = {
   communication: ["通信・設定", "Communication"],
   motion: ["移動・制御", "Motion"],
@@ -87,7 +87,7 @@ function createStageButton(stage: Stage, active: boolean, stars: number): HTMLBu
   pill.className = "stage-pill" + (active ? " active" : "");
   pill.innerHTML = `
       <span class="stage-card-preview" aria-hidden="true">
-        <canvas class="card-demo" width="320" height="160" data-stage-demo="${id}"></canvas>
+        <canvas class="card-demo" width="1" height="1" data-stage-demo="${id}"></canvas>
       </span>
       <span class="stage-pill-meta">
         <span class="num">${getStageCode(id)}</span>
@@ -131,6 +131,15 @@ export function refreshActiveStage(): void {
   }
 }
 
+export function startSelectorDemos(): void {
+  disposeStageDemos ??= mountCardDemos(ui.stageSelector);
+}
+
+export function stopSelectorDemos(): void {
+  disposeStageDemos?.();
+  disposeStageDemos = undefined;
+}
+
 export function renderSelector(progress = loadProgress()): void {
   if (!deps) return;
   const focused = document.activeElement as HTMLElement | null;
@@ -151,10 +160,12 @@ export function renderSelector(progress = loadProgress()): void {
     content.append(pill);
   }
 
-  disposeStageDemos();
+  stopSelectorDemos();
   ui.stageSelector.replaceChildren(content);
-  disposeStageDemos = setupCardDemos(ui.stageSelector);
-  if (document.body.classList.contains("stage-menu-open")) restore?.focus({ preventScroll: true });
+  if (document.body.classList.contains("stage-menu-open")) {
+    startSelectorDemos();
+    restore?.focus({ preventScroll: true });
+  }
 }
 
 export function setupModes(d: Deps): void {

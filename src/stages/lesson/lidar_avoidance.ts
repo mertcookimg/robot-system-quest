@@ -1,6 +1,8 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
+import { fixedStep } from "../../lib/fixed_step";
+import { canTravel } from "../../lib/walls";
 import { timedLessonStars } from "../../lib/lesson_stars";
 import { stageColor } from "../../lib/stage_colors";
 
@@ -33,6 +35,7 @@ import { formatPose, formatTwist } from "../../lib/hud";
 import { t, tx } from "../../i18n";
 
 const PX_PER_M = 100;
+const MOTION_HZ = 100;
 const ROBOT_R = 14;
 const TOPIC_CMD = "/robot/manual_control/cmd_vel";
 const TOPIC_SCAN = "/robot/lidar/scan";
@@ -72,14 +75,14 @@ interface SectorMin {
 
 export function makeLidarAvoidance(): Stage {
   let g!: GameContext;
+  const simulation = fixedStep(update, MOTION_HZ);
   const robot = { x: START.x, y: START.y, theta: START.theta };
   const particles = new Particles();
   const trail = new Trail({ max: 400 });
   let program: Block[] = [];
   let isRunning = false;
   let elapsed = 0;
-  let pubAcc = 0;
-  let scanAcc = 0;
+  let scanTick = 0;
   let bumpFlash = 0;
   let runCount = 0;
   let cleared = false;
@@ -108,8 +111,8 @@ export function makeLidarAvoidance(): Stage {
     particles.reset();
     trail.reset();
     elapsed = 0;
-    pubAcc = 0;
-    scanAcc = 0;
+    simulation.reset();
+    scanTick = 0;
     bumpFlash = 0;
     isRunning = false;
     cleared = false;
@@ -148,9 +151,16 @@ export function makeLidarAvoidance(): Stage {
             turn_speed: 0.5,
           }),
           params: (b) => [
-            { key: "threshold", value: b.threshold, step: 0.1, unit: "m" },
-            { key: "fwd_speed", value: b.fwd_speed, step: 0.05, unit: "m/s" },
-            { key: "turn_speed", value: b.turn_speed, step: 0.1, unit: "rad/s" },
+            {
+              key: "threshold",
+              value: b.threshold,
+              min: 0,
+              max: MAX_RANGE_M,
+              step: 0.1,
+              unit: "m",
+            },
+            { key: "fwd_speed", value: b.fwd_speed, min: 0, max: 10, step: 0.05, unit: "m/s" },
+            { key: "turn_speed", value: b.turn_speed, min: 0, max: 20, step: 0.1, unit: "rad/s" },
           ],
         },
       ],
@@ -184,13 +194,15 @@ export function makeLidarAvoidance(): Stage {
       return;
     }
     runCount++;
+    g.ghost.startRecording();
     robot.x = START.x;
     robot.y = START.y;
     robot.theta = START.theta;
     particles.reset();
     trail.reset();
     elapsed = 0;
-    scanAcc = lastV = lastW = 0;
+    simulation.reset();
+    scanTick = lastV = lastW = 0;
     bumpFlash = 0;
     cleared = false;
     isRunning = true;
@@ -225,20 +237,6 @@ export function makeLidarAvoidance(): Stage {
       g.showClear(timedLessonStars("lidar_avoidance", timeSeconds), stats, { timeSeconds });
     }, 500);
     refreshProgramUI();
-  }
-
-  // -- Collision (circle vs rectangular wall).
-  function canMoveTo(x: number, y: number): boolean {
-    if (x < ROBOT_R || x > W - ROBOT_R) return false;
-    if (y < ROBOT_R || y > H - ROBOT_R) return false;
-    for (const wall of walls) {
-      const cx = Math.max(wall.x, Math.min(x, wall.x + wall.w));
-      const cy = Math.max(wall.y, Math.min(y, wall.y + wall.h));
-      const dx = x - cx;
-      const dy = y - cy;
-      if (dx * dx + dy * dy < ROBOT_R * ROBOT_R) return false;
-    }
-    return true;
   }
 
   // -- Raycast (distance in pixels to the nearest wall along a heading).
@@ -335,25 +333,23 @@ export function makeLidarAvoidance(): Stage {
       return;
     }
 
-    // LaserScan refreshes at SCAN_HZ for rendering; the control law runs
-    // every frame on the latest reading.
-    scanAcc += dt;
-    let sec = lastSector;
-    if (scanAcc > 1 / SCAN_HZ) {
-      scanAcc = 0;
+    // Sample and publish the same scan at exactly 10 Hz.
+    const scanDue = ++scanTick === MOTION_HZ / SCAN_HZ;
+    if (scanDue) {
+      scanTick = 0;
       const r = processLidar(b);
       lastV = r.v;
       lastW = r.w;
-      sec = r.sec;
-      lastSector = sec;
+      lastSector = r.sec;
     }
+    const sec = lastSector;
 
     // Physics step using lastV/lastW — outside scan periods we keep
     // publishing the previous command.
     robot.theta += lastW * dt;
     const nx = robot.x + lastV * Math.cos(robot.theta) * dt;
     const ny = robot.y + lastV * Math.sin(robot.theta) * dt;
-    if (canMoveTo(nx, ny)) {
+    if (canTravel(walls, robot, nx, ny, ROBOT_R)) {
       robot.x = nx;
       robot.y = ny;
     } else {
@@ -379,9 +375,7 @@ export function makeLidarAvoidance(): Stage {
     // Trail.
     trail.update(dt, robot.x, robot.y);
     // Publish LaserScan and Twist on the configured robot topics.
-    pubAcc += dt;
-    if (pubAcc > 1 / SCAN_HZ) {
-      pubAcc = 0;
+    if (scanDue) {
       g.publish(TOPIC_CMD, fmtCanvasTwist(lastV / PX_PER_M, lastW));
       g.publish(
         TOPIC_SCAN,
@@ -617,7 +611,7 @@ class RobotLidarControl(Node):
       },
     },
     init,
-    update,
+    update: simulation.update,
     draw,
     reset,
     dispose,

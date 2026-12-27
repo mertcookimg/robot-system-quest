@@ -27,6 +27,7 @@ async function setup(t: TestContext) {
   const labels: string[] = [];
   let hud: string[] = [];
   const canvas = document.querySelector("canvas")!;
+  const keys = new Set<string>();
   const ctx = new Proxy(
     {
       canvas,
@@ -54,7 +55,7 @@ async function setup(t: TestContext) {
     awardStars: (stars: number) => awards.push(stars),
     canvas,
     ctx,
-    keys: new Set<string>(),
+    keys,
     setStatus() {},
     setHud(lines) {
       hud = lines;
@@ -69,15 +70,39 @@ async function setup(t: TestContext) {
     stage.draw();
     return { labels: [...labels], hud };
   }
-  return { stage, commands, records, panel, click, frames, runToCompletion, draw, setLang, awards };
+  function recordSteering() {
+    click("start");
+    frames(40);
+    for (const direction of ["arrowup", "arrowdown"]) {
+      keys.add(direction);
+      frames(3);
+      keys.delete(direction);
+    }
+    frames(100);
+    assert.equal(panel().dataset.mode, "idle");
+  }
+  return {
+    stage,
+    commands,
+    records,
+    panel,
+    click,
+    frames,
+    runToCompletion,
+    recordSteering,
+    draw,
+    setLang,
+    awards,
+  };
 }
 
 for (const expected of [1, 2, 3]) {
   test(`imitation awards ${expected} stars for completed comparisons and reflection`, async (t) => {
-    const { stage, panel, click, runToCompletion, awards } = await setup(t);
+    const { stage, panel, click, runToCompletion, recordSteering, awards } = await setup(t);
     try {
       click("manual");
-      runToCompletion("start");
+      if (expected === 1) runToCompletion("start");
+      else recordSteering();
       runToCompletion("train");
       runToCompletion("compare");
       if (expected >= 2) {
@@ -86,14 +111,19 @@ for (const expected of [1, 2, 3]) {
         runToCompletion("compare");
       }
       click("toggle-results");
-      if (expected < 3) click("answer-always");
+      if (expected < 3) click("answer-a");
       if (expected === 2) {
-        click("answer-depends");
+        click("answer-b");
         assert.match(panel().querySelector(".il-reflection")!.textContent!, /Reset/);
       }
       if (expected === 3) {
-        click("answer-depends");
-        click("answer-depends");
+        click("answer-b");
+        assert.equal(
+          panel().querySelector('[data-action="answer-c"]')!.getAttribute("aria-disabled"),
+          "true",
+        );
+        click("answer-c");
+        assert.match(panel().querySelector(".il-reflection-feedback")!.textContent!, /Correct/);
         click("toggle-management");
         click("reset-learning");
         click("undo-reset");
@@ -113,22 +143,50 @@ for (const expected of [1, 2, 3]) {
 }
 
 test("changing both the recording and recovery data is not a controlled comparison", async (t) => {
-  const { stage, click, runToCompletion, awards } = await setup(t);
+  const { stage, click, recordSteering, runToCompletion, awards } = await setup(t);
   try {
     click("manual");
-    runToCompletion("start");
+    recordSteering();
     runToCompletion("train");
     runToCompletion("compare");
     click("add-recovery");
     click("edit-data");
     click("manual");
-    runToCompletion("start");
+    recordSteering();
     runToCompletion("train");
     runToCompletion("compare");
     click("toggle-results");
-    click("answer-depends");
+    click("answer-b");
     click("finish");
     assert.deepEqual(awards, [2]);
+  } finally {
+    stage.dispose();
+  }
+});
+
+test("steering can be released outside a button without pointer capture", async (t) => {
+  const { stage, commands, panel, click, frames } = await setup(t);
+  try {
+    click("manual");
+    click("start");
+    frames(32);
+    const up = panel().querySelector<HTMLButtonElement>('[data-steer="-1"]')!;
+    up.setPointerCapture = () => {
+      throw new Error("unsupported");
+    };
+    const pointer = (type: string) =>
+      new window.PointerEvent(type, {
+        pointerId: 42,
+        pointerType: "touch",
+        bubbles: true,
+        cancelable: true,
+      });
+    up.dispatchEvent(pointer("pointerdown"));
+    frames(1);
+    assert.equal(commands.at(-1), "data: -1");
+    window.dispatchEvent(pointer("pointerup"));
+    frames(1);
+    assert.equal(commands.at(-1), "data: 0");
   } finally {
     stage.dispose();
   }

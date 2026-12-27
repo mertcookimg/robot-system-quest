@@ -95,14 +95,27 @@ export function makeNav2Goal(): Stage {
   let elapsed = 0;
   let pubAcc = 0;
   let bumpFlash = 0;
-  let goalsReached = 0;
-  const spacedGoals: Pt[] = [];
-  const expertGoals: Pt[] = [];
+  const arrivals: Pt[] = [];
+  let spacedGoals = 0;
+  let expertGoals = 0;
 
-  function countLocation(locations: Pt[], point: Pt, metres: number) {
-    if (locations.every((p) => Math.hypot(point.x - p.x, point.y - p.y) >= metres * PX_PER_M)) {
-      locations.push({ x: point.x, y: point.y });
+  // At most five arrivals. Checking all subsets avoids discarding a pair of
+  // valid destinations because a point between them happened to arrive first.
+  function countSpaced(metres: number): number {
+    const chosen: Pt[] = [];
+    function search(start: number): number {
+      let best = chosen.length;
+      for (let i = start; i < arrivals.length; i++) {
+        const point = arrivals[i];
+        if (chosen.some((p) => Math.hypot(point.x - p.x, point.y - p.y) < metres * PX_PER_M))
+          continue;
+        chosen.push(point);
+        best = Math.max(best, search(i + 1));
+        chosen.pop();
+      }
+      return best;
     }
+    return search(0);
   }
   let cleared = false;
 
@@ -132,9 +145,9 @@ export function makeNav2Goal(): Stage {
     dragStart = null;
     dragCurrent = null;
     lastPlanInfo = "";
-    goalsReached = 0;
-    spacedGoals.length = 0;
-    expertGoals.length = 0;
+    arrivals.length = 0;
+    spacedGoals = 0;
+    expertGoals = 0;
     cleared = false;
     g.ghost.startRecording();
     g.setStatus(t("navigation.status.tip"), "");
@@ -508,7 +521,7 @@ export function makeNav2Goal(): Stage {
     if (!isFollowing) {
       g.setHud([
         `mode:    nav2 (waiting for goal)`,
-        `goals: ${goalsReached}/${NAV_GOAL_COUNT} · ≥${GOAL_SPACING_M}m: ${spacedGoals.length} · ≥${EXPERT_GOAL_SPACING_M}m: ${expertGoals.length}`,
+        `goals: ${arrivals.length}/${NAV_GOAL_COUNT} · ≥${GOAL_SPACING_M}m: ${spacedGoals} · ≥${EXPERT_GOAL_SPACING_M}m: ${expertGoals}`,
         `pose:    ${formatPose(robot, { pxPerM: PX_PER_M })}`,
         `tip:     ${t("navigation.tip_hud")}`,
       ]);
@@ -519,25 +532,25 @@ export function makeNav2Goal(): Stage {
     const r = followStep();
     if (r.done) {
       isFollowing = false;
-      goalsReached++;
-      // Count the requested destinations, not the small tracking error at each stop.
+      // Use the goal coordinates so tracking error cannot change the grade.
       if (goal) {
-        countLocation(spacedGoals, goal, GOAL_SPACING_M);
-        countLocation(expertGoals, goal, EXPERT_GOAL_SPACING_M);
+        arrivals.push({ x: goal.x, y: goal.y });
+        spacedGoals = countSpaced(GOAL_SPACING_M);
+        expertGoals = countSpaced(EXPERT_GOAL_SPACING_M);
       }
       particles.burst(robot.x, robot.y, COLORS.OK, 28);
       g.shake(0.3);
       g.sfx.deliver();
       g.publish(TOPIC_CMD, fmtCanvasTwist(0, 0));
-      if (goalsReached >= NAV_GOAL_COUNT && !cleared) {
+      if (arrivals.length >= NAV_GOAL_COUNT && !cleared) {
         cleared = true;
         g.setStatus(t("navigation.status.cleared"), "var(--ok)");
         const stats =
           `Time      <b>${elapsed.toFixed(2)} s</b><br>` +
-          `Goals     <b>${goalsReached} / ${NAV_GOAL_COUNT}</b><br>` +
-          `Locations ≥ ${GOAL_SPACING_M} m apart <b>${spacedGoals.length}</b><br>` +
-          `Locations ≥ ${EXPERT_GOAL_SPACING_M} m apart <b>${expertGoals.length}</b>`;
-        const stars = navigationStars(spacedGoals.length, expertGoals.length);
+          `Goals     <b>${arrivals.length} / ${NAV_GOAL_COUNT}</b><br>` +
+          `Locations ≥ ${GOAL_SPACING_M} m apart <b>${spacedGoals}</b><br>` +
+          `Locations ≥ ${EXPERT_GOAL_SPACING_M} m apart <b>${expertGoals}</b>`;
+        const stars = navigationStars(spacedGoals, expertGoals);
         const timeSeconds = elapsed;
         g.setTimeout(() => {
           g.sfx.clear();
@@ -545,7 +558,7 @@ export function makeNav2Goal(): Stage {
         }, 700);
       } else {
         g.setStatus(
-          t("navigation.status.reached_n", { n: goalsReached, total: NAV_GOAL_COUNT }),
+          t("navigation.status.reached_n", { n: arrivals.length, total: NAV_GOAL_COUNT }),
           "var(--ok)",
         );
       }

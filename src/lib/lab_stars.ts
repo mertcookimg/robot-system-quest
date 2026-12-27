@@ -7,27 +7,34 @@ import { tx } from "../i18n";
 // controlled comparisons and interpretation, even when a model performs poorly.
 export class TrainingMilestones {
   private comparedVariants = false;
-  private controlledComparison = false;
-  private firstCorrect?: boolean;
-  private answeredCorrectly = false;
+  private expertComparison = false;
+  private missed = false;
+  private correct = false;
 
-  compare(onlyOneFactorChanged: boolean) {
+  compare(qualifiesForThreeStars: boolean) {
     this.comparedVariants = true;
-    this.controlledComparison ||= onlyOneFactorChanged;
+    this.expertComparison ||= qualifiesForThreeStars;
   }
 
   answer(correct: boolean) {
-    this.firstCorrect ??= correct;
-    this.answeredCorrectly ||= correct;
+    if (this.correct) return;
+    this.missed ||= !correct;
+    this.correct = correct;
+  }
+
+  // The question is shared by every comparison within an attempt.
+  get reflection(): boolean | undefined {
+    if (this.correct) return true;
+    return this.missed ? false : undefined;
   }
 
   reflectionHint(): string {
-    if (this.firstCorrect === false)
+    if (this.missed)
       return tx(
         "今回は★2まで。★3にはリセットして振り返りに初回で正解しましょう。",
         "This attempt can earn up to 2 stars. Reset and answer correctly on your first try for 3.",
       );
-    if (this.firstCorrect) return "";
+    if (this.correct) return "";
     return tx(
       "★3には振り返りの初回正解が必要です。",
       "For 3 stars, answer correctly on your first try.",
@@ -35,8 +42,8 @@ export class TrainingMilestones {
   }
 
   get stars(): number {
-    if (this.controlledComparison && this.firstCorrect) return 3;
-    return this.comparedVariants || this.answeredCorrectly ? 2 : 1;
+    if (this.expertComparison && this.correct && !this.missed) return 3;
+    return this.comparedVariants || this.correct ? 2 : 1;
   }
 }
 
@@ -67,8 +74,8 @@ export function labStarGoals(id: string): readonly [string, string, string] | un
           "Compare with and without recovery data or answer the reflection correctly",
         ),
         tx(
-          "手動記録を固定して復帰データの有無を比較し、振り返りに初回で正解",
-          "Keep the same recording, compare with and without recovery data, and answer correctly on the first try",
+          "上下両方を操作した同じ記録で復帰データの有無を比較し、振り返りに初回で正解",
+          "Record both up and down. Keep that recording, compare with and without recovery data and answer correctly on the first try",
         ),
       ];
     case "reinforcement_learning":

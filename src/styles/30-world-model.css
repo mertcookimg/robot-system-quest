@@ -19,7 +19,6 @@
 .world-workbench > .canvas-wrap {
   --scene-aspect: calc(8 / 3);
 }
-/* L24 keeps the same guide entry point without repeating its two task cards. */
 body:has(.world-workbench) .lesson-brief {
   box-sizing: border-box;
   padding: 4px 10px;
@@ -32,8 +31,7 @@ body:has(.world-workbench) .lesson-brief-head {
 body:has(.world-workbench) .lesson-brief-heading {
   flex: 1 1 auto;
 }
-body:has(.world-workbench) .lesson-brief-heading > span,
-body:has(.world-workbench) .lesson-brief-steps {
+body:has(.world-workbench) .lesson-brief-heading > span {
   display: none !important;
 }
 body:has(.world-workbench) .lesson-brief-heading strong {
@@ -273,7 +271,30 @@ body:has(.world-workbench) .lesson-brief-guide {
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 }
-.world-records article > small {
+.world-records article[data-compared="true"] {
+  grid-column: 1 / -1;
+}
+.world-runs {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(116px, 100%), 1fr));
+}
+.world-runs > div {
+  padding-top: 6px;
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.world-runs small b {
+  display: block;
+  color: var(--accent);
+}
+.world-records [data-compared="true"] .world-metrics {
+  display: block;
+}
+.world-records [data-compared="true"] :is(.world-error, .world-target-error) strong {
+  display: block;
+}
+.world-records small {
   display: block;
   margin-top: 3px;
   color: var(--fg-mid);

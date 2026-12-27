@@ -11,7 +11,7 @@
 //  How it reaches the rest of the app:
 //    - CSS side: applyThemeVars() writes each token to a CSS custom property
 //      on :root (--bg, --canvas-bg, --term-bg, …). Stylesheets read them via
-//      var(--…). The values in 00-base.css :root are only pre-JS fallbacks.
+//      var(--…). Initial colors come from theme-tokens.css.
 //    - Canvas side: draw code reads the `theme` object directly
 //      (ctx.fillStyle = theme.floor), and uses withA() for translucent fills.
 //

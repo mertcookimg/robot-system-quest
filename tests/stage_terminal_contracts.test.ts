@@ -627,10 +627,33 @@ test("L1 keeps the readout and monitor stable between commands", () => {
   monitor.render(ui.topic);
   assert.equal(headline.firstChild, initial[0]);
   assert.match(ui.info.textContent!, /sent: 2/);
+  assert.equal(ui.info.firstChild, initial[1], "new HUD values update the same text node");
+  assert.equal(ui.topic.firstChild, initial[2], "new readings reuse the topic rows");
   assert.match(ui.topic.textContent!, /x:1\.40/);
   monitor.clearLog();
   monitor.render(ui.topic);
   assert.match(ui.topic.textContent!, /idle/);
+});
+
+test("the topic monitor rolls over without replacing rows or interpreting markup", () => {
+  monitor.clearLog();
+  for (let i = 0; i < 14; i++) monitor.publish("/pose", "reading " + i);
+  monitor.render(ui.topic);
+  const first = ui.topic.firstChild;
+  monitor.publish("/scan", "<b>sample & value</b>");
+  monitor.render(ui.topic);
+  assert.equal(ui.topic.firstChild, first);
+  assert.equal(ui.topic.querySelector("b"), null);
+  const rows = ui.topic.textContent!.split("\n---\n");
+  assert.equal(rows.length, 14);
+  assert.match(rows[0], /\/scan\s+<b>sample & value<\/b>$/);
+  assert.match(rows.at(-1)!, /reading 1$/);
+  monitor.clearLog();
+  monitor.publish("/cmd_vel", "after reset");
+  monitor.render(ui.topic);
+  assert.match(ui.topic.textContent!, /after reset$/);
+  assert.doesNotMatch(ui.topic.textContent!, /reading|sample/);
+  monitor.clearLog();
 });
 
 for (const lesson of ["pubsub_builder", "service_builder"] as const) {
@@ -900,7 +923,7 @@ test("Next keeps the same wiring gesture across L1, L2 and L3 while changing wha
 
 test("live parameter edits update both observed values and parameter-event telemetry", () => {
   const stage = load("param_tuner");
-  assert.match(run("ros2 param get /waypoint_driver max_speed").join("\n"), /0\.4/);
+  assert.match(run("ros2 param get /waypoint_driver max_speed").join("\n"), /0\.35/);
   clickRun();
   advance(stage);
   const value = document.querySelector<HTMLInputElement>('input[aria-label="max_speed"]');

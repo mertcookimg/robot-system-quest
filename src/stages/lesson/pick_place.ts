@@ -1,6 +1,7 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
+import { isCanvasTouch } from "../../lib/canvas_touch";
 import { sortingStars } from "../../lib/lesson_stars";
 import { lessonFlow } from "../../learning/lesson_flow";
 import { stageColor } from "../../lib/stage_colors";
@@ -51,7 +52,7 @@ export function makePickPlace(): Stage {
   let q1 = 0;
   let q2 = 0;
   let cursor = { ...HOME };
-  let elbowUp = false;
+  let positiveBend = false;
   let parcel: Parcel | null = null;
   let held = false;
   let gripClosed = false;
@@ -85,7 +86,7 @@ export function makePickPlace(): Stage {
   }
 
   function onMouseDown(e: MouseEvent) {
-    if (e.button === 0 && !cleared) useGripper();
+    if (e.button === 0 && !isCanvasTouch(e) && !cleared) useGripper();
   }
 
   function spawnParcel() {
@@ -166,8 +167,8 @@ export function makePickPlace(): Stage {
 
   function reset() {
     cursor = { ...HOME };
-    elbowUp = false;
-    const seed = ik(cursor.x, cursor.y, elbowUp);
+    positiveBend = false;
+    const seed = ik(cursor.x, cursor.y, positiveBend);
     q1 = seed.q1;
     q2 = seed.q2;
     parcel = null;
@@ -231,16 +232,16 @@ export function makePickPlace(): Stage {
 
     const eNow = k.has("e");
     if ((eNow && !prevE) || armpad.buttonEdge(5)) {
-      elbowUp = !elbowUp;
+      positiveBend = !positiveBend;
       g.sfx.click();
     }
     prevE = eNow;
 
-    const actionNow = k.has(" ") || k.has("enter");
+    const actionNow = k.has("enter");
     if ((actionNow && !prevAction) || armpad.buttonEdge(0)) useGripper();
     prevAction = actionNow;
 
-    const sol = ik(cursor.x, cursor.y, elbowUp);
+    const sol = ik(cursor.x, cursor.y, positiveBend);
     if (!sol.reachable) edgeFlash = 1;
     const step = ARM.maxJointSpeed * dt;
     q1 = slew(q1, sol.q1, step);
@@ -543,12 +544,12 @@ export default defineStage({
       en: "Moving a parcel takes both tip positioning and well-timed grasping and release. Catch moving parcels and match their letters and colors to the docks.",
     },
     goal: {
-      ja: "6個の荷物を、それぞれ同じ文字・色のドックへ運ぶとクリアです。取り逃しや置き間違いは、同じ荷物からやり直せます。",
-      en: "Deliver all 6 parcels to the docks with matching letters and colors. A missed or misplaced parcel can be retried.",
+      ja: "6個の荷物を、それぞれ同じ文字・色のドックへ運ぶとクリアです。ベルトの端まで取り逃すか、ドックを外して放すとミス1回（＋2秒）。空振りは数えません。",
+      en: "Deliver all 6 parcels to the docks with matching letters and colors. Letting a parcel leave the belt or releasing outside its dock costs one mistake (+2 s). An empty grab is free.",
     },
     first: {
-      ja: "画面の矢印／スティック、またはマウスで手先を荷物へ。近づいたらOK／クリックでつかみ、同じ文字のドックでもう一度押して放します。",
-      en: "Use the on-screen arrows/stick or mouse to move the tip near a parcel. Press OK or click to grasp; repeat at its matching dock to release.",
+      ja: "タップや矢印で手先を移動し、荷物に届いたらOKでつかみます。同じ文字のドックに届いたら再びOKで放します。PCではマウス移動とクリックでも操作できます。",
+      en: "Tap or use the arrows to aim. Once the tip arrives, press OK to grasp. Aim at the matching dock and press OK again to release. On PC, move and click the mouse.",
     },
     details: {
       ja: "ロボットによる物の操作をマニピュレーションと呼びます。実機では、手先が届くことに加え、安定してつかめる姿勢、持ち上げる高さ、周囲と衝突しない経路なども必要です。この2Dモデルは把持を簡略化し、高さ方向の持ち上げや衝突回避の経路計画は扱いません。",

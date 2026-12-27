@@ -178,6 +178,11 @@
   margin-bottom: 16px;
   font-size: 36px;
 }
+.stars .match-note {
+  color: var(--fg-dim);
+  font-size: 14px;
+  line-height: 1.5;
+}
 .stars .star {
   color: var(--line);
   transition: all 0.3s;

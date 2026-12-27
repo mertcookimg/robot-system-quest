@@ -5,6 +5,7 @@ import { tx } from "../../i18n";
 import { IMITATION_SOURCES } from "../imitation_data";
 import { IMITATION_TESTS } from "../imitation_model";
 import { deactivateOverlayPad } from "../overlaypad";
+import { bindTouchGesture } from "../touch_gesture";
 import type { ComparisonTarget } from "./experiment";
 import type { ImitationLab, Action, Panel } from "./lab";
 import { caseName } from "./prompts";
@@ -322,21 +323,18 @@ function buildSteering(lab: ImitationLab) {
         : tx("下へ操舵：押している間", "Steer down while held"),
     );
     control.dataset.steer = String(direction);
-    control.onpointerdown = (event) => {
-      if (!enabled()) return;
-      event.preventDefault();
-      deactivateOverlayPad();
-      control.setPointerCapture(event.pointerId);
-      steeringPointers.set(event.pointerId, direction);
-      control.classList.add("is-held");
-    };
-    const release = (event: PointerEvent) => {
-      steeringPointers.delete(event.pointerId);
-      control.classList.remove("is-held");
-    };
-    control.onpointerup = release;
-    control.onpointercancel = release;
-    control.onlostpointercapture = release;
+    bindTouchGesture(control, {
+      accept: enabled,
+      start(event) {
+        deactivateOverlayPad();
+        steeringPointers.set(event.pointerId, direction);
+        control.classList.add("is-held");
+      },
+      end(event) {
+        steeringPointers.delete(event.pointerId);
+        control.classList.remove("is-held");
+      },
+    });
     control.onkeydown = (event) => {
       if (event.key !== " " && event.key !== "Enter") return;
       event.preventDefault();

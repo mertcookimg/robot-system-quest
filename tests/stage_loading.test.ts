@@ -51,7 +51,10 @@ before(async () => {
   );
 });
 
-beforeEach(() => {
+let frameTime = 0;
+beforeEach((t) => {
+  frameTime = performance.now();
+  t.mock.method(performance, "now", () => frameTime);
   for (const element of [
     ui.introScreen,
     ui.lessonModal,
@@ -142,7 +145,8 @@ function lazyFixture() {
   return { ...fixture, handle, attempts, register };
 }
 
-function frame(): void {
+function frame(milliseconds = 1000 / 60): void {
+  frameTime += milliseconds;
   const callbacks = [...raf.values()];
   raf.clear();
   assert.ok(callbacks.length > 0);

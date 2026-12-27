@@ -32,14 +32,14 @@ import {
   clampAngle,
   atLimit,
   COURSE_TARGETS,
+  REACH_RADIUS,
+  REACH_DWELL,
 } from "../../lib/arm";
 import * as armpad from "../../lib/armpad";
 import { withA, theme, themeColor } from "../../core/theme";
 import { t, tx } from "../../i18n";
 
 const DEG = Math.PI / 180;
-const PICK_R = 24; // how close the tip must get to a target
-const DWELL = 0.3; // seconds the tip must hold on a target to collect it
 const ORB_R = 13;
 
 export function makeJointTeleop(): Stage {
@@ -138,9 +138,9 @@ export function makeJointTeleop(): Stage {
     // ── Target dwell / collect ──
     const { ee } = fk(q1, q2);
     const tgt = COURSE_TARGETS[activeIdx];
-    if (tgt && Math.hypot(ee.x - tgt.x, ee.y - tgt.y) <= PICK_R) {
+    if (tgt && Math.hypot(ee.x - tgt.x, ee.y - tgt.y) <= REACH_RADIUS) {
       dwell += dt;
-      if (dwell >= DWELL) {
+      if (dwell >= REACH_DWELL) {
         particles.burst(tgt.x, tgt.y, "#087764", 26, 200);
         g.sfx.pickup();
         activeIdx++;
@@ -152,7 +152,7 @@ export function makeJointTeleop(): Stage {
         );
       }
     } else if (dwell > 0) {
-      dwell = Math.max(0, dwell - dt * 2);
+      dwell = 0;
     }
 
     // ── Publish /joint_states at 10 Hz ──
@@ -228,7 +228,13 @@ export function makeJointTeleop(): Stage {
           c.strokeStyle = stageColor("#087764");
           c.lineWidth = 3;
           c.beginPath();
-          c.arc(p.x, p.y, ORB_R + 5, -Math.PI / 2, -Math.PI / 2 + (dwell / DWELL) * Math.PI * 2);
+          c.arc(
+            p.x,
+            p.y,
+            ORB_R + 5,
+            -Math.PI / 2,
+            -Math.PI / 2 + (dwell / REACH_DWELL) * Math.PI * 2,
+          );
           c.stroke();
         }
       } else {

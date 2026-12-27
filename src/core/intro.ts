@@ -1,8 +1,6 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
-// Intro splash screen shown to first-time visitors.
-
 import { sfx, startAudio } from "./audio";
 import { ui } from "./dom";
 import type { Stage } from "../types";
@@ -110,7 +108,6 @@ export function confirm(): void {
 
 interface SetupIntroOptions {
   onSelectMode: (mode: Mode) => void;
-  /** Fires after the intro fades out (mode-card click / keyboard / pad). */
   onDismiss?: () => void;
 }
 

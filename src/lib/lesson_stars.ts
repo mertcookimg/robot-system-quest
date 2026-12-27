@@ -15,14 +15,14 @@ const times = {
   edge_detection: [45, 18],
   object_detection: [35, 9.5],
   joint_teleop: [36, 6],
-  ik_reach: [32, 9],
+  ik_reach: [32, 6],
 } as const;
 type TimedLesson = keyof typeof times;
 const blockLimits = [5, 3] as const;
 const missionTime = 4.8;
 const maxSortingMistakes = 2;
 const perfectSortTime = 13;
-const localizationLimits = [0.22, 0.06] as const;
+const localizationLimits = [0.12, 0.06] as const;
 const scanMatch = [95, 97, 100] as const;
 const twoStarLocations = 3;
 export const GOAL_SPACING_M = 1;
@@ -37,6 +37,17 @@ function atMost(value: number, [two, three]: readonly [number, number]): Rating 
 
 export function timedLessonStars(id: TimedLesson, seconds: number): Rating {
   return atMost(Number(seconds.toFixed(2)), times[id]);
+}
+
+export function cameraStars(
+  id: "edge_detection" | "object_detection",
+  seconds: number,
+  compared: boolean,
+  allClean = true,
+): Rating {
+  if (!allClean) return 1;
+  const timed = timedLessonStars(id, seconds);
+  return timed === 3 && !compared ? 2 : timed;
 }
 
 export function missionStars(executedBlocks: number, seconds: number): Rating {
@@ -104,7 +115,11 @@ export function lessonStarGoals(id: string): Goals | undefined {
           `頂点と終点のずれ${vertex}cm以内、辺からの平均ずれ${path}cm以内`,
           `Corners and finish within ${vertex} cm, mean edge error ≤ ${path} cm`,
         );
-      return [label(triangleLimits[0]), label(triangleLimits[1]), label(triangleLimits[2])];
+      return [
+        tx("3辺を一周し、", "Trace all three sides. ") + label(triangleLimits[0]),
+        label(triangleLimits[1]),
+        label(triangleLimits[2]),
+      ];
     }
     case "feedforward_mission":
     case "feedback_mission": {
@@ -131,13 +146,16 @@ export function lessonStarGoals(id: string): Goals | undefined {
       return timedGoals(
         id,
         tx(`${MAP_TIME_LIMIT}秒以内に全マスを観測`, `Map every cell in ${MAP_TIME_LIMIT} s`),
-        tx("全マス観測まで", "Full coverage"),
+        tx("走行・旋回・範囲変更の開始から", "From first drive, turn or range change"),
       );
     case "localization_mission": {
       const label = (m: number) =>
-        tx(`最終誤差${m.toFixed(2)}m以内`, `Final error ≤ ${m.toFixed(2)} m`);
+        tx(`保持中の最大誤差${m.toFixed(2)}m以内`, `Peak error during hold ≤ ${m.toFixed(2)} m`);
       return [
-        tx("推定位置を収束させて保持", "Reach and hold convergence"),
+        tx(
+          "部屋の違いを観測し、収束を1.5秒保持",
+          "Distinguish the rooms and hold convergence for 1.5 s",
+        ),
         label(localizationLimits[0]),
         label(localizationLimits[1]),
       ];
@@ -155,12 +173,29 @@ export function lessonStarGoals(id: string): Goals | undefined {
       ];
     }
     case "edge_detection":
-    case "object_detection":
-      return timedGoals(
+    case "object_detection": {
+      const [complete, two, three] = timedGoals(
         id,
         tx("全対象を検出してゴールに到達", "Detect every target and reach the goal"),
         tx("走行・旋回の合計", "Driving and turning time"),
       );
+      if (id === "edge_detection") {
+        return [
+          complete,
+          two,
+          tx("固定画像で設定を比較し、", "Compare settings on one frozen frame. ") + three,
+        ];
+      }
+      return [
+        complete,
+        tx("誤検出のない画像で各対象を捕捉し、", "Capture each target without false positives. ") +
+          two,
+        tx(
+          "全対象を誤検出なしで捕捉。停止中に閾値だけで誤検出を除き、",
+          "All five clean. While stopped, filter out a false box and retain a target. ",
+        ) + three,
+      ];
+    }
     case "joint_teleop":
     case "ik_reach":
       return timedGoals(

@@ -94,14 +94,14 @@ export interface IKSolution {
 }
 
 /**
- * Analytic 2-link IK (law of cosines). `elbowUp` selects one of the two mirror
+ * Analytic 2-link IK (law of cosines). `positiveBend` selects one of the two mirror
  * solutions. When the target is outside the annulus it is clamped onto the
  * nearest reachable radius (so the arm points straight at it, fully extended or
  * fully folded) and `reachable` is returned false so the caller can flash the
  * workspace boundary. If the resulting joint angles exceed a limit they are
  * clamped and `limited` is set.
  */
-export function ik(tx: number, ty: number, elbowUp: boolean): IKSolution {
+export function ik(tx: number, ty: number, positiveBend: boolean): IKSolution {
   const dx = tx - ARM.base.x;
   const dy = -(ty - ARM.base.y); // screen → math (up positive)
   const d = Math.hypot(dx, dy);
@@ -122,27 +122,14 @@ export function ik(tx: number, ty: number, elbowUp: boolean): IKSolution {
   );
   const beta = Math.acos(c);
 
-  // The two mirror solutions (q2 = ±β). `elbowUp` must mean "elbow higher ON
-  // SCREEN" (world-up), NOT a fixed sign of q2 — a fixed sign only looks up on
-  // one side of the base and flips to point at the floor on the other, which
-  // makes the solid arm disagree with its own ghost. So build both candidates
-  // and choose by the elbow's screen height (smaller y = higher).
-  const cand = (q2: number) => {
-    const q1 = normArm(
-      Math.atan2(dirY, dirX) - Math.atan2(ARM.L2 * Math.sin(q2), ARM.L1 + ARM.L2 * Math.cos(q2)),
-    );
-    const elbowY = ARM.base.y - ARM.L1 * Math.sin(q1);
-    return { q1, q2, elbowY };
-  };
-  const s1 = cand(beta);
-  const s2 = cand(-beta);
-  const higher = s1.elbowY <= s2.elbowY ? s1 : s2; // smaller y = higher on screen
-  const lower = s1.elbowY <= s2.elbowY ? s2 : s1;
-  const pick = elbowUp ? higher : lower;
-
-  const q1 = clampAngle(pick.q1, ARM.q1Min, ARM.q1Max);
-  const q2 = clampAngle(pick.q2, ARM.q2Min, ARM.q2Max);
-  const limited = q1 !== pick.q1 || q2 !== pick.q2;
+  // Preserve the sign of q2 across the centerline until the player flips it.
+  const bend = positiveBend ? beta : -beta;
+  const shoulder = normArm(
+    Math.atan2(dirY, dirX) - Math.atan2(ARM.L2 * Math.sin(bend), ARM.L1 + ARM.L2 * Math.cos(bend)),
+  );
+  const q1 = clampAngle(shoulder, ARM.q1Min, ARM.q1Max);
+  const q2 = clampAngle(bend, ARM.q2Min, ARM.q2Max);
+  const limited = q1 !== shoulder || q2 !== bend;
   return { q1, q2, reachable, limited };
 }
 
@@ -162,6 +149,8 @@ export function atLimit(a: number, lo: number, hi: number, eps = 0.5 * DEG): boo
 // The SAME six targets in both stages. Chosen to span the workspace: straight
 // up (near full extension), the two sides, two low/far reaches near the limit
 // of reach, and one tucked close to the base that forces the elbow to fold.
+export const REACH_RADIUS = 24;
+export const REACH_DWELL = 0.3;
 export const COURSE_TARGETS: Pt[] = [
   { x: 400, y: 190 }, // 1 straight up, arm nearly straight
   { x: 560, y: 285 }, // 2 upper right

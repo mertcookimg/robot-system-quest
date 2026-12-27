@@ -63,7 +63,7 @@ for (const language of ["ja", "en"] as const) {
   test(`${language}: a closed route off the triangle edges reports path error`, () => {
     setLang(language);
     const center = { x: 370, y: 300 };
-    const detours = Array.from({ length: 8 }, (_, i) => ({
+    const detours = Array.from({ length: 16 }, (_, i) => ({
       x: center.x + (i % 2) * 20,
       y: center.y,
     }));
@@ -89,6 +89,54 @@ for (const language of ["ja", "en"] as const) {
     );
   });
 }
+
+test("both lap directions are valid but out-and-back legs cannot replace any side", () => {
+  assert.equal(follow([c, b, start]).stars, 3);
+  for (const route of [
+    [b, start, c, start],
+    [b, c, b, start],
+    [c, b, c, start],
+  ]) {
+    const result = follow(route);
+    assert.equal(result.stars, 0);
+    assert.deepEqual(result.missingVertices, []);
+    assert.equal(result.pathErrorPx, 0);
+    assert.equal(result.closureErrorPx, 0);
+  }
+});
+
+test("a midpoint is graded with the same millimetre precision as a vertex", () => {
+  const run = (error: number) => follow([{ x: 370, y: start.y - error }, b, c, start]);
+  assert.equal(run(20.04).stars, 2);
+  const missed = run(20.06);
+  assert.equal(missed.stars, 0);
+  assert.ok(missed.pathErrorPx < 8);
+  assert.equal(missed.cornerErrorPx, 0);
+  assert.equal(missed.closureErrorPx, 0);
+});
+
+test("changing speed along an otherwise identical course does not change its mean edge error", () => {
+  const detour = { x: 370, y: 322 };
+  const run = (samples: number) => {
+    const tracker = new TriangleTracker();
+    const points = [start, detour, b, c, start];
+    for (let i = 1; i < points.length; i++) {
+      const from = points[i - 1],
+        to = points[i];
+      const count = i <= 2 ? 40 : samples;
+      for (let j = 1; j <= count; j++)
+        tracker.observe(
+          from.x + ((to.x - from.x) * j) / count,
+          from.y + ((to.y - from.y) * j) / count,
+        );
+    }
+    return tracker.result(start.x, start.y);
+  };
+  const slow = run(1200);
+  assert.ok(slow.pathErrorPx > 1);
+  assert.equal(slow.stars, 2);
+  assert.deepEqual(slow, run(40));
+});
 
 test("the final offset is graded and displayed at the same millimetre precision", () => {
   const run = (offset: number) => follow([b, c, start, { x: start.x + offset, y: start.y }]);

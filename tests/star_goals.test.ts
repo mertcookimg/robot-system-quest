@@ -10,6 +10,7 @@ import { guidedStarGoals } from "../src/lib/guided_stars";
 import { labStarGoals } from "../src/lib/lab_stars";
 import {
   calibrationStars,
+  cameraStars,
   lessonStarGoals,
   localizationStars,
   missionStars,
@@ -52,7 +53,7 @@ for (const [id, two, three] of [
   ["edge_detection", 45, 18],
   ["object_detection", 35, 9.5],
   ["joint_teleop", 36, 6],
-  ["ik_reach", 32, 9],
+  ["ik_reach", 32, 6],
 ] as const) {
   test(id + " grades on the displayed hundredth of a second", () => {
     assert.equal(timedLessonStars(id, two + 0.01), 1);
@@ -78,7 +79,7 @@ test("triangle precision is limited by the worst corner, path average or closing
 
 test("TF and localization score accuracy independently of time spent reading", () => {
   assert.deepEqual([0.94, 0.95, 0.969, 0.97, 0.999, 1].map(calibrationStars), [0, 1, 1, 2, 2, 3]);
-  assert.deepEqual([0.33, 0.23, 0.22, 0.07, 0.06, 0].map(localizationStars), [1, 1, 2, 2, 3, 3]);
+  assert.deepEqual([0.33, 0.13, 0.12, 0.07, 0.06, 0].map(localizationStars), [1, 1, 2, 2, 3, 3]);
 });
 
 test("the shortest program and a perfect sort also require an expert time for three stars", () => {

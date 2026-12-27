@@ -1,18 +1,11 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
-import { timedLessonStars } from "../../lib/lesson_stars";
+import { cameraStars } from "../../lib/lesson_stars";
+import { updateText } from "../../lib/update_text";
 import { stageColor } from "../../lib/stage_colors";
 import { theme } from "../../core/theme";
 
-// object_detection: Simulated OBJ Detection
-// Same teleop base as edge_detection (Camera + Teleop).
-// No real ML: bbox / class / confidence are synthesized from ground-truth
-// object positions. The point is to convey lesson 7/yl: the feel of
-// tuning confidence thresholds and model size.
-//
-// The teleop + pseudo-camera plumbing lives in lib/camera_mission — this
-// file keeps only the simulated detector and its right-hand panel.
 import { type Stage, type GameContext } from "../../types";
 
 import { defineStage } from "../../core/stage_def";
@@ -37,7 +30,6 @@ const TOPIC_CMD = "/cmd_vel";
 const TOPIC_DETECTION_IMG = "/obj_detection/image";
 const TOPIC_DETECTION_OBJ = "/obj_detection/objects";
 
-// Detection target objects, each labeled with a COCO-80-style class.
 const OBJECTS: CameraTarget[] = [
   { x: 200, y: 230, r: 14, color: "#fb7185", label: "ball" },
   { x: 320, y: 240, r: 14, color: "#5eead4", label: "bottle" },
@@ -46,12 +38,17 @@ const OBJECTS: CameraTarget[] = [
   { x: 280, y: 100, r: 12, color: "#86efac", label: "box" },
 ];
 
-// Model size (n / s / m / l / x — larger = more accurate but slower).
 const MODELS = ["det_n", "det_s", "det_m", "det_l", "det_x"];
 const MODEL_CONF_MUL = [0.55, 0.7, 0.82, 0.92, 1.0]; // larger model → higher base confidence
 const MODEL_MS_BASE = [3, 8, 22, 48, 85]; // ms / frame (pseudo)
-// Names that show up as false positives (sample COCO classes).
-const FAKE_CLASSES = ["dog", "chair", "tv", "laptop", "book", "cup", "cat", "backpack"];
+// A reproducible distractor lets a learner compare the filter on one frame.
+const FALSE_BOX: Detection = {
+  cls: "chair",
+  conf: 0.48,
+  bbox: { x: 42, y: HORIZON_Y + 15, w: 34, h: 28 },
+  isReal: false,
+  color: "#94a3b8",
+};
 
 type Block =
   | { kind: "obj"; model: number } // 0..4
@@ -84,6 +81,24 @@ export function makeObjectDetection(): Stage {
   let cleared = false;
 
   let detections: Detection[] = [];
+  const cleanTargets = new Set<number>();
+  let compared = false;
+  let stationaryFalse = false;
+  // Inference uses the pose before the physics step. Only the last of several
+  // steps in a display frame needs a raster image behind its detections.
+  const framePose = { ...robot };
+  let cameraDirty = true;
+
+  function queueCameraFrame() {
+    Object.assign(framePose, robot);
+    cameraDirty = true;
+  }
+
+  function resetEvidence() {
+    cleanTargets.clear();
+    compared = stationaryFalse = false;
+    queueCameraFrame();
+  }
   let lastV = 0,
     lastW = 0;
   let lastModel = 0;
@@ -94,6 +109,7 @@ export function makeObjectDetection(): Stage {
   let statusBadgeEl: HTMLElement | null = null;
   let bp: BlockProgramHandle | null = null;
   let readoutEl: HTMLElement | null = null;
+  let displayedRows: Detection[] | null = null;
   let viewEl: HTMLElement | null = null;
   let offReadoutLanguage = () => {};
 
@@ -107,6 +123,7 @@ export function makeObjectDetection(): Stage {
   function reset() {
     mission.reset();
     elapsed = driveTime = 0;
+    resetEvidence();
     pubAcc = 0;
     cleared = false;
     isRunning = false;
@@ -152,7 +169,7 @@ export function makeObjectDetection(): Stage {
     panel.innerHTML = `
       <h3 id="object-detection-readout-title"></h3>
       <dl class="object-detection-metrics">
-        ${["model", "threshold", "captured", "latency", "linear", "angular"]
+        ${["model", "threshold", "captured", "latency", "linear", "angular", "clean", "comparison"]
           .map((key) => `<div><dt data-label="${key}"></dt><dd data-value="${key}"></dd></div>`)
           .join("")}
       </dl>
@@ -174,6 +191,8 @@ export function makeObjectDetection(): Stage {
         latency: tx("処理時間（疑似）", "Latency (simulated)"),
         linear: tx("前進速度", "Linear speed"),
         angular: tx("回転速度", "Angular speed"),
+        clean: tx("誤検出なしで捕捉", "Clean captures"),
+        comparison: tx("停止中の比較", "Filter comparison"),
       };
       panel.querySelectorAll<HTMLElement>("[data-label]").forEach((label) => {
         label.textContent = labels[label.dataset.label!];
@@ -183,25 +202,45 @@ export function makeObjectDetection(): Stage {
         "Image number / class / confidence",
       );
       panel.querySelector("summary")!.textContent = tx("検出JSONを見る", "View detection JSON");
+      displayedRows = null;
       refreshReadout();
     };
     localize();
     offReadoutLanguage = onLangChange(localize);
   }
 
-  function refreshReadout() {
+  function refreshReadout(message?: ReturnType<typeof detectionMessage>) {
     if (!readoutEl) return;
     const values: Record<string, string> = {
       model: MODELS[lastModel],
       threshold: lastThreshold.toFixed(2),
+      clean: `${cleanTargets.size} / ${OBJECTS.length}`,
+      comparison: compared ? "OK" : tx("未完了", "Pending"),
       captured: `${mission.capturedCount()} / ${OBJECTS.length}`,
       latency: `${lastSimMs.toFixed(1)} ms`,
       linear: `${lastV.toFixed(2)} m/s`,
       angular: `${rosAngularFromCanvas(lastW).toFixed(2)} rad/s`,
     };
     readoutEl.querySelectorAll<HTMLElement>("[data-value]").forEach((element) => {
-      element.textContent = values[element.dataset.value!];
+      updateText(element, values[element.dataset.value!]);
     });
+    const pre = readoutEl.querySelector("pre")!;
+    updateText(pre, JSON.stringify(message ?? detectionMessage(), null, 2));
+
+    // Bounding-box motion changes the JSON but not necessarily the visible list.
+    const previous = displayedRows;
+    if (
+      previous &&
+      previous.length === detections.length &&
+      detections.every(
+        (d, i) =>
+          d.cls === previous[i].cls &&
+          d.conf === previous[i].conf &&
+          d.isReal === previous[i].isReal,
+      )
+    )
+      return;
+    displayedRows = detections;
     const list = readoutEl.querySelector("ul")!;
     list.replaceChildren();
     if (!detections.length) {
@@ -216,16 +255,15 @@ export function makeObjectDetection(): Stage {
       name.textContent = `${index + 1} ${d.cls}`;
       const confidence = document.createElement("strong");
       confidence.textContent = d.conf.toFixed(2);
+      if (!d.isReal) name.append(tx("（誤検出）", " (false)"));
       row.append(name, confidence);
       list.appendChild(row);
     });
-    readoutEl.querySelector("pre")!.textContent = JSON.stringify(detectionMessage(), null, 2);
   }
 
   // -- Pseudo object inference.
   // Build bbox from ground-truth pose, derive confidence from distance,
-  // angle, and model size. Inject occasional low-confidence false positives
-  // so threshold tuning actually matters.
+  // angle, and model size. Only the filter changes at a fixed pose and model.
   function runYLInference(model: number): { dets: Detection[]; ms: number } {
     const dets: Detection[] = [];
     const modelMul = MODEL_CONF_MUL[model];
@@ -244,8 +282,7 @@ export function makeObjectDetection(): Stage {
       const distFactor = Math.min(1, 220 / proj.depth);
       const angFactor = Math.max(0, 1 - Math.abs(proj.lateral / Math.max(40, proj.depth)) * 0.8);
       const baseConf = 0.55 + 0.3 * distFactor + 0.15 * angFactor;
-      const noise = (Math.random() - 0.5) * 0.06;
-      const conf = Math.max(0.05, Math.min(0.99, baseConf * modelMul + noise));
+      const conf = Number(Math.max(0.05, Math.min(0.99, baseConf * modelMul)).toFixed(2));
       dets.push({
         cls: obj.label,
         conf,
@@ -256,34 +293,13 @@ export function makeObjectDetection(): Stage {
       });
     }
 
-    // ~30% chance to inject one false positive.
-    if (Math.random() < 0.35) {
-      const bw = 22 + Math.random() * 36;
-      const bh = 22 + Math.random() * 36;
-      const fx = Math.random() * (IMG_W - bw);
-      const fy = HORIZON_Y + Math.random() * Math.max(1, IMG_H - HORIZON_Y - bh);
-      // FP confidence stays low (0.18..0.55).
-      const fconf = 0.18 + Math.random() * 0.37;
-      dets.push({
-        cls: FAKE_CLASSES[Math.floor(Math.random() * FAKE_CLASSES.length)],
-        conf: fconf,
-        bbox: { x: fx, y: fy, w: bw, h: bh },
-        isReal: false,
-        color: "#94a3b8",
-      });
-    }
-
-    return {
-      dets,
-      ms: MODEL_MS_BASE[model] + (Math.random() - 0.5) * 4,
-    };
+    dets.push(FALSE_BOX);
+    return { dets, ms: MODEL_MS_BASE[model] };
   }
 
-  function runPipeline() {
-    mission.captureCamera(); // for visuals only — pipeline itself uses ground truth
-
+  function runPipeline(stopped: boolean) {
     let model = 0;
-    let threshold = 1.0; // no setting → reject everything
+    let threshold = 1.0;
     let hasYL = false;
     let hasFilter = false;
     for (const b of program) {
@@ -295,6 +311,10 @@ export function makeObjectDetection(): Stage {
         hasFilter = true;
       }
     }
+    const moved =
+      robot.x !== framePose.x || robot.y !== framePose.y || robot.theta !== framePose.theta;
+    if (!stopped || !hasYL || moved || model !== lastModel) stationaryFalse = false;
+    if (moved) queueCameraFrame();
     lastModel = model;
     lastThreshold = hasFilter ? threshold : 0;
 
@@ -308,8 +328,15 @@ export function makeObjectDetection(): Stage {
     lastSimMs = ms;
     detections = hasFilter ? dets.filter((d) => d.conf >= threshold) : dets;
 
-    // Capture: record objects that are real AND pass the threshold.
+    // A clean frame may upgrade previously captured objects. The comparison
+    // only counts if a real target remains after raising the threshold.
+    const clean = !detections.some((d) => !d.isReal);
+    if (stopped && hasFilter && detections.some((d) => d.isReal)) {
+      if (!clean) stationaryFalse = true;
+      else if (stationaryFalse) compared = true;
+    }
     for (const d of detections) {
+      if (clean && d.objIdx !== undefined) cleanTargets.add(d.objIdx);
       if (d.isReal && d.objIdx !== undefined && !captured[d.objIdx]) {
         captured[d.objIdx] = true;
         const obj = OBJECTS[d.objIdx];
@@ -373,7 +400,6 @@ export function makeObjectDetection(): Stage {
     });
 
     reset();
-    mission.captureCamera();
   }
 
   function dispose() {
@@ -399,6 +425,7 @@ export function makeObjectDetection(): Stage {
     runCount++;
     mission.resetRun();
     elapsed = driveTime = 0;
+    resetEvidence();
     pubAcc = 0;
     cleared = false;
     isRunning = true;
@@ -444,7 +471,7 @@ export function makeObjectDetection(): Stage {
     if (v !== 0 || w !== 0) driveTime += dt;
     g.ghost.recordPose(elapsed, robot.x, robot.y, robot.theta);
 
-    runPipeline();
+    runPipeline(v === 0 && w === 0);
 
     pubAcc += dt;
     if (pubAcc > 0.1) {
@@ -458,8 +485,9 @@ export function makeObjectDetection(): Stage {
         `sensor_msgs/msg/Image ${IMG_W}x${IMG_H} bgr8 + N=${detections.length} bboxes`,
       );
       // The readable result panel and pseudo ROS message share the same values.
-      g.publish(TOPIC_DETECTION_OBJ, `std_msgs/msg/String  ${JSON.stringify(detectionMessage())}`);
-      refreshReadout();
+      const message = detectionMessage();
+      g.publish(TOPIC_DETECTION_OBJ, `std_msgs/msg/String  ${JSON.stringify(message)}`);
+      refreshReadout(message);
     }
 
     // Physics + collision.
@@ -476,11 +504,18 @@ export function makeObjectDetection(): Stage {
         setStatusBadge("success", "success");
         g.shake(0.4);
         particles.burst(robot.x, robot.y, COLORS.OK, 36);
-        const stars = timedLessonStars("object_detection", driveTime);
+        const stars = cameraStars(
+          "object_detection",
+          driveTime,
+          compared,
+          cleanTargets.size === OBJECTS.length,
+        );
+        refreshReadout();
         const stats =
           `Time   <b>${elapsed.toFixed(2)} s</b><br>` +
           `Drive <b>${driveTime.toFixed(2)} s</b><br>` +
           `objects <b>${mission.capturedCount()} / ${OBJECTS.length}</b><br>` +
+          `Clean <b>${cleanTargets.size} / ${OBJECTS.length}</b> · Comparison <b>${compared ? "OK" : "—"}</b><br>` +
           `model  <b>${MODELS[lastModel]}</b><br>` +
           `threshold <b>${lastThreshold.toFixed(2)}</b>`;
         const timeSeconds = elapsed;
@@ -499,17 +534,21 @@ export function makeObjectDetection(): Stage {
       `pose:    ${formatPose(robot, { pxPerM: PX_PER_M })}`,
       `model:   ${MODELS[lastModel]}  threshold:${lastThreshold.toFixed(2)}`,
       `objects: ${mission.capturedCount()} / ${OBJECTS.length} captured  (det:${detections.length})`,
-      `latency: ${lastSimMs.toFixed(1)} ms / frame (sim)`,
+      `drive: ${driveTime.toFixed(2)} s  clean: ${cleanTargets.size}/${OBJECTS.length}  compare: ${compared ? "OK" : "—"}`,
     ]);
   }
 
   // ── Draw
   function draw() {
+    if (cameraDirty) {
+      mission.captureCamera(framePose);
+      cameraDirty = false;
+    }
     const c = g.ctx;
     clearBackground(c);
 
     // Left: top-down map (world, objects, goal, trail, ghost, robot, …).
-    mission.drawTopDown(c, elapsed);
+    mission.drawTopDown(c, elapsed, driveTime);
 
     // ------ Right pane: camera + detections ------
     drawRightPanel(c);
@@ -692,8 +731,8 @@ export default defineStage({
       en: "Detect and capture all five target classes, then reach GOAL. Removing every false detection is not required for completion.",
     },
     first: {
-      ja: "用意された設定のまま、画面の移動パッドやWASD／矢印キーで対象へ近づきます。止まってthresholdだけを変え、残る枠を比べましょう。",
-      en: "Use the on-screen driving pad or WASD/arrows to approach a target with the supplied settings. Stop moving, change only threshold, and compare the remaining boxes.",
+      ja: "用意された設定のまま、画面の移動パッドやWASD／矢印キーで対象へ近づきます。停止中に対象と誤検出の両方を映し、thresholdだけを上げて対象の枠を残しましょう。RUNで最初からやり直せます。",
+      en: "Use the on-screen driving pad or WASD/arrows to approach a target with the supplied settings. Stop with a target and a false box in view. Raise only threshold until the false box disappears and the target remains. RUN restarts the task.",
     },
     details: {
       ja: "既知の物体位置から種類（クラス）・信頼度・囲み枠（Bounding Box）と誤検出を生成します。confidence_filterは閾値以上のスコアを残します。信頼度は、常に正解の確率を表すものではありません。この模擬検出器ではmodelを上げると基準スコアと模擬処理時間が増えますが、実際の大きいモデルが常に高精度とは限りません。ゲームパッドはYでDRIVEとTUNEを切り替えます。RUNは開始位置からのやり直しに使います。",

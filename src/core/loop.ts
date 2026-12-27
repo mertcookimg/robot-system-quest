@@ -8,6 +8,7 @@ import * as input from "./input";
 import * as gamepad from "./gamepad";
 import * as topicMonitor from "./topic_monitor";
 import * as ambient from "./ambient";
+import * as intro from "./intro";
 import * as crash from "./crash";
 import * as stageManager from "./stage_manager";
 import { stageInputState, withStageInputSuppressed } from "../lib/input_guard";
@@ -50,18 +51,23 @@ export function startLoop(): void {
       // Terminal inspection keeps timers, autonomous motion and topics live.
       // Its controls still own all player input, including the dismissal frame.
       if (stageManager.isStageReady() && !paused && !crash.consumeHitStop(dt)) {
-        withStageInputSuppressed(gated, () => stage.update(dt));
+        withStageInputSuppressed(gated, () => stageManager.updateCurrent(dt));
       }
-      beginCanvasReadoutFrame();
-      refreshLearningHint();
-      refreshLessonGraph();
-      try {
-        if (stageManager.isStageReady()) stage.draw();
-      } finally {
-        endCanvasReadoutFrame();
+      // Home covers the entire game. Keep polling its controls, but leave
+      // the canvases underneath alone until they become visible again.
+      const home = intro.isShown();
+      if (!home && !document.hidden) {
+        beginCanvasReadoutFrame();
+        refreshLearningHint();
+        refreshLessonGraph();
+        try {
+          if (stageManager.isStageReady()) stage.draw();
+        } finally {
+          endCanvasReadoutFrame();
+        }
+        topicMonitor.render(ui.topic);
       }
-      topicMonitor.render(ui.topic);
-      ambient.tick(dt);
+      ambient.tick(dt, home);
     } catch (err) {
       console.error("[tick] error:", err);
     }

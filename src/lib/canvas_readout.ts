@@ -6,6 +6,7 @@
 // stage canvas, never the Guide's preview canvases.
 import { tx } from "../i18n";
 import { isStageSimulationPaused } from "./input_guard";
+import { updateText } from "./update_text";
 
 let canvas: HTMLCanvasElement | null = null;
 let compact: MediaQueryList | null = null;
@@ -102,15 +103,15 @@ export function reportCanvasTimer(
 }
 
 function setText(element: HTMLElement, text: string): void {
-  if (element.textContent !== text) element.textContent = text;
-  element.hidden = !text;
+  updateText(element, text);
+  if (element.hidden !== !text) element.hidden = !text;
 }
 
 function renderReadout(): void {
   if (!panel || !hintElement || !timerElement) return;
   const showTimer = !!(compact?.matches || shortViewport?.matches) && timer !== null;
   if (!hint && !showTimer) {
-    panel.hidden = true;
+    if (!panel.hidden) panel.hidden = true;
     setText(hintElement, "");
     setText(timerElement, "");
     return;
@@ -122,7 +123,7 @@ function renderReadout(): void {
       : "";
   setText(timerElement, timeText);
   setText(hintElement, hint);
-  panel.hidden = false;
+  if (panel.hidden) panel.hidden = false;
 }
 
 export function endCanvasReadoutFrame(): void {

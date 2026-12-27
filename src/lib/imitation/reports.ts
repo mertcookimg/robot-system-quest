@@ -408,33 +408,36 @@ function coursesTable(result: Comparison) {
   return wrap;
 }
 
-function buildReflection({ reflection, milestones }: Experiment) {
+function buildReflection({ milestones }: Experiment) {
+  const { reflection } = milestones;
   const reflectionBox = section(
     tx("最後に、1つ考えてみよう", "One question to reflect on"),
     tx(
-      "記録の操作をよくまねられたら、必ずうまく走れる？",
-      "If it imitates the demonstrated actions closely, will it always drive successfully?",
+      "水平な帯の上側に外れ、上下の速度は0です。ここから帯へ戻る操作を直接教える実演は？",
+      "The robot is above a level stretch of lane with zero vertical speed. Which example directly teaches it to return?",
     ),
   );
   reflectionBox.classList.add("il-reflection");
   const answers = element("div", "il-actions");
   answers.append(
-    button("answer-always", tx("必ずうまく走れる", "Always succeeds")),
-    button("answer-depends", tx("記録や状況による", "Depends on examples and situation")),
+    button("answer-a", tx("帯の中央で下へ", "In the center, steer down")),
+    button("answer-b", tx("帯の上側で下へ", "Above the lane, steer down")),
+    button("answer-c", tx("帯の上側で上へ", "Above the lane, steer up")),
   );
+  for (const button of answers.querySelectorAll("button"))
+    button.setAttribute("aria-disabled", String(reflection === true));
   const feedback = element("p", "il-reflection-feedback");
   feedback.setAttribute("role", "status");
-  if (reflection)
-    feedback.textContent =
-      reflection === "depends"
-        ? tx(
-            "その通り。失敗した操作も学習します。また、学習時と違う状況では予測が外れることがあります。",
-            "Yes. Mistakes are learned too, and predictions can fail in situations unlike the training examples.",
-          )
-        : tx(
-            "失敗した操作も学習するため、記録をよくまねても走行に失敗することがあります。操作の模倣と、走行の成功は別に確かめましょう。",
-            "If the example itself fails, imitating it may fail too. Check imitation and driving success separately.",
-          );
+  if (reflection !== undefined)
+    feedback.textContent = reflection
+      ? tx(
+          "正解。上側に外れた観測と下向きの操作を対にします。その後、実際に戻れるかを走行で確認します。",
+          "Correct. Pair the observation above the lane with downward steering. Then test whether the trained model can recover.",
+        )
+      : tx(
+          "もう一度。帯から外れた位置と、中央へ戻るための操作を組み合わせましょう。",
+          "Try again. Match the observed position outside the lane with the action that moves toward the center.",
+        );
   const hint = element("p", "il-result-caption");
   hint.textContent = milestones.reflectionHint();
   hint.hidden = !hint.textContent;

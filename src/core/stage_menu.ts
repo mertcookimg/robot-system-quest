@@ -90,6 +90,7 @@ export function openMenu(targetMode?: modes.Mode, options: OpenMenuOptions = {})
   );
   tabIdx = TAB_MODES.indexOf(modes.getMode());
   document.body.classList.add("stage-menu-open");
+  modes.startSelectorDemos();
   updateExpanded();
   releaseStageInputs();
   clearBlockpadHighlights();
@@ -174,6 +175,7 @@ export function closeMenu(): void {
   focusBeforeOpen = null;
   open = false;
   document.body.classList.remove("stage-menu-open");
+  modes.stopSelectorDemos();
   updateExpanded();
   document.querySelectorAll(".stage-pill.gp-focus, .mode-tab.gp-focus").forEach((el) => {
     el.classList.remove("gp-focus");

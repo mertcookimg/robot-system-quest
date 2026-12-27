@@ -85,6 +85,7 @@ export function makeMappingMission(): Stage {
   let pubAcc = 0;
   let cleared = false;
   let timedOut = false;
+  let started = false;
 
   // Tunable parameter — written live by the stageOverlay slider.
   const params = { scan_range: 130 };
@@ -112,6 +113,7 @@ export function makeMappingMission(): Stage {
     pubAcc = 0;
     cleared = false;
     timedOut = false;
+    started = false;
     seenMap.fill(0);
     litMap.fill(0);
     lastScan = [];
@@ -148,12 +150,16 @@ export function makeMappingMission(): Stage {
           step: 10,
           value: params.scan_range,
           onInput: (v) => {
+            if (v !== params.scan_range) started = true;
             params.scan_range = v;
           },
         },
         {
           kind: "note",
-          text: tx("WASD / 矢印キーで走行 / Rでリセット", "WASD / arrows to drive / R to reset"),
+          text: tx(
+            "移動・旋回・測距範囲の変更で計測開始 / Rでリセット",
+            "Move, turn or adjust range to start the clock / R to reset",
+          ),
         },
       ],
       { placement: "dock" },
@@ -299,18 +305,22 @@ export function makeMappingMission(): Stage {
       return;
     }
 
+    const tw = teleop(g.keys, { baseLin: LIN_SPEED, baseAng: ANG_SPEED });
+    if (tw.lin || tw.ang) started = true;
+    if (!started) {
+      g.setHud(makeHud());
+      return;
+    }
     elapsed += dt;
     if (bumpFlash > 0) bumpFlash = Math.max(0, bumpFlash - dt);
 
     const scanRange = Math.max(40, Math.min(220, params.scan_range));
-    const scanHz = SCAN_HZ;
     scanAcc += dt;
-    if (scanAcc > 1 / scanHz) {
-      scanAcc = 0;
+    if (scanAcc >= 1 / SCAN_HZ) {
+      scanAcc -= 1 / SCAN_HZ;
       doScan(scanRange);
     }
 
-    const tw = teleop(g.keys, { baseLin: LIN_SPEED, baseAng: ANG_SPEED });
     cmd.v = tw.lin;
     cmd.w = tw.ang;
 

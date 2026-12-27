@@ -5,6 +5,7 @@
 // publications, rendered in the right-side panel. Stages call `publish()`,
 // the terminal queries `recentMessages()`, the main loop calls `render()`.
 
+import { updateText } from "../lib/update_text";
 import { getLang } from "../i18n";
 import type { TopicReading } from "../types";
 
@@ -55,37 +56,57 @@ function topicColor(topic: string): string {
   return "var(--fg-dim)";
 }
 
-function escapeHtml(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+function appendRow(el: HTMLElement) {
+  const time = el.ownerDocument.createElement("span");
+  const topic = el.ownerDocument.createElement("span");
+  const message = el.ownerDocument.createTextNode("");
+  time.className = "dim";
+  el.append(time, topic, message);
+  return { time, topic, message };
 }
 
-// The loop visits the monitor every frame. Keep the DOM stable between messages.
-const rendered = new WeakMap<HTMLElement, { latest?: TopicEntry; lang: string }>();
+// Keep the same nodes as new messages roll through the bounded log.
+const rendered = new WeakMap<
+  HTMLElement,
+  {
+    latest?: TopicEntry;
+    lang: string;
+    rows: ReturnType<typeof appendRow>[];
+  }
+>();
 
 export function render(el: HTMLElement): void {
   const latest = log.at(-1);
   const lang = getLang();
   const previous = rendered.get(el);
   if (previous && previous.latest === latest && previous.lang === lang) return;
-  rendered.set(el, { latest, lang });
-  if (log.length === 0) {
+  const rows = previous?.rows ?? [];
+  rendered.set(el, { latest, lang, rows });
+  if (!rows.length || rows.length > log.length) {
+    el.replaceChildren();
+    rows.length = 0;
+  }
+  if (!latest) {
     const wait =
       lang === "ja"
         ? "// 待機中... ステージで操作するとメッセージが流れます"
         : "// idle... move on a stage to see messages";
-    el.innerHTML = `<span class="dim">$ ros2 topic echo &lt;topic&gt;\n${wait}</span>`;
+    const idle = el.ownerDocument.createElement("span");
+    idle.className = "dim";
+    idle.textContent = `$ ros2 topic echo <topic>\n${wait}`;
+    el.append(idle);
     return;
   }
+
   const t0 = log[0].ts;
-  const lines: string[] = [];
-  const recent = log.slice().reverse();
-  recent.forEach((e, i) => {
-    const t = (e.ts - t0).toFixed(2).padStart(6, " ");
-    const tp = e.topic.padEnd(18, " ");
-    lines.push(
-      `<span class="dim">[${t}]</span> <span style="color:${topicColor(e.topic)}">${tp}</span><span>${escapeHtml(e.msg)}</span>`,
-    );
-    if (i < recent.length - 1) lines.push(`<span class="dim">---</span>`);
-  });
-  el.innerHTML = lines.join("\n");
+  for (let i = 0; i < log.length; i++) {
+    const entry = log[log.length - 1 - i];
+    const row = (rows[i] ??= appendRow(el));
+    const seconds = (entry.ts - t0).toFixed(2).padStart(6, " ");
+    updateText(row.time, `${i ? "\n---\n" : ""}[${seconds}]`);
+    updateText(row.topic, entry.topic.padEnd(18, " "));
+    const color = topicColor(entry.topic);
+    if (row.topic.style.color !== color) row.topic.style.color = color;
+    if (row.message.data !== entry.msg) row.message.data = entry.msg;
+  }
 }

@@ -26,6 +26,7 @@ import { teleop } from "../../lib/teleop";
 import { formatPose, formatTwist } from "../../lib/hud";
 import { t, tx } from "../../i18n";
 import { explorationStars } from "../../lib/game_stars";
+import { fixedStep } from "../../lib/fixed_step";
 
 // ── Maze grid ────────────────────────────────────────────────
 const TILE = 40;
@@ -94,7 +95,7 @@ export function makeMazeMapper(): Stage {
   let elapsed = 0;
   let cleared = false;
   let bumpFlash = 0;
-  let scanAcc = 0;
+  const scanner = fixedStep(doScan, SCAN_HZ);
   let pubAcc = 0;
   let exitFlash = 0;
 
@@ -115,6 +116,8 @@ export function makeMazeMapper(): Stage {
     cleared = false;
     bumpFlash = 0;
     exitFlash = 0;
+    scanner.reset();
+    pubAcc = 0;
     seenMap.fill(0);
     litMap.fill(0);
     lastScan = [];
@@ -236,12 +239,7 @@ export function makeMazeMapper(): Stage {
     }
     robot.theta += cmd.ang * dt;
 
-    // LiDAR scan @ SCAN_HZ
-    scanAcc += dt;
-    if (scanAcc > 1 / SCAN_HZ) {
-      scanAcc = 0;
-      doScan();
-    }
+    scanner.update(dt);
 
     // pickup chests
     for (const ch of chests) {

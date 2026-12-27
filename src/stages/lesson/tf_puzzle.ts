@@ -213,8 +213,8 @@ export function makeTfPuzzle(): Stage {
       "color:light-dark(#425570, #c2cfe3); font-size:14px; line-height:1.5; flex-basis:100%;";
     const localize = () => {
       reminder.textContent = tx(
-        "base_link → laser を合わせよう / R リセット。🎮 方向キーで選択 · Aで編集 · 編集中は方向キーで調整",
-        "Align base_link → laser / R Reset. 🎮 D-pad selects · A edits · D-pad adjusts while editing",
+        `壁から${MATCH_TOL_PX}px以内の点が一致 / R リセット。🎮 方向キーで選択 · Aで編集 · 編集中は方向キーで調整`,
+        `Points within ${MATCH_TOL_PX}px of a wall match / R Reset. 🎮 D-pad selects · A edits · D-pad adjusts while editing`,
       );
     };
     localize();

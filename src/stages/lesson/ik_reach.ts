@@ -22,13 +22,22 @@ import { defineStage } from "../../core/stage_def";
 import { clearBackground, drawGrid, drawTimer, drawHint } from "../../lib/draw";
 import { Particles } from "../../lib/particles";
 import { formatSeconds } from "../../lib/hud";
-import { ARM, fk, ik, slew, drawArm, drawWorkspace, COURSE_TARGETS, PX_PER_M } from "../../lib/arm";
+import {
+  ARM,
+  fk,
+  ik,
+  slew,
+  drawArm,
+  drawWorkspace,
+  COURSE_TARGETS,
+  REACH_RADIUS,
+  REACH_DWELL,
+  PX_PER_M,
+} from "../../lib/arm";
 import * as armpad from "../../lib/armpad";
 import { withA, theme, themeColor } from "../../core/theme";
 import { t, tx } from "../../i18n";
 
-const PICK_R = 22;
-const DWELL = 0.2;
 const ORB_R = 13;
 const CURSOR_SPEED = 280; // px/s for keyboard / stick cursor motion
 
@@ -43,7 +52,7 @@ export function makeIkReach(): Stage {
   let q1 = 0,
     q2 = 0;
   let cursor = { x: 0, y: 0 };
-  let elbowUp = true;
+  let positiveBend = false;
   let activeIdx = 0;
   let dwell = 0;
   let elapsed = 0;
@@ -66,14 +75,10 @@ export function makeIkReach(): Stage {
   }
 
   function reset() {
-    // Park the cursor at the neutral HOME pose and seed the arm at that IK
-    // solution, so the arm starts already posed (not slewing in from a folded
-    // one) without sitting on target ①. Default to the elbow-DOWN branch — the
-    // natural "elbow tucked low, forearm lifting to the tip" reach. The
-    // elbow-up branch remains one E-flip away.
+    // Start at rest on the negative bend without collecting the first target.
     cursor = { x: HOME.x, y: HOME.y };
-    elbowUp = false;
-    const seed = ik(cursor.x, cursor.y, elbowUp);
+    positiveBend = false;
+    const seed = ik(cursor.x, cursor.y, positiveBend);
     q1 = seed.q1;
     q2 = seed.q2;
     activeIdx = 0;
@@ -125,15 +130,15 @@ export function makeIkReach(): Stage {
     // ── Elbow flip: E (keyboard edge) or pad RB ──
     const eNow = k.has("e");
     if ((eNow && !prevE) || armpad.buttonEdge(5)) {
-      elbowUp = !elbowUp;
+      positiveBend = !positiveBend;
       g.sfx.click();
     }
     prevE = eNow;
-    if (elapsed > 0 || elbowUp || cursor.x !== HOME.x || cursor.y !== HOME.y) elapsed += dt;
+    if (elapsed > 0 || positiveBend || cursor.x !== HOME.x || cursor.y !== HOME.y) elapsed += dt;
 
     // ── Solve IK for the cursor, slew the arm toward it ──
-    const sol = ik(cursor.x, cursor.y, elbowUp);
-    if (!sol.reachable) edgeFlash = 1;
+    const sol = ik(cursor.x, cursor.y, positiveBend);
+    if (!sol.reachable || sol.limited) edgeFlash = 1;
     const step = ARM.maxJointSpeed * dt;
     q1 = slew(q1, sol.q1, step);
     q2 = slew(q2, sol.q2, step);
@@ -159,9 +164,9 @@ export function makeIkReach(): Stage {
     // ── Target dwell / collect (only when the tip actually reaches it) ──
     const { ee } = fk(q1, q2);
     const tgt = COURSE_TARGETS[activeIdx];
-    if (tgt && sol.reachable && Math.hypot(ee.x - tgt.x, ee.y - tgt.y) <= PICK_R) {
+    if (tgt && sol.reachable && Math.hypot(ee.x - tgt.x, ee.y - tgt.y) <= REACH_RADIUS) {
       dwell += dt;
-      if (dwell >= DWELL) {
+      if (dwell >= REACH_DWELL) {
         particles.burst(tgt.x, tgt.y, "#087764", 26, 200);
         g.sfx.pickup();
         activeIdx++;
@@ -173,12 +178,12 @@ export function makeIkReach(): Stage {
         );
       }
     } else if (dwell > 0) {
-      dwell = Math.max(0, dwell - dt * 2);
+      dwell = 0;
     }
 
     g.setHud([
       `tip target: x=${(cursor.x / PX_PER_M).toFixed(2)} y=${((H - cursor.y) / PX_PER_M).toFixed(2)} m`,
-      `IK sol:     q=[${q1.toFixed(2)}, ${q2.toFixed(2)}]  elbow-${elbowUp ? "up" : "down"}`,
+      `IK sol:     q=[${q1.toFixed(2)}, ${q2.toFixed(2)}]  bend ${positiveBend ? "+" : "−"}`,
       `reach:      ${sol.reachable ? "in workspace" : "OUT OF REACH"}`,
       `manip:      ${manip.toFixed(2)}${manip < 0.15 ? "  ⚠ singular" : ""}`,
       `target:     ${Math.min(activeIdx + 1, COURSE_TARGETS.length)} / ${COURSE_TARGETS.length}`,
@@ -244,7 +249,13 @@ export function makeIkReach(): Stage {
           c.strokeStyle = stageColor("#087764");
           c.lineWidth = 3;
           c.beginPath();
-          c.arc(p.x, p.y, ORB_R + 5, -Math.PI / 2, -Math.PI / 2 + (dwell / DWELL) * Math.PI * 2);
+          c.arc(
+            p.x,
+            p.y,
+            ORB_R + 5,
+            -Math.PI / 2,
+            -Math.PI / 2 + (dwell / REACH_DWELL) * Math.PI * 2,
+          );
           c.stroke();
         }
       } else {
@@ -412,11 +423,11 @@ export default defineStage({
       en: "Choose a desired tip position and the arm computes shoulder and elbow angles. This is inverse kinematics (IK). Compare the target with the moving tip.",
     },
     goal: {
-      ja: "手先を①〜⑥へ順番に到達させ、それぞれ0.2秒間保つとクリアです。カーソルだけでなく、手先が着くまで待ちましょう。",
-      en: "Reach targets ①–⑥ in order and hold the tip there for 0.2 seconds each. Wait for the arm tip, not just the cursor, to arrive.",
+      ja: "手先を①〜⑥へ順番に到達させ、それぞれ0.3秒間保つとクリアです。カーソルだけでなく、手先が着くまで待ちましょう。",
+      en: "Reach targets ①–⑥ in order and hold the tip there for 0.3 seconds each. Wait for the arm tip, not just the cursor, to arrive.",
     },
     first: {
-      ja: "画面をドラッグ、マウスを移動、または画面の矢印でカーソルを①へ。手先が追いつくまで、その位置を保ちます。",
+      ja: "画面をドラッグ、マウスを移動、または画面の矢印でカーソルを①へ。手先が追いつくまで待ちます。「肘反転」やEで肘の曲がる向きを変えられます。",
       en: "Drag on the canvas, move the mouse, or use the on-screen arrows to place the cursor on ①. Hold it there until the tip catches up.",
     },
     details: {

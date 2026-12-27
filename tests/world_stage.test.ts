@@ -641,6 +641,30 @@ test("all three experiments are required, with separate records for stationary a
   assert.equal(awards[0].stars, 1);
 });
 
+test("each trial keeps the last completed result per action for direct comparison", () => {
+  plan("weak");
+  run();
+  const saved = record("near").querySelector('[data-action-result="weak"]')!.textContent;
+  manual("none");
+  run();
+  assertRecord("near", "none");
+  const variants = () =>
+    Array.from(
+      record("near").querySelectorAll<HTMLElement>("[data-action-result]"),
+      (item) => item.dataset.actionResult,
+    );
+  assert.deepEqual(variants(), ["none", "weak"]);
+  assert.equal(record("near").querySelector('[data-action-result="weak"]')!.textContent, saved);
+  setLang("ja");
+  assert.match(record("near").textContent!, /押さない.*弱く押す/);
+  setLang("en");
+  manual("weak");
+  run();
+  assertRecord("near", "weak");
+  assert.deepEqual(variants(), ["weak", "none"]);
+  assert.equal(element("records").children.length, 1);
+});
+
 for (const expected of [2, 3]) {
   test(`only completed variations of distinct trials count toward ${expected} stars`, () => {
     plan("weak");

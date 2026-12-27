@@ -16,6 +16,7 @@ import { defineStage } from "../../core/stage_def";
 import { clearBackground, drawGrid, drawHint } from "../../lib/draw";
 import { Particles } from "../../lib/particles";
 import { ARM, drawArm, drawWorkspace, fk, ik, slew } from "../../lib/arm";
+import { isCanvasTouch } from "../../lib/canvas_touch";
 import * as armpad from "../../lib/armpad";
 import { withA, themeColor } from "../../core/theme";
 import { t, tx } from "../../i18n";
@@ -53,7 +54,7 @@ export function makeRoboKitchen(): Stage {
   let q1 = 0;
   let q2 = 0;
   let cursor = { ...HOME };
-  let elbowUp = false;
+  let positiveBend = false;
   let ingredient: Ingredient | null = null;
   let held = false;
   let gripClosed = false;
@@ -92,7 +93,7 @@ export function makeRoboKitchen(): Stage {
   }
 
   function onMouseDown(e: MouseEvent) {
-    if (e.button === 0 && !cleared) useGripper();
+    if (e.button === 0 && !cleared && !isCanvasTouch(e)) useGripper();
   }
 
   function spawnIngredient() {
@@ -177,8 +178,8 @@ export function makeRoboKitchen(): Stage {
 
   function reset() {
     cursor = { ...HOME };
-    elbowUp = false;
-    const seed = ik(cursor.x, cursor.y, elbowUp);
+    positiveBend = false;
+    const seed = ik(cursor.x, cursor.y, positiveBend);
     q1 = seed.q1;
     q2 = seed.q2;
     ingredient = null;
@@ -269,7 +270,7 @@ export function makeRoboKitchen(): Stage {
 
     const eNow = k.has("e");
     if ((eNow && !prevE) || armpad.buttonEdge(5)) {
-      elbowUp = !elbowUp;
+      positiveBend = !positiveBend;
       g.sfx.click();
     }
     prevE = eNow;
@@ -277,7 +278,7 @@ export function makeRoboKitchen(): Stage {
     if ((actionNow && !prevAction) || armpad.buttonEdge(0)) useGripper();
     prevAction = actionNow;
 
-    const sol = ik(cursor.x, cursor.y, elbowUp);
+    const sol = ik(cursor.x, cursor.y, positiveBend);
     if (!sol.reachable) edgeFlash = 1;
     const step = ARM.maxJointSpeed * dt;
     q1 = slew(q1, sol.q1, step);
@@ -565,8 +566,8 @@ export default defineStage({
       en: "Complete at least one dish in 75 seconds to clear. Missed or misplaced ingredients return to the line. Serve dishes quickly and consecutively for combo bonuses!",
     },
     first: {
-      ja: "マウスまたは矢印キーで手先を動かし、クリック・Enter・ゲームパッドのAで把持／解放します。ゲームパッドではRBで肘の向きを切り替えられます。まず注文カードのNEXTと同じ食材をつかみ、中央の皿へ置きましょう。",
-      en: "Move the tip with the mouse or arrows; click, press Enter, or use pad A to grab/release. Pad RB flips the elbow. Catch the ingredient shown as NEXT and place it on the centre plate.",
+      ja: "食材に手先を合わせ、つかんでから皿へ運びます。タッチでは画面をタップして手先を動かし、到着後にOKでつかむ・放すを操作します。PCはマウスまたは矢印で移動、クリック・Enter・パッドAでつかむ・放す、E・RBで肘を反転できます。",
+      en: "Move the tip to the ingredient, grab it, then carry it to the plate. On touchscreens, tap to move and press OK after arrival to grab or release. Use the mouse or arrows to move, click, Enter or pad A to grip, and E or RB to flip the elbow.",
     },
   },
   strings: {
@@ -579,7 +580,7 @@ export default defineStage({
       "status.returned": "食材を回収ラインへ戻した — 廃棄なし",
       "status.looped": "取り逃した食材が回収ラインから戻ってきた",
       "status.timeup": "KITCHEN CLOSED!",
-      hint: "マウス / 矢印: 手先 ・ クリック / Enter / Pad A: つかむ／放す ・ E / RB: 肘反転 ・ R: リスタート",
+      hint: "タップ / マウス / 矢印で移動 ・ OK / クリック / Enter / Pad Aでつかむ／放す ・ E / RBで肘反転",
     },
     en: {
       "status.start": "Kitchen open — check the first order!",
@@ -590,7 +591,7 @@ export default defineStage({
       "status.returned": "Ingredient returned to the recovery line — zero waste",
       "status.looped": "Missed ingredient has returned on the recovery line",
       "status.timeup": "KITCHEN CLOSED!",
-      hint: "mouse / arrows: tip · click / Enter / pad A: grab/release · E / RB: flip elbow · R: restart",
+      hint: "Tap, mouse or arrows to move · OK, click, Enter or pad A to grip · E / RB to flip",
     },
   },
   build: makeRoboKitchen,

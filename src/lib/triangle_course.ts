@@ -1,6 +1,7 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
+import { pointToSegmentDistance } from "./walls";
 import { triangleLimits, triangleStars } from "./lesson_stars";
 import { getTheme, theme, withA } from "../core/theme";
 
@@ -23,21 +24,15 @@ export const TRIANGLE_VERTICES = [
   },
 ] as const;
 
-function pointToSegmentDistance(
-  px: number,
-  py: number,
-  ax: number,
-  ay: number,
-  bx: number,
-  by: number,
-): number {
-  const abx = bx - ax;
-  const aby = by - ay;
-  const lengthSq = abx * abx + aby * aby;
-  const t =
-    lengthSq === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / lengthSq));
-  return Math.hypot(px - (ax + abx * t), py - (ay + aby * t));
-}
+// Each gate crosses the middle of one side. Count net crossings so driving
+// out and back along a side cannot substitute for driving the missing side.
+const gates = TRIANGLE_VERTICES.map((a, i) => {
+  const b = TRIANGLE_VERTICES[(i + 1) % 3];
+  const x = (a.x + b.x) / 2,
+    y = (a.y + b.y) / 2;
+  const project = (px: number, py: number) => (px - x) * (b.x - a.x) + (py - y) * (b.y - a.y);
+  return { x, y, project };
+});
 
 export function drawTriangleCourse(ctx: CanvasRenderingContext2D): void {
   const [a, b, c] = TRIANGLE_VERTICES;
@@ -100,45 +95,54 @@ export class TriangleTracker {
   private travelledPx = 0;
   private minB = Number.POSITIVE_INFINITY;
   private minC = Number.POSITIVE_INFINITY;
-  private minClosure = Number.POSITIVE_INFINITY;
+  private crossings = gates.map(() => 0);
   private pathErrorTotal = 0;
-  private pathSamples = 0;
 
   reset(x = TRIANGLE_START.x, y = TRIANGLE_START.y): void {
     this.previous = { x, y };
     this.travelledPx = 0;
     this.minB = Number.POSITIVE_INFINITY;
     this.minC = Number.POSITIVE_INFINITY;
-    this.minClosure = Number.POSITIVE_INFINITY;
+    this.crossings.fill(0);
     this.pathErrorTotal = 0;
-    this.pathSamples = 0;
   }
 
   observe(x: number, y: number): void {
-    const step = Math.hypot(x - this.previous.x, y - this.previous.y);
+    const { x: px, y: py } = this.previous;
+    const step = Math.hypot(x - px, y - py);
+    if (step === 0) return;
     this.previous = { x, y };
-    if (step < 0.01) return;
-
     this.travelledPx += step;
-    const [a, b, c] = TRIANGLE_VERTICES;
-    this.minB = Math.min(this.minB, Math.hypot(x - b.x, y - b.y));
-    this.minC = Math.min(this.minC, Math.hypot(x - c.x, y - c.y));
-    if (this.travelledPx > TRIANGLE_SIDE_PX * 2.45) {
-      this.minClosure = Math.min(this.minClosure, Math.hypot(x - a.x, y - a.y));
-    }
+    const [, b, c] = TRIANGLE_VERTICES;
+    this.minB = Math.min(this.minB, pointToSegmentDistance(b.x, b.y, px, py, x, y));
+    this.minC = Math.min(this.minC, pointToSegmentDistance(c.x, c.y, px, py, x, y));
 
-    const outlineError = Math.min(
-      pointToSegmentDistance(x, y, a.x, a.y, b.x, b.y),
-      pointToSegmentDistance(x, y, b.x, b.y, c.x, c.y),
-      pointToSegmentDistance(x, y, c.x, c.y, a.x, a.y),
-    );
-    this.pathErrorTotal += outlineError;
-    this.pathSamples++;
+    let outlineError = Infinity;
+    for (const [i, gate] of gates.entries()) {
+      const from = gate.project(px, py),
+        to = gate.project(x, y);
+      if ((from < 0 && to >= 0) || (from >= 0 && to < 0)) {
+        const t = from / (from - to);
+        const offset = Math.hypot(px + t * (x - px) - gate.x, py + t * (y - py) - gate.y);
+        if (measuredPx(offset) <= triangleLimits[0].vertex) this.crossings[i] += to > from ? 1 : -1;
+      }
+      const v = TRIANGLE_VERTICES[i],
+        w = TRIANGLE_VERTICES[(i + 1) % 3];
+      const error = pointToSegmentDistance((px + x) / 2, (py + y) / 2, v.x, v.y, w.x, w.y);
+      outlineError = Math.min(outlineError, error);
+    }
+    // Weight by distance: slowing down on a good edge must not hide a detour.
+    this.pathErrorTotal += outlineError * step;
+  }
+
+  private completedLap(): boolean {
+    return this.crossings.every((n) => n > 0) || this.crossings.every((n) => n < 0);
   }
 
   progress(): string {
-    const lap = Math.min(100, (this.travelledPx / (TRIANGLE_SIDE_PX * 3)) * 100);
-    return `${lap.toFixed(0)}%`;
+    const distancePct = (this.travelledPx / (TRIANGLE_SIDE_PX * 3)) * 100;
+    const crossed = this.crossings.filter((n) => n !== 0).length;
+    return `${Math.min(((crossed + 0.5) * 100) / 3, 100, distancePct).toFixed(0)}%`;
   }
 
   result(x: number, y: number): TriangleResult {
@@ -150,12 +154,14 @@ export class TriangleTracker {
       ...(minB <= triangleLimits[0].vertex ? [] : ["B"]),
       ...(minC <= triangleLimits[0].vertex ? [] : ["C"]),
     ];
-    const cornerErrorPx = Math.max(minB, minC, measuredPx(this.minClosure));
+    const cornerErrorPx = Math.max(minB, minC);
     const pathErrorPx =
-      this.pathSamples > 0
-        ? measuredPx(this.pathErrorTotal / this.pathSamples)
+      this.travelledPx > 0
+        ? measuredPx(this.pathErrorTotal / this.travelledPx)
         : Number.POSITIVE_INFINITY;
-    const stars = triangleStars(cornerErrorPx, pathErrorPx, closureErrorPx);
+    const stars = this.completedLap()
+      ? triangleStars(cornerErrorPx, pathErrorPx, closureErrorPx)
+      : 0;
     const success = stars > 0;
 
     return { success, stars, cornerErrorPx, pathErrorPx, closureErrorPx, missingVertices };
@@ -204,8 +210,8 @@ export function finishTriangleLesson(
           );
     } else {
       message = tx(
-        "三角形の周回が未完了です — 3辺をたどり、最後にSTARTへ戻りましょう",
-        "Triangle lap incomplete — follow all three edges and return to START at the end",
+        `三角形の周回が未完了です — 各辺の中点から${triangleLimits[0].vertex}cm以内を通り、同じ向きに一周しましょう`,
+        `Triangle lap incomplete — pass within ${triangleLimits[0].vertex} cm of each midpoint in a single direction around the course`,
       );
     }
     g.setStatus(message, "var(--warn)");

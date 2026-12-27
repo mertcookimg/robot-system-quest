@@ -40,13 +40,13 @@ function updateData(root: HTMLElement, lab: ImitationLab) {
     recordingNote.textContent =
       actions.neutral === counts.manual
         ? tx(
-            "入力なしだけの記録です。このまま学習するか、もう一度操作して記録できます。",
-            "Only no-input actions were recorded. You can train on these, or record again using the controls.",
+            "入力なしだけの記録です。このまま学習できます。★3を目指すなら上下の両方を記録しましょう。",
+            "Only no-input actions were recorded. You can train on these. For ★3, record both up and down.",
           )
-        : actions.up === counts.manual || actions.down === counts.manual
+        : !actions.up || !actions.down
           ? tx(
-              "一方向だけの操作が記録されています。この操作もそのまま学習対象になります。",
-              "Only one direction was recorded. Those actions remain the learning targets.",
+              "操作は一方向のみです。★3には上下両方の操作が必要です。",
+              "Only one direction was recorded. For ★3, include both up and down.",
             )
           : "";
     recordingNote.hidden = !recordingNote.textContent;

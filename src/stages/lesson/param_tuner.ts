@@ -1,6 +1,8 @@
 // Copyright 2026 Masato Kobayashi
 // SPDX-License-Identifier: Apache-2.0
 
+import { fixedStep } from "../../lib/fixed_step";
+import { pointToSegmentDistance } from "../../lib/walls";
 import { timedLessonStars } from "../../lib/lesson_stars";
 import { stageColor } from "../../lib/stage_colors";
 import { theme, themeColor } from "../../core/theme";
@@ -31,6 +33,7 @@ import { formatPose, formatTwist } from "../../lib/hud";
 import { t, tx } from "../../i18n";
 
 const PX_PER_M = 100;
+const MOTION_HZ = 100;
 const ROBOT_R = 14;
 const CONTROL_HZ = 10; // node timer = 0.1 s, like the lectures
 const TOPIC_CMD = "/robot/manual_control/cmd_vel";
@@ -72,13 +75,14 @@ function normAngle(a: number): number {
 
 export function makeParamTuner(): Stage {
   let g!: GameContext;
+  const simulation = fixedStep(update, MOTION_HZ);
   const robot = { x: START.x, y: START.y, theta: START.theta };
   const particles = new Particles();
   const trail = new Trail({ max: 400 });
   let program: Block[] = [];
   let isRunning = false;
   let elapsed = 0;
-  let ctrlAcc = 0;
+  let controlTick = 0;
   let bumpFlash = 0;
   let runCount = 0;
   let cleared = false;
@@ -109,7 +113,8 @@ export function makeParamTuner(): Stage {
     particles.reset();
     trail.reset();
     elapsed = 0;
-    ctrlAcc = 0;
+    simulation.reset();
+    controlTick = 0;
     bumpFlash = 0;
     isRunning = false;
     cleared = false;
@@ -131,7 +136,7 @@ export function makeParamTuner(): Stage {
     if (editorEl) editorEl.style.display = "";
 
     if (program.length === 0 && runCount === 0) {
-      program.push({ kind: "drive_params", max_speed: 0.4, turn_gain: 2.0, accel: 0.6 });
+      program.push({ kind: "drive_params", max_speed: 0.35, turn_gain: 2.0, accel: 0.6 });
     }
 
     bp = setupBlockProgram<Block>({
@@ -142,11 +147,11 @@ export function makeParamTuner(): Stage {
           kind: "drive_params",
           label: "drive_params",
           args: "max_speed, turn_gain, accel",
-          defaults: () => ({ kind: "drive_params", max_speed: 0.4, turn_gain: 2.0, accel: 0.6 }),
+          defaults: () => ({ kind: "drive_params", max_speed: 0.35, turn_gain: 2.0, accel: 0.6 }),
           params: (b) => [
-            { key: "max_speed", value: b.max_speed, step: 0.05, unit: "m/s" },
-            { key: "turn_gain", value: b.turn_gain, step: 0.25, unit: "/s" },
-            { key: "accel", value: b.accel, step: 0.1, unit: "m/s²" },
+            { key: "max_speed", value: b.max_speed, min: 0, max: 10, step: 0.05, unit: "m/s" },
+            { key: "turn_gain", value: b.turn_gain, min: 0, max: 20, step: 0.25, unit: "/s" },
+            { key: "accel", value: b.accel, min: 0, max: 100, step: 0.1, unit: "m/s²" },
           ],
         },
       ],
@@ -183,13 +188,15 @@ export function makeParamTuner(): Stage {
       return;
     }
     runCount++;
+    g.ghost.startRecording();
     robot.x = START.x;
     robot.y = START.y;
     robot.theta = START.theta;
     particles.reset();
     trail.reset();
     elapsed = 0;
-    ctrlAcc = 0;
+    simulation.reset();
+    controlTick = 0;
     bumpFlash = 0;
     cleared = false;
     wpIdx = 0;
@@ -236,10 +243,8 @@ export function makeParamTuner(): Stage {
     if (x < ROBOT_R || x > W - ROBOT_R) return true;
     if (y < ROBOT_R || y > H - ROBOT_R) return true;
     for (const cone of cones) {
-      const dx = x - cone.x,
-        dy = y - cone.y;
-      const rr = ROBOT_R + cone.r;
-      if (dx * dx + dy * dy < rr * rr) return true;
+      if (pointToSegmentDistance(cone.x, cone.y, robot.x, robot.y, x, y) < ROBOT_R + cone.r)
+        return true;
     }
     return false;
   }
@@ -289,9 +294,8 @@ export function makeParamTuner(): Stage {
 
     // Controller runs at CONTROL_HZ, like a create_timer(0.1) node.
     // Params are read fresh each tick → live tuning takes effect instantly.
-    ctrlAcc += dt;
-    if (ctrlAcc > 1 / CONTROL_HZ) {
-      ctrlAcc = 0;
+    if (++controlTick === MOTION_HZ / CONTROL_HZ) {
+      controlTick = 0;
       publishParamEvents(b);
       const wp = WAYPOINTS[wpIdx];
       const err = normAngle(Math.atan2(wp.y - robot.y, wp.x - robot.x) - robot.theta);
@@ -513,7 +517,7 @@ class WaypointDriver(Node):
     def __init__(self):
         super().__init__('waypoint_driver')
         # 1) declare: name + default value
-        self.declare_parameter('max_speed', 0.4)
+        self.declare_parameter('max_speed', 0.35)
         self.declare_parameter('turn_gain', 2.0)
         self.declare_parameter('accel', 0.6)
         self.pub = self.create_publisher(Twist, '${TOPIC_CMD}', 10)
@@ -575,7 +579,7 @@ class WaypointDriver(Node):
       },
     },
     init,
-    update,
+    update: simulation.update,
     draw,
     reset,
     dispose,
@@ -641,8 +645,8 @@ export default defineStage({
       en: "Follow the waypoints in order and reach GOAL without hitting cones. Once you succeed, try reducing the travel time.",
     },
     first: {
-      ja: "初期値のまま▶ RUNを押します。次はdrive_paramsのmax_speed（速度上限）だけを0.4から少し上げ、もう一度RUNして曲がり方を比べましょう。",
-      en: "Press ▶ RUN with the defaults. Then slightly raise only max_speed from 0.4 in drive_params, run again, and compare the turns.",
+      ja: "初期値のまま▶ RUNを押します。次はdrive_paramsのmax_speed（速度上限）だけを0.35から少し上げ、もう一度RUNして曲がり方を比べましょう。",
+      en: "Press ▶ RUN with the defaults. Then slightly raise only max_speed from 0.35 in drive_params, run again, and compare the turns.",
     },
     details: {
       ja: "この教材のmax_speedは速度の上限、turn_gainは進む向きの修正の強さ、accelは速度の変わる速さを決めます。実際のROS 2ではParameterはNodeが持つ設定値で、実行中に変更できるかはNodeの実装によります。この教材ではブロックの値を変更し、/parameter_eventsで変更内容を観察できます。疑似ターミナルからの値の変更は行いません。",

@@ -9,7 +9,7 @@ import { theme, themeColor } from "../../core/theme";
 // Same map as feedforward_mission, but cleared via feedback control.
 // Lets the player compare feedforward (cmd_vel + duration) vs feedback
 // (odom + distance/angle) on the same problem.
-import { W, H, type Stage, type GameContext } from "../../types";
+import { type Stage, type GameContext } from "../../types";
 import { defineStage } from "../../core/stage_def";
 import { lessonFlow } from "../../learning/lesson_flow";
 import {
@@ -19,7 +19,6 @@ import {
   drawRobotLabel,
   drawTimer,
   drawHint,
-  fmtTwist,
   COLORS,
   clearBackground,
 } from "../../lib/draw";
@@ -28,90 +27,15 @@ import { Particles } from "../../lib/particles";
 import { setupBlockProgram, type BlockProgramHandle } from "../../lib/block_program";
 import { formatPose, formatTwist } from "../../lib/hud";
 import { t, tx } from "../../i18n";
-import { MotionComparison, feedbackMotionCommand } from "../../lib/motion_comparison";
-import {
-  canvasAngularFromRos,
-  createHeadingTracker,
-  rosYawFromCanvas,
-} from "../../lib/control_math";
+import { MotionComparison } from "../../lib/motion_comparison";
+import { MotionRun, PX_PER_M, MISSION, type FeedbackBlock as Block } from "../../lib/motion_run";
+import { rosYawFromCanvas } from "../../lib/control_math";
+import { fixedStep } from "../../lib/fixed_step";
 
-const PX_PER_M = 100;
-const ROBOT_R = 14;
 const TOPIC_CMD = "/robot/manual_control/cmd_vel";
 const TOPIC_ODOM = "/robot/odometry/odometry";
 
-// Same map as feedforward_mission.
-const START = { x: 80, y: 80, theta: 0 };
-const GOAL = { x: 720, y: 420, r: 32 };
-const walls = [
-  { x: 230, y: 130, w: 24, h: 280 },
-  { x: 420, y: 110, w: 24, h: 280 },
-  { x: 600, y: 200, w: 24, h: 250 },
-];
-
-type Block =
-  | { kind: "go_straight"; distance: number; velocity: number }
-  | { kind: "turn_left"; angle: number; yawrate: number }
-  | { kind: "turn_right"; angle: number; yawrate: number };
-
-interface BlockRuntime {
-  block: Block;
-  start: (rx: number, ry: number, ryaw: number) => void;
-  step: (rx: number, ry: number, ryaw: number) => { v: number; wRos: number; done: boolean };
-}
-
-function makeRuntime(b: Block): BlockRuntime {
-  switch (b.kind) {
-    case "go_straight": {
-      let x0 = 0,
-        y0 = 0;
-      return {
-        block: b,
-        start: (rx, ry) => {
-          x0 = rx;
-          y0 = ry;
-        },
-        step: (rx, ry) => {
-          const dist = Math.hypot(rx - x0, ry - y0) / PX_PER_M;
-          if (dist < b.distance) return { v: b.velocity * PX_PER_M, wRos: 0, done: false };
-          return { v: 0, wRos: 0, done: true };
-        },
-      };
-    }
-    case "turn_left": {
-      let turned = createHeadingTracker(0);
-      return {
-        block: b,
-        start: (_rx, _ry, ryaw) => {
-          turned = createHeadingTracker(ryaw);
-        },
-        step: (_rx, _ry, ryaw) => {
-          // Unwrapped turn so 180° and larger angles finish. A left turn
-          // decreases the canvas heading.
-          const d = -turned(ryaw);
-          const target = b.angle * (Math.PI / 180);
-          if (d < target) return { v: 0, wRos: Math.abs(b.yawrate), done: false };
-          return { v: 0, wRos: 0, done: true };
-        },
-      };
-    }
-    case "turn_right": {
-      let turned = createHeadingTracker(0);
-      return {
-        block: b,
-        start: (_rx, _ry, ryaw) => {
-          turned = createHeadingTracker(ryaw);
-        },
-        step: (_rx, _ry, ryaw) => {
-          const d = turned(ryaw);
-          const target = b.angle * (Math.PI / 180);
-          if (d < target) return { v: 0, wRos: -Math.abs(b.yawrate), done: false };
-          return { v: 0, wRos: 0, done: true };
-        },
-      };
-    }
-  }
-}
+const { start: START, goal: GOAL, walls } = MISSION;
 
 export function makeFeedbackMission(): Stage {
   let g!: GameContext;
@@ -119,22 +43,26 @@ export function makeFeedbackMission(): Stage {
   const particles = new Particles();
   const trail = new Trail({ max: 350, interval: 0.04 });
   let program: Block[] = [];
-  let runtime: BlockRuntime[] = [];
-  let runIdx = -1;
-  let blockT = 0;
+  const simulation = fixedStep(update, 100);
   let isRunning = false;
   let elapsed = 0;
-  let pubAcc = 0;
   let bumpFlash = 0;
   let runCount = 0;
   let cleared = false;
-  let lastV = 0;
-  let lastW = 0;
 
   let editorEl: HTMLElement | null = null;
   let statusBadgeEl: HTMLElement | null = null;
   let bp: BlockProgramHandle | null = null;
   const comparison = new MotionComparison(PX_PER_M);
+
+  const run = new MotionRun({
+    robot,
+    course: MISSION,
+    comparison,
+    trail,
+    cmdTopic: TOPIC_CMD,
+    odomTopic: TOPIC_ODOM,
+  });
 
   function setStatusBadge(text: string, kind: "" | "running" | "success" | "error") {
     if (!statusBadgeEl) return;
@@ -150,15 +78,12 @@ export function makeFeedbackMission(): Stage {
     robot.theta = START.theta;
     particles.reset();
     trail.reset();
-    runIdx = -1;
-    blockT = 0;
+    run.reset();
     isRunning = false;
     elapsed = 0;
-    pubAcc = 0;
+    simulation.reset();
     bumpFlash = 0;
     cleared = false;
-    lastV = 0;
-    lastW = 0;
     g.ghost.startRecording();
     setStatusBadge("idle", "");
     g.setStatus(t("fb_mission.tip"), "");
@@ -193,8 +118,15 @@ export function makeFeedbackMission(): Stage {
           params: (b) =>
             b.kind === "go_straight"
               ? [
-                  { key: "distance", value: b.distance, step: 0.1, unit: "m" },
-                  { key: "velocity", value: b.velocity, step: 0.05, unit: "m/s" },
+                  { key: "distance", value: b.distance, min: 0, step: 0.1, unit: "m" },
+                  {
+                    key: "velocity",
+                    value: b.velocity,
+                    min: -10,
+                    max: 10,
+                    step: 0.05,
+                    unit: "m/s",
+                  },
                 ]
               : [],
         },
@@ -206,8 +138,8 @@ export function makeFeedbackMission(): Stage {
           params: (b) =>
             b.kind === "turn_left"
               ? [
-                  { key: "angle", value: b.angle, step: 5, unit: "°" },
-                  { key: "yawrate", value: b.yawrate, step: 0.1, unit: "rad/s" },
+                  { key: "angle", value: b.angle, min: 0, step: 5, unit: "°" },
+                  { key: "yawrate", value: b.yawrate, min: -20, max: 20, step: 0.1, unit: "rad/s" },
                 ]
               : [],
         },
@@ -219,14 +151,14 @@ export function makeFeedbackMission(): Stage {
           params: (b) =>
             b.kind === "turn_right"
               ? [
-                  { key: "angle", value: b.angle, step: 5, unit: "°" },
-                  { key: "yawrate", value: b.yawrate, step: 0.1, unit: "rad/s" },
+                  { key: "angle", value: b.angle, min: 0, step: 5, unit: "°" },
+                  { key: "yawrate", value: b.yawrate, min: -20, max: 20, step: 0.1, unit: "rad/s" },
                 ]
               : [],
         },
       ],
       isRunning: () => isRunning,
-      runIdx: () => runIdx,
+      runIdx: () => run.index,
       onRun: () => onRun(),
       onStop: () => onStop(),
       onClear: () => {
@@ -253,19 +185,6 @@ export function makeFeedbackMission(): Stage {
     bp?.refresh();
   }
 
-  function canMoveTo(x: number, y: number): boolean {
-    if (x < ROBOT_R || x > W - ROBOT_R) return false;
-    if (y < ROBOT_R || y > H - ROBOT_R) return false;
-    for (const wall of walls) {
-      const cx = Math.max(wall.x, Math.min(x, wall.x + wall.w));
-      const cy = Math.max(wall.y, Math.min(y, wall.y + wall.h));
-      const dx = x - cx;
-      const dy = y - cy;
-      if (dx * dx + dy * dy < ROBOT_R * ROBOT_R) return false;
-    }
-    return true;
-  }
-
   function onRun() {
     if (program.length === 0) {
       g.setStatus(t("block.empty"), "var(--warn)");
@@ -278,26 +197,15 @@ export function makeFeedbackMission(): Stage {
     particles.reset();
     trail.reset();
     elapsed = 0;
+    simulation.reset();
     g.ghost.startRecording();
     bumpFlash = 0;
+    run.start(program);
     cleared = false;
-    runtime = program.map(makeRuntime);
-    runIdx = 0;
-    const first = program[0];
-    // The mission takes the yaw-rate magnitude and derives its sign from
-    // the turn block; record the command actually sent by this controller.
-    comparison.begin(
-      feedbackMotionCommand(
-        first.kind === "go_straight" ? first : { ...first, yawrate: Math.abs(first.yawrate) },
-      ),
-      robot,
-    );
-    blockT = 0;
     isRunning = true;
-    runtime[0].start(robot.x, robot.y, robot.theta);
     setStatusBadge("running", "running");
     g.sfx.click();
-    g.setStatus(t("block.running_feedback", { n: runtime.length }), "");
+    g.setStatus(t("block.running_feedback", { n: run.length }), "");
     refreshProgramUI();
   }
 
@@ -305,8 +213,6 @@ export function makeFeedbackMission(): Stage {
     comparison.cancel();
     if (!isRunning) return;
     isRunning = false;
-    lastV = 0;
-    lastW = 0;
     setStatusBadge("aborted", "error");
     g.setStatus(t("block.stop_aborted"), "var(--warn)");
     refreshProgramUI();
@@ -315,14 +221,12 @@ export function makeFeedbackMission(): Stage {
   function programFinished(success: boolean, err?: string) {
     comparison.cancel();
     isRunning = false;
-    lastV = 0;
-    lastW = 0;
     if (success) {
       cleared = true;
       setStatusBadge("success", "success");
       g.shake(0.5);
       particles.burst(robot.x, robot.y, COLORS.OK, 36);
-      const blockCount = runtime.length;
+      const blockCount = run.length;
       const stars = missionStars(blockCount, elapsed);
       const stats = `Blocks <b>${blockCount}</b><br>` + `Time   <b>${elapsed.toFixed(2)} s</b>`;
       const timeSeconds = elapsed;
@@ -341,10 +245,10 @@ export function makeFeedbackMission(): Stage {
   function update(dt: number) {
     particles.update(dt);
     if (cleared) return;
-    elapsed += dt;
     if (bumpFlash > 0) bumpFlash = Math.max(0, bumpFlash - dt);
 
     if (!isRunning) {
+      elapsed += dt;
       g.setHud([
         `mode:    feedback editor`,
         `pose:    ${formatPose({ ...robot, theta: rosYawFromCanvas(robot.theta) }, { pxPerM: PX_PER_M })}`,
@@ -354,83 +258,36 @@ export function makeFeedbackMission(): Stage {
       return;
     }
 
-    const cur = runtime[runIdx];
-    if (!cur) {
-      programFinished(false, "no current block");
+    const previous = run.index;
+    const status = run.advance(g, dt);
+    elapsed = run.elapsed;
+    if (status === "collision") {
+      bumpFlash = 1;
+      g.shake(0.4);
+      particles.burst(robot.x, robot.y, "#be2949", 22, 220);
+      programFinished(false, `collision at block ${run.index + 1} — reset`);
+      Object.assign(robot, START);
+      trail.reset();
       return;
     }
-
-    blockT += dt;
-    const r = cur.step(robot.x, robot.y, robot.theta);
-    lastV = r.v;
-    lastW = r.wRos;
-
-    if (r.done) {
-      if (runIdx === 0) comparison.finish();
-      g.publish(TOPIC_CMD, fmtTwist(0, 0));
-      runIdx++;
-      if (runIdx >= runtime.length) {
-        // Goal check.
-        const dx = robot.x - GOAL.x;
-        const dy = robot.y - GOAL.y;
-        if (Math.hypot(dx, dy) <= GOAL.r) programFinished(true);
-        else programFinished(false, "did not reach goal — extend program");
-        return;
-      }
-      blockT = 0;
-      runtime[runIdx].start(robot.x, robot.y, robot.theta);
-      refreshProgramUI();
-    } else {
-      // Physics step.
-      robot.theta += canvasAngularFromRos(r.wRos) * dt;
-      const nx = robot.x + r.v * Math.cos(robot.theta) * dt;
-      const ny = robot.y + r.v * Math.sin(robot.theta) * dt;
-
-      // Collision → reset.
-      if (!canMoveTo(nx, ny)) {
-        bumpFlash = 1;
-        const blockNum = runIdx + 1;
-        g.shake(0.4);
-        particles.burst(robot.x, robot.y, "#be2949", 22, 220);
-        programFinished(false, `collision at block ${blockNum} — reset`);
-        robot.x = START.x;
-        robot.y = START.y;
-        robot.theta = START.theta;
-        trail.reset();
-        return;
-      }
-
-      robot.x = nx;
-      robot.y = ny;
-
-      if (runIdx === 0) comparison.observe(robot, dt);
-      trail.update(dt, robot.x, robot.y);
-      pubAcc += dt;
-      if (pubAcc > 1 / 10) {
-        pubAcc = 0;
-        g.publish(TOPIC_CMD, fmtTwist(r.v / PX_PER_M, r.wRos));
-        g.publish(
-          TOPIC_ODOM,
-          `nav_msgs/msg/Odometry pose:(x=${(robot.x / PX_PER_M).toFixed(2)} y=${((H - robot.y) / PX_PER_M).toFixed(2)} yaw=${rosYawFromCanvas(robot.theta).toFixed(2)})`,
-        );
-      }
-
-      // Goal (any contact during execution counts).
-      const gdx = robot.x - GOAL.x;
-      const gdy = robot.y - GOAL.y;
-      if (Math.hypot(gdx, gdy) <= GOAL.r) {
-        programFinished(true);
-        return;
-      }
+    if (status === "goal") {
+      programFinished(true);
+      return;
     }
+    if (status === "done") {
+      programFinished(false, "did not reach goal");
+      return;
+    }
+    if (previous !== run.index) refreshProgramUI();
+    const cmd = run.command;
 
     g.ghost.recordPose(elapsed, robot.x, robot.y, robot.theta);
 
     g.setHud([
       `mode:     feedback running`,
-      `block:    [${runIdx + 1}/${runtime.length}] ${cur.block.kind}`,
+      `block:    [${run.index + 1}/${run.length}] ${program[run.index].kind}`,
       `odom:     ${formatPose({ ...robot, theta: rosYawFromCanvas(robot.theta) }, { pxPerM: PX_PER_M })}`,
-      `cmd_vel:  ${formatTwist({ v: lastV, w: lastW }, { pxPerM: PX_PER_M })}`,
+      `cmd_vel:  ${formatTwist({ v: cmd.linear * PX_PER_M, w: cmd.angular }, { pxPerM: PX_PER_M })}`,
     ]);
   }
 
@@ -544,7 +401,7 @@ n.go_straight(4.5, velocity=0.5)
       },
     },
     init,
-    update,
+    update: simulation.update,
     draw,
     reset,
     dispose,

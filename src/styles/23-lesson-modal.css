@@ -109,9 +109,7 @@
   line-height: 1.4;
 }
 
-/* Start button: GAME mode shows ▶ START, while LESSON shows localized text.
-   i18n.css already hides the wrong-language sibling via !important, so
-   here we only need to hide the wrong-kind variant. */
+/* Select by mode here. Language visibility takes precedence in 22-i18n.css. */
 .lesson-start-game,
 .lesson-start-lesson {
   display: none;
@@ -170,8 +168,6 @@
   color: var(--accent);
   align-items: center;
   gap: 6px;
-  /* display is set by .lesson-section-title-{lesson,game} below so we
-     can swap based on data-kind without fighting the i18n display:none. */
 }
 .lesson-section .ls-icon {
   font-size: 16px;
@@ -184,10 +180,6 @@
   color: var(--fg);
 }
 
-/* === Section title swap (lesson default vs game variant) ===
-   Default both hidden, then show only the matching variant for the
-   current `data-kind`. Cross-language still hidden by i18n.css's
-   !important rule (without us using !important here, so it wins). */
 .lesson-section-title-game,
 .lesson-section-title-lesson {
   display: none;

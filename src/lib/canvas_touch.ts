@@ -9,6 +9,11 @@ import { bindTouchGesture } from "./touch_gesture";
 
 const TOUCH_MOUSE_SOURCE = 42;
 
+/** A tap sets the cursor but must not trigger the gripper before the arm moves. */
+export function isCanvasTouch(event: MouseEvent): boolean {
+  return event.detail === TOUCH_MOUSE_SOURCE;
+}
+
 /**
  * Return a canvas-space radius that stays finger-friendly after the canvas is
  * scaled down on a coarse-pointer device.

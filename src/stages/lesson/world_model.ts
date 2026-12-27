@@ -122,10 +122,12 @@ export function makeWorldModel(): Stage {
   let candidates: Candidates;
   let prediction: Rollout;
   let actual: Rollout | undefined;
-  let records: Partial<Record<Experiment, Comparison>> = {};
-  const variedTrials = new Set<Experiment>();
-  const trialsWithBaseline = new Set<Experiment>();
-  const stars = () => worldStars(variedTrials.size, trialsWithBaseline.size);
+  // Keep the latest completed run per action, newest first for the Review button.
+  let records: Partial<Record<Experiment, Comparison[]>> = {};
+  const variedTrials = () => Object.values(records).filter((runs) => runs.length > 1);
+  const trialsWithBaseline = () =>
+    variedTrials().filter((runs) => runs.some((run) => run.action === "none")).length;
+  const stars = () => worldStars(variedTrials().length, trialsWithBaseline());
   let running = false,
     paused = false,
     details = false,
@@ -291,8 +293,8 @@ export function makeWorldModel(): Stage {
     if (note === "done")
       return complete()
         ? tx(
-            `3実験完了。押す・押さないの比較は${trialsWithBaseline.size}/3件。「補足」で実験と押し方を選べます。`,
-            `All 3 trials complete. Push versus no push compared in ${trialsWithBaseline.size}/3 trials. Choose a trial and another action in More.`,
+            `3実験完了。押す・押さないの比較は${trialsWithBaseline()}/3件。「補足」で実験と押し方を選べます。`,
+            `All 3 trials complete. Push versus no push compared in ${trialsWithBaseline()}/3 trials. Choose a trial and another action in More.`,
           )
         : tx(
             "表の同じ行で、予想と実際を見比べましょう。",
@@ -347,7 +349,7 @@ export function makeWorldModel(): Stage {
         <p>${tx("この小型モデルは、シミュレーションで得た『今の位置・速度・力 → 次の位置・速度』のデータから事前学習しています。予測では学習したモデルを繰り返し使います。実際の動きを計算する物理シミュレータは別で、予測を正解に合わせ直すことはしません。", "This small model was trained on simulated transitions: current position, velocity and force → next position and velocity. Prediction repeatedly uses the learned model. The physical simulator that produces the actual motion is separate; predictions are not corrected to match its answer.")}</p>
         <p>${tx(`全実験の開始位置は同じ。実験1・2は静止、実験3は右へ1.2 m/sで動いている状態から始めます。全候補を同じ初期状態から予測し、選んだ1候補だけをその初期状態で実行します。押す場合は最初の${WORLD_PUSH_SECONDS}秒だけ力を加え、その後は滑って減速します。予測にも、この力を加える予定を使います。破線は実行前に予測した${WORLD_HORIZON}秒後の位置で、実行中も固定です。実際の同時刻の位置との差が予測誤差です。`, `All trials start at the same position. Trials 1–2 start at rest; trial 3 starts moving right at 1.2 m/s. Predict all candidates from the same initial state, then execute only the selected candidate from that state. Force is applied only during the first ${WORLD_PUSH_SECONDS} seconds, then the box coasts and slows. Prediction uses this force schedule too. The dashed box is the forecast at ${WORLD_HORIZON} seconds, saved before execution and held fixed. Its difference from the actual position at that time is prediction error.`)}</p>
         <p>${tx("これは3候補を比べる簡単な計画です。実行中に観測を使って計画を更新するMPCや、報酬で方策を学ぶ強化学習は行いません。実行後もモデルは更新しません。箱は2秒後に停止するとは限らず、計画器が評価するのはその時点の位置だけです。", "This is simple planning over three candidates. It does not replan from observations during execution as MPC does, or learn a policy from rewards. The model is not updated after a run. The box may still be moving after two seconds; only its position at that instant is scored.")}</p>
-        <p>${tx("先の状態を繰り返し予測すると、誤差が積み重なって大きくなることがあります。今回選ばなかった候補は、この実行では確認していません。3つの実験で比較すれば完了でき、目標への到達や予測精度は完了条件にしません。同じ実験をやり直すと、その記録を更新します。", "Repeated forecasts can accumulate error. Candidates not selected in this run have not been verified by this execution. Compare all three trials to finish; reaching a target or achieving a particular prediction accuracy is not required. Repeating a trial replaces its record.")}</p>
+        <p>${tx("先の状態を繰り返し予測すると、誤差が積み重なって大きくなることがあります。今回選ばなかった候補は、この実行では確認していません。3つの実験で比較すれば完了でき、目標への到達や予測精度は完了条件にしません。各実験で押し方ごとに最新の結果を残します。", "Repeated forecasts can accumulate error. Candidates not selected in this run have not been verified by this execution. Compare all three trials to finish; reaching a target or achieving a particular prediction accuracy is not required. Each trial keeps its latest result for each action.")}</p>
         <p>${tx("自由に試すなら、実験3で『押さない』も選んでみましょう。最初から動いている箱は、押さなくても進みます。予測が実際に近いことと、目標に近いことは別です。", "For an extra comparison, select ‘Do not push’ in trial 3. A box already moving continues without a push. Predicting the result accurately and reaching the target are different things.")}</p>
         <p>${tx("位置と速度は数値で与え、画像から推定しません。破線は1つの予測位置で、不確実性の幅ではありません。VLAが動作を出す役割と、世界モデルが結果を予測する役割は組み合わせられます。本教材はDreamer全体や画像・動画生成モデル、実機の再現ではなく、ロボットの接触も簡略化しています。", "Position and velocity are given numerically, not estimated from images. A dashed box is a point prediction, not an uncertainty interval. VLA action generation and world-model prediction can be combined. This lesson does not reproduce Dreamer, image/video generation or physical hardware, and robot contact is simplified.")}</p>
         <h4>${tx("研究とのつながり", "Connection to research")}</h4>
@@ -384,7 +386,11 @@ export function makeWorldModel(): Stage {
       `${startLabel} · ${tx("目標", "Target")}: +${distance(WORLD_TARGET_X[goal] - initial.x)}`;
     el("experiment-hint").textContent = experimentHint(experiment);
     const baseline =
-      experiment === "far" ? records.near : experiment === "moving" ? records.far : undefined;
+      experiment === "far"
+        ? records.near?.[0]
+        : experiment === "moving"
+          ? records.far?.[0]
+          : undefined;
     el("forecast-comparison").hidden = !baseline || !selection;
     el("forecast-comparison").textContent =
       baseline && selection ? forecastComparison(baseline, experiment, candidates) : "";
@@ -473,20 +479,32 @@ export function makeWorldModel(): Stage {
     if (!root) return;
     el("records").replaceChildren();
     for (const choice of EXPERIMENTS) {
-      const record = records[choice];
-      if (!record) continue;
+      const runs = records[choice];
+      if (!runs) continue;
+      const [latest] = runs;
       const item = document.createElement("article");
       item.dataset.experiment = choice;
-      item.dataset.goal = record.goal;
-      item.dataset.choice = record.action;
-      item.innerHTML = `<h4>${experimentName(choice)}</h4><small>${initialName(record.initial)} · ${tx("目標", "Target")} ${distance(WORLD_TARGET_X[record.goal] - record.initial.x)}</small><small>${actionName(record.action)} · ${record.source === "plan" ? tx("計画器の選択", "Planner's choice") : tx("手動の選択", "Manual choice")}</small><div class="world-metrics"><p data-result="prediction">${tx("予測", "Forecast")}<strong>${movement(record.prediction.finalX)}</strong></p><p data-result="actual">${tx("実際", "Actual")}<strong>${movement(record.actual.finalX)}</strong></p></div><p class="world-error">${tx("予測との差", "Prediction error")}: <strong>${distance(record.error)}</strong></p><p class="world-target-error">${tx("実際の位置から目標まで", "Actual distance to target")}: ${distance(Math.abs(record.actual.finalX - WORLD_TARGET_X[record.goal]))}</p>`;
+      item.dataset.goal = latest.goal;
+      item.dataset.choice = latest.action;
+      item.dataset.compared = String(runs.length > 1);
+      item.innerHTML = `<h4>${experimentName(choice)}</h4><small>${initialName(latest.initial)} · ${tx("目標", "Target")} ${distance(WORLD_TARGET_X[latest.goal] - latest.initial.x)}</small>`;
+      const comparison = document.createElement("div");
+      comparison.className = "world-runs";
+      for (const record of runs) {
+        const row = document.createElement("div");
+        row.dataset.actionResult = record.action;
+        row.innerHTML = `<small><b>${actionName(record.action)}</b>${record.source === "plan" ? tx("計画器の選択", "Planner's choice") : tx("手動の選択", "Manual choice")}</small><div class="world-metrics"><p data-result="prediction">${tx("予測", "Forecast")}<strong>${movement(record.prediction.finalX)}</strong></p><p data-result="actual">${tx("実際", "Actual")}<strong>${movement(record.actual.finalX)}</strong></p></div><p class="world-error">${tx("予測との差", "Prediction error")}: <strong>${distance(record.error)}</strong></p><p class="world-target-error">${tx("目標との距離", "Target distance")}: <strong>${distance(Math.abs(record.actual.finalX - WORLD_TARGET_X[record.goal]))}</strong></p>`;
+        comparison.append(row);
+      }
+      item.append(comparison);
       el("records").append(item);
     }
+    const { near, far, moving } = records;
     const comparison =
-      records.far && records.moving
-        ? forecastComparison(records.far, "moving", records.moving.candidates)
-        : records.near && records.far
-          ? forecastComparison(records.near, "far", records.far.candidates)
+      far && moving
+        ? forecastComparison(far[0], "moving", moving[0].candidates)
+        : near && far
+          ? forecastComparison(near[0], "far", far[0].candidates)
           : "";
     el("result-comparison").hidden = !comparison;
     el("result-comparison").textContent = comparison;
@@ -499,12 +517,7 @@ export function makeWorldModel(): Stage {
       ja: `${WORLD_HORIZON}秒後の箱の位置は x = ${actual.finalX.toFixed(3)} m。実際の移動量は ${movement(actual.finalX)} です。`,
       en: `After ${WORLD_HORIZON} s the simulated box is at x = ${actual.finalX.toFixed(3)} m and has moved ${movement(actual.finalX)}.`,
     });
-    const prior = records[experiment];
-    if (prior && prior.action !== action) {
-      variedTrials.add(experiment);
-      if (prior.action === "none" || action === "none") trialsWithBaseline.add(experiment);
-    }
-    records[experiment] = {
+    const record: Comparison = {
       experiment,
       goal,
       initial: { ...initial },
@@ -515,7 +528,9 @@ export function makeWorldModel(): Stage {
       actual: structuredClone(actual),
       error: Math.abs(prediction.finalX - actual.finalX),
     };
-    const error = Math.abs(prediction.finalX - actual.finalX);
+    const previous = records[experiment] ?? [];
+    records[experiment] = [record, ...previous.filter((run) => run.action !== action)];
+    const { error } = record;
     const forecast = movement(prediction.finalX);
     const measured = movement(actual.finalX);
     g.publish(
@@ -579,8 +594,8 @@ export function makeWorldModel(): Stage {
     else if (key === "retry") changeExperiment(experiment);
     else if (key === "review" && count() > 0) {
       const saved =
-        records[experiment] ??
-        EXPERIMENTS.map((choice) => records[choice]).find((record) => !!record)!;
+        records[experiment]?.[0] ??
+        EXPERIMENTS.map((choice) => records[choice]?.[0]).find((record) => !!record)!;
       experiment = saved.experiment;
       goal = saved.goal;
       initial = { ...saved.initial };
@@ -646,8 +661,6 @@ export function makeWorldModel(): Stage {
     runNumber = 0;
     const wasMounted = !!root;
     records = {};
-    variedTrials.clear();
-    trialsWithBaseline.clear();
     running = false;
     paused = false;
     details = false;

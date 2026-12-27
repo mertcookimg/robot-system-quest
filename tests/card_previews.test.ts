@@ -537,7 +537,7 @@ test("the hero follows live motion preferences and pauses offscreen or in a hidd
   assert.equal(page.frames.size, 1);
 });
 
-test("guide dialogs use the shared artwork and cancel pending and active previews", async () => {
+test("guide dialogs use the shared artwork and cancel pending and active previews", async (t) => {
   const page = await openPage();
   const canvas = page.canvas("delivery");
   canvas.id = "lesson-demo-canvas";
@@ -555,8 +555,12 @@ test("guide dialogs use the shared artwork and cancel pending and active preview
   assert.equal(page.intersections.length, 0, "Closing before paint cannot start an observer");
   assert.equal(canvas.dataset.stageDemo, undefined);
 
-  modal.startDemo("swarm_rescue");
+  modal.startDemo("delivery");
   page.frame(2000);
+  modal.stopDemo();
+  modal.startDemo("swarm_rescue");
+  page.frame(3000);
+  await t.waitFor(() => assert.equal(page.intersections.length, 2));
   assert.equal(canvas.dataset.stageDemo, "swarm_rescue");
   const observer = page.observers(canvas);
   observer.nearby.emit(canvas, true);
@@ -571,4 +575,30 @@ test("guide dialogs use the shared artwork and cancel pending and active preview
   observer.nearby.emit(canvas, true);
   observer.visible.emit(canvas, true);
   assert.equal(page.frames.size, 0, "An old dialog callback must not restart playback");
+});
+
+test("a preview setup failure is contained and the next visit retries", async (t) => {
+  const page = await openPage();
+  const canvas = page.canvas();
+  const modal = (await server.ssrLoadModule(
+    "/src/core/lesson_demo.ts",
+  )) as typeof import("../src/core/lesson_demo");
+  canvas.id = "lesson-demo-canvas";
+  disposed.push(modal.stopDemo);
+  const warning = t.mock.method(console, "warn", () => {});
+  const media = t.mock.method(globalThis, "matchMedia", () => {
+    throw new Error("preview setup unavailable");
+  });
+  modal.startDemo("delivery");
+  page.frame(1000);
+  await t.waitFor(() => assert.equal(warning.mock.callCount(), 1));
+  assert.equal(page.intersections.length, 0);
+  assert.equal(canvas.width, 320, "The placeholder is visible without an animation");
+  media.mock.restore();
+  modal.stopDemo();
+  modal.startDemo("follower");
+  page.frame(2000);
+  await t.waitFor(() => assert.equal(page.intersections.length, 2));
+  assert.equal(canvas.dataset.stageDemo, "follower");
+  assert.equal(warning.mock.callCount(), 1);
 });

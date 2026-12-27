@@ -383,6 +383,7 @@ export function makeBtEditor(): Stage {
   }
   function reset(): void {
     quiz.reset();
+    passed.open = passed.blocked = false;
     restartScene();
   }
   function restartScene(): void {

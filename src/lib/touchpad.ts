@@ -34,12 +34,22 @@ export function setTouchpadStage(stageId: string): void {
   touchpad?.setStage(stageId);
 }
 
+function hasElbowControl(stage?: string) {
+  return stage === "ik_reach" || stage === "pick_place" || stage === "robo_kitchen";
+}
+
 function sendKey(key: string, down: boolean, cancelled = false): void {
   // Navigation moves a goal cursor through the arrow-key route. All other
   // stages keep their driving/joint keys, for both D-PAD and joystick layouts.
-  const routedKey =
-    touchpad?.root.dataset.stage === "navigation" ? (NAV_MOVE_KEYS[key] ?? key) : key;
-  dispatchTouchKey(routedKey, down, cancelled);
+  const stage = touchpad?.root.dataset.stage;
+  if (stage === "navigation") key = NAV_MOVE_KEYS[key] ?? key;
+  if (key === "Shift" && hasElbowControl(stage)) key = "e";
+  if (
+    key === " " &&
+    (stage === "robo_kitchen" || stage === "pick_place" || stage === "swarm_rescue")
+  )
+    key = "Enter";
+  dispatchTouchKey(key, down, cancelled);
 }
 
 function holdButton(label: string, key: string, className: string): HTMLButtonElement {
@@ -245,8 +255,9 @@ function createTouchpad() {
   const actions = document.createElement("div");
   actions.className = "touch-actions";
   const confirm = holdButton("OK", " ", "touch-ok");
+  const boost = holdButton("BOOST", "Shift", "touch-boost");
   actions.append(
-    holdButton("BOOST", "Shift", "touch-boost"),
+    boost,
     confirm,
     holdButton("✕", "Escape", "touch-cancel"),
     holdButton("R", "r", "touch-reset"),
@@ -255,6 +266,8 @@ function createTouchpad() {
   root.append(toolbar.element, controls);
 
   function refreshActionLabel() {
+    const ja = getLang() === "ja";
+    boost.textContent = hasElbowControl(root.dataset.stage) ? (ja ? "肘反転" : "FLIP") : "BOOST";
     confirm.textContent =
       root.dataset.stage === "robo_soccer" ? (getLang() === "ja" ? "キック" : "KICK") : "OK";
   }

@@ -29,6 +29,7 @@ import { resetTouchpadLayout, setTouchpadStage } from "../lib/touchpad";
 import { stageDisplayName } from "./stage_labels";
 import { clearCanvasReadout, requestGameView } from "../lib/canvas_readout";
 import { releaseStageInputs } from "./input_reset";
+import { fixedStep } from "../lib/fixed_step";
 
 let stages: Stage[] = [];
 let current: Stage;
@@ -79,6 +80,16 @@ export function getCurrent(): Stage {
   return current;
 }
 
+// The renderer and input pollers run at display frequency. Physics, sensor
+// updates and scored clocks see the same time slices on every display.
+const simulation = fixedStep((seconds) => {
+  if (isStageReady() && !crash.isCrashing()) current.update(seconds);
+});
+
+export function updateCurrent(dt: number): void {
+  simulation.update(dt);
+}
+
 export function getCurrentId(): string {
   return current.id;
 }
@@ -105,6 +116,7 @@ export function buildGameContext(
 }
 
 function leaveStage(): void {
+  simulation.reset();
   releaseStageInputs();
   clearCanvasReadout();
   lessonModal.close();
@@ -216,6 +228,7 @@ export function loadNextStage(): void {
 }
 
 export function resetCurrent(): void {
+  simulation.reset();
   if (!isStageReady()) {
     void loadStage(current.id);
     return;

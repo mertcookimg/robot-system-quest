@@ -207,12 +207,26 @@ running with stage inputs neutral. `draw()` can still run while paused, so keep 
 Use `g.setTimeout()` for delayed stage actions; the shell cancels these callbacks on reset or
 stage change. Set your own `cleared` flag before calling `g.awardStars()` to avoid repeated awards.
 
+The [simulation clock](../src/lib/fixed_step.ts) advances the active stage at 60 Hz.
+A render frame may contain zero or several updates. Keep scoring and sensor sampling
+independent of draw calls. For a separate control rate, preserve fractional time between
+updates and reset that remainder on a retry. [MotionRun](../src/lib/motion_run.ts) shares
+the L5–8 controller logic and carries unused time from one block to the next.
+
 Define a one-star success condition and two higher goals in the appropriate module under
 `src/lib/` (`game_stars.ts`, `lesson_stars.ts`, `guided_stars.ts` or `lab_stars.ts`).
 Keep the grading function and both languages' goal labels together. The stage checks
 success before awarding stars. A failed attempt should stay playable or trigger a retry.
 The shared [star goals](../src/lib/star_goals.ts) supply the opening instructions, Guide
 and results. Test both sides of each threshold and run [the catalog check](../tests/star_goals.test.ts).
+
+For each tier, test an actual solution from reset through the result screen. Check the saved
+best, the hint for the next star, and the next destination. Replay the expert solution at
+30, 60, 120 and 144 Hz. Include a plausible shortcut such as waiting for teammates, crossing
+a thin wall at speed, or reversing along a partial route. For experiments, check that the
+learner changed the intended setting while keeping the comparison conditions fixed.
+See [the block exercises](../tests/block_execution.test.ts) and [camera and localization
+tests](../tests/stage_readability.test.ts) for examples.
 
 For three stars, try an optimized route with the supported player controls. Verify the
 target in the browser with a small margin for frame timing and repeat randomized tasks

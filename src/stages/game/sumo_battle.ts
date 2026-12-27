@@ -42,6 +42,7 @@ const TOPIC_ODOM = "/robot/odom";
 const TOPIC_RIVAL_ODOM = "/rival/odom";
 const START_P = { x: RING.x - 120, y: RING.y, theta: 0 };
 const START_E = { x: RING.x + 120, y: RING.y, theta: Math.PI };
+const HARD_OFFSET = 70;
 
 type AiState = "approach" | "windup" | "charge" | "recover";
 
@@ -111,13 +112,16 @@ export function makeSumoBattle(): Stage {
   let bumpFlash = 0;
 
   const match = makeMatchControls("sumo_battle", { initial: "normal" });
+  const hardSolo = () => !match.twoPlayers && match.difficulty === "hard";
 
   function reset() {
     robot.x = START_P.x;
     robot.y = START_P.y;
     robot.theta = START_P.theta;
     enemy.x = START_E.x;
-    enemy.y = START_E.y;
+    // A head-on boost wins by itself against an aligned opponent. On Hard
+    // the opening angle needs to be aimed, even for a quick ring-out.
+    enemy.y = START_E.y + (hardSolo() ? HARD_OFFSET : 0);
     enemy.theta = START_E.theta;
     robot.kbx = robot.kby = enemy.kbx = enemy.kby = 0;
     cmd.lin = 0;
@@ -132,13 +136,21 @@ export function makeSumoBattle(): Stage {
     p2Boosting = false;
     pushes = 0;
     elapsed = 0;
+    pubAcc = 0;
+    odomAcc = 0;
     cleared = false;
     bumpCd = 0;
     bumpFlash = 0;
     twoPlayer.resetEdges();
     g.ghost.startRecording();
     g.setStatus(
-      t(match.twoPlayers ? "sumo_battle.status.fight2p" : "sumo_battle.status.fight"),
+      t(
+        match.twoPlayers
+          ? "sumo_battle.status.fight2p"
+          : hardSolo()
+            ? "sumo_battle.status.aim"
+            : "sumo_battle.status.fight",
+      ),
       "",
     );
   }
@@ -305,7 +317,6 @@ export function makeSumoBattle(): Stage {
     if (bumpFlash > 0) bumpFlash = Math.max(0, bumpFlash - dt);
     match.pollToggle();
     if (cleared) return;
-    elapsed += dt;
 
     // --- Player teleop + boost (LB/RB or Shift).
     if (match.twoPlayers) {
@@ -321,6 +332,13 @@ export function makeSumoBattle(): Stage {
       cmd.lin = tw.lin * (boosting ? BOOST_MULT : 1);
       cmd.ang = tw.ang;
     }
+    // The 0.9 s target leaves no time to move from the difficulty selector
+    // to the controls. Let the first movement start both robots and the clock.
+    if (hardSolo() && elapsed === 0) {
+      if (cmd.lin === 0 && cmd.ang === 0) return publishState(dt);
+      g.setStatus(t("sumo_battle.status.fight"), "");
+    }
+    elapsed += dt;
     if (boosting) stamina = Math.max(0, stamina - 0.5 * dt);
     else stamina = Math.min(1, stamina + 0.35 * dt);
 
@@ -359,6 +377,11 @@ export function makeSumoBattle(): Stage {
       return;
     }
 
+    g.ghost.recordPose(elapsed, robot.x, robot.y, robot.theta);
+    publishState(dt);
+  }
+
+  function publishState(dt: number) {
     pubAcc += dt;
     if (pubAcc > 1 / 20) {
       pubAcc = 0;
@@ -372,8 +395,6 @@ export function makeSumoBattle(): Stage {
       const de = distFromCenter(enemy) / PX_PER_M;
       g.publish(TOPIC_RIVAL_ODOM, `nav_msgs/msg/Odometry dist_from_center:${de.toFixed(2)}m`);
     }
-
-    g.ghost.recordPose(elapsed, robot.x, robot.y, robot.theta);
 
     const edgeM = (RING.r - distFromCenter(robot)) / PX_PER_M;
     const gauge = "#".repeat(Math.round(stamina * 10)).padEnd(10, "-");
@@ -656,8 +677,8 @@ export default defineStage({
       en: "The robot publishes its pose on /robot/odom. The HUD uses the same pose to show the distance to the ring edge. Physical robots estimate odometry from wheel motion and other sensors; this Game uses its simulated pose.",
     },
     goal: {
-      ja: "ライバルロボットを土俵の外へ押し出しましょう。自分が先に出ると負けです。\nLB/RB（Shift）のブーストで押し込み、相手の突進（!!）をかわして横から押しましょう。",
-      en: "Shove the rival robot out of the ring — fall out first and you lose.\nUse LB/RB (Shift) boost to push hard, dodge its charge (!!) and hit it from the side.",
+      ja: "ライバルロボットを土俵の外へ押し出しましょう。自分が先に出ると負けです。1PのHARDでは斜めに構えた相手を狙います。最初の移動・旋回で試合と計測が始まります。",
+      en: "Push the rival robot out of the ring before you fall out. On Hard in 1P, aim at the offset opponent. Your first move or turn starts the bout and the timer.",
     },
     first: {
       ja: "2キー、P1のゲームパッドのY、または対戦モードボタンで1P/2Pを切り替えます。1PではWASD / 矢印キーで移動し、Shiftでブーストします。2PではP1がWASD＋左Shift/X、P2が矢印＋右Shiftで移動・ブーストします。ゲームパッドは各プレイヤーが左スティック＋LB/RBを使います。",
@@ -666,6 +687,7 @@ export default defineStage({
   },
   strings: {
     ja: {
+      "status.aim": "HARD · 相手の位置を確認しよう。最初の移動・旋回で開始",
       "status.fight": "ライバルを土俵の外へ押し出せ! 自分が出たら負け",
       "status.fight2p": "P1 vs P2 — 相手を先に土俵の外へ押し出せ!",
       "status.win": "押し出し勝ち! RING OUT!",
@@ -684,6 +706,7 @@ export default defineStage({
       "overlay.hard": "HARD",
     },
     en: {
+      "status.aim": "HARD · Check the rival’s position. Move or turn to start.",
       "status.fight": "Push the rival out of the ring — fall out and you lose",
       "status.fight2p": "P1 vs P2 — shove your opponent out of the ring first!",
       "status.win": "RING OUT! You win!",

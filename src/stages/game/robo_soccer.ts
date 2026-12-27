@@ -105,6 +105,8 @@ export function makeRoboSoccer(): Stage {
   });
 
   let scoringLevel: Difficulty = "hard";
+  let playedBall = false;
+  let goalsInvolved = 0;
 
   // Kick-related state (human player only).
   let kickCooldown = 0;
@@ -135,6 +137,7 @@ export function makeRoboSoccer(): Stage {
 
   function reset() {
     scoringLevel = "hard";
+    goalsInvolved = 0;
     scoreP = 0;
     scoreO = 0;
     elapsed = 0;
@@ -148,6 +151,7 @@ export function makeRoboSoccer(): Stage {
   }
 
   function placeKickoff() {
+    playedBall = false;
     bots.length = 0;
     const cx = FIELD.x + FIELD.w / 2;
     const cy = FIELD.y + FIELD.h / 2;
@@ -467,6 +471,7 @@ export function makeRoboSoccer(): Stage {
           dribbler = -1;
           trapCooldown = 0.18;
         } else {
+          if (dribbler === 0 && owner.v !== 0) playedBall = true;
           dribbleSoccerBall(ball, owner, dt);
           // Keep possession usable along the touchlines. Goal crossings are
           // left to the normal scoring check at the start of the next step.
@@ -514,6 +519,7 @@ export function makeRoboSoccer(): Stage {
         isP1 || isP2,
         action.kind === "pass" ? action.speed : KICK_VEL,
       );
+      if (contact && isP1 && (wantKick || b.v !== 0)) playedBall = true;
       if (contact && activePass && activePass.from !== i) activePass = null;
       if (contact && dribbler >= 0 && b.team !== bots[dribbler].team) {
         dribbler = -1;
@@ -589,6 +595,10 @@ export function makeRoboSoccer(): Stage {
     ];
     if (match.twoPlayers)
       hudLines.push(`kick P2: ${kickStatus(kickCooldown2, kickRequestT2, "Enter / pad-2 A-X")}`);
+    else
+      hudLines.push(
+        `goals with your touch: ${goalsInvolved} / ${TARGET_SCORE}  ${playedBall ? "✓" : ""}`,
+      );
     g.setHud(hudLines);
   }
 
@@ -753,8 +763,10 @@ export function makeRoboSoccer(): Stage {
   }
 
   function onGoal(scorer: "P" | "O") {
-    if (scorer === "P") scoreP++;
-    else scoreO++;
+    if (scorer === "P") {
+      scoreP++;
+      if (playedBall) goalsInvolved++;
+    } else scoreO++;
     lastScorer = scorer;
     goalFlash = 1.4;
     particles.burst(ball.x, ball.y, scorer === "P" ? "#075f93" : "#be2949", 36, 280);
@@ -793,10 +805,11 @@ export function makeRoboSoccer(): Stage {
       }, 700);
       return;
     }
-    const stars = soccerStars(scoringLevel, scoreP - scoreO);
+    const stars = soccerStars(scoringLevel, scoreP - scoreO, goalsInvolved);
     if (stars) {
       const stats =
         `Score    <b>${scoreP} - ${scoreO}</b><br>` +
+        `${tx("ボールに触れた得点", "Goals with your touch")} <b>${goalsInvolved} / ${TARGET_SCORE}</b><br>` +
         `Time     <b>${elapsed.toFixed(2)} s</b><br>` +
         `Rating level <b>${scoringLevel.toUpperCase()}</b>`;
       const timeSeconds = elapsed;
@@ -804,6 +817,13 @@ export function makeRoboSoccer(): Stage {
         g.sfx.clear();
         g.showClear(stars, stats, { timeSeconds });
       }, 700);
+    } else if (scoreP > scoreO) {
+      g.crash(
+        tx(
+          "チームは勝利。次は自分でもボールに触れて得点に加わろう",
+          "Team win. Join a scoring play by moving the ball or kicking it.",
+        ),
+      );
     } else {
       g.crash(t("robo_soccer.crash.lost", { target: TARGET_SCORE }));
     }
@@ -1306,8 +1326,8 @@ export default defineStage({
       en: "You teleoperate your robot via /cmd_vel while five rule-based robots (your two teammates and three opponents) subscribe to /ball/pose and act according to their roles (forward, midfielder, or defender). They share one ball topic but independently publish their own cmd_vel commands, illustrating a basic multi-robot ROS 2 setup.",
     },
     goal: {
-      ja: "WASD・矢印キー・左スティックで移動します。近くのボールは自動で足元に収まり、そのままドリブルできます。E・Space・ゲームパッドのA/Xで右のゴールへシュート。押しっぱなしで近づいても蹴れます。\n先に3点取れば勝ちです。2体の仲間ロボットも自動でサポートします。1Pの星は試合中に使った最も低い難易度で決まります。",
-      en: "Move with WASD, arrows, or the left stick. Nearby slow balls stay at your feet for easy dribbling. Press E, Space, or pad A/X to shoot at the right goal; holding the button while approaching works too.\nFirst to 3 wins! Both teams pass to open teammates and shoot near goal. Dashed lines and a receiver marker show each pass destination. In 1P, stars use the lowest difficulty played during the match.",
+      ja: "先に3点取れば勝ちです。1Pでは、キックオフから味方の得点までに自分でボールを動かすか蹴ると、その得点に参加できます。クリアには1得点以上、★3には全3得点への参加が必要です。星の判定には試合中の一番低い難易度を使います。",
+      en: "First to 3 wins. In 1P, move or kick the ball between kickoff and a team goal to take part in that goal. Join at least one goal to clear and all three for three stars. Stars use the lowest difficulty played during the match.",
     },
     first: {
       ja: "移動キーを離すと止まり、ドリブル中のボールも足元に止まります。スティックは浅く倒すとゆっくり移動できます。シュートはロボットの向きに関係なく、表示された線に沿って相手ゴールへ飛びます。タッチ操作は移動パッドと「キック」を使います。2キー・PAD Y・対戦モードボタンで2Pに切り替えると、P1はWASD＋E/Space、P2は矢印＋Enter。各ゲームパッドは左スティック＋A/Xです。",

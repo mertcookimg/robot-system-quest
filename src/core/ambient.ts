@@ -4,7 +4,7 @@
 // Background "ambient" canvas: drifting stars + clear-screen confetti.
 // Lives on its own canvas so it's not erased by stage redraws.
 
-import { theme, withA } from "./theme";
+import { theme } from "./theme";
 
 interface Star {
   x: number;
@@ -89,21 +89,24 @@ export function spawnConfetti(count = 90): void {
   }
 }
 
-export function tick(dt: number): void {
+export function tick(dt: number, covered = false): void {
   if (!canvas || !ctx || reducedMotion || document.hidden) return;
+  // Let an existing celebration finish, even when returning to Home.
+  if (covered && !confetti.length) return;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
   // Stars
+  ctx.fillStyle = theme.fgDim;
   for (const s of stars) {
     s.y += s.vy * 60 * dt;
     s.tw += dt * 1.5;
     if (s.y > canvas.height) s.y = -2;
-    const a = 0.18 + 0.18 * Math.sin(s.tw);
-    ctx.fillStyle = withA(theme.fgDim, a);
+    ctx.globalAlpha = 0.18 + 0.18 * Math.sin(s.tw);
     ctx.beginPath();
     ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
     ctx.fill();
   }
+  ctx.globalAlpha = 1;
 
   // Confetti
   if (confetti.length === 0) return;

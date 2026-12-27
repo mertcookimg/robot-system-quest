@@ -80,9 +80,9 @@ export function lowestDifficulty(soFar: Difficulty, current: Difficulty): Diffic
   return difficultyStars[current] < difficultyStars[soFar] ? current : soFar;
 }
 
-export function soccerStars(level: Difficulty, margin: number): Stars | 0 {
-  if (margin <= 0) return 0;
-  if (level === "hard" && margin === 3) return 3;
+export function soccerStars(level: Difficulty, margin: number, goalsInvolved: number): Stars | 0 {
+  if (margin <= 0 || goalsInvolved < 1) return 0;
+  if (level === "hard" && margin === 3 && goalsInvolved === 3) return 3;
   return level === "easy" ? 1 : 2;
 }
 
@@ -125,7 +125,7 @@ export function gameStarGoals(id: string): Goals | undefined {
     case "delivery":
       return timedGoals(tx("荷物を届ける", "Deliver the parcel"), times.delivery);
     case "follower":
-      return timedGoals(tx("8秒間追従する", "Follow for 8s"), times.follower);
+      return timedGoals(tx("累計8秒追走する", "Follow actively for 8s total"), times.follower);
     case "lidar_explorer":
       return explorationGoals(
         id,
@@ -142,9 +142,9 @@ export function gameStarGoals(id: string): Goals | undefined {
       ];
     case "robo_soccer":
       return [
-        tx("3点先取で勝利", "First to 3 goals"),
-        tx("ふつう以上で勝利", "Win on Normal or Hard"),
-        tx("強めで3対0で勝利", "Win 3–0 on Hard"),
+        tx("1得点以上に参加して3点先取", "Take part in a goal and win first to 3"),
+        tx("ふつう以上で1得点以上に参加して勝利", "Join a goal and win on Normal or Hard"),
+        tx("強めで全3得点に参加して3対0で勝利", "Join all 3 goals and win 3–0 on Hard"),
       ];
     case "treasure_map":
       return explorationGoals(

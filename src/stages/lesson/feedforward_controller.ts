@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Timed velocity commands drive the same triangle course as the odometry lesson.
-import { W, H, type Stage, type GameContext } from "../../types";
+import { type Stage, type GameContext } from "../../types";
 import { defineStage } from "../../core/stage_def";
 import { lessonFlow } from "../../learning/lesson_flow";
 import {
@@ -11,7 +11,6 @@ import {
   drawRobotLabel,
   drawTimer,
   drawHint,
-  fmtTwist,
   clearBackground,
 } from "../../lib/draw";
 import { Trail } from "../../lib/trail";
@@ -26,42 +25,21 @@ import {
   finishTriangleLesson,
 } from "../../lib/triangle_course";
 import { t, tx } from "../../i18n";
-import { MotionComparison, timedMotionCommand } from "../../lib/motion_comparison";
+import { MotionComparison } from "../../lib/motion_comparison";
+import { MotionRun, PX_PER_M, type TimedBlock as Block } from "../../lib/motion_run";
+import { fixedStep } from "../../lib/fixed_step";
 
-const PX_PER_M = 100;
-const ROBOT_R = 14;
 const TOPIC_CMD = "/cmd_vel";
 const TOPIC_ODOM = "/robot/odom";
-
-type Block = { kind: "cmd_vel"; linear: number; angular: number; duration: number };
-
-interface Compiled {
-  block: Block;
-  duration: number;
-  linearV: number; // px/s
-  angularV: number; // rad/s
-}
-
-function compile(b: Block): Compiled {
-  return {
-    block: b,
-    duration: Math.max(0, b.duration),
-    linearV: b.linear * PX_PER_M,
-    angularV: b.angular,
-  };
-}
 
 export function makeFeedforwardController(): Stage {
   let g!: GameContext;
   const robot = { ...TRIANGLE_START };
   const trail = new Trail({ max: 250 });
   let program: Block[] = [];
-  let runtime: Compiled[] = [];
-  let runIdx = -1;
-  let blockT = 0;
+  const simulation = fixedStep(update, 100);
   let isRunning = false;
   let elapsed = 0;
-  let pubAcc = 0;
   let runCount = 0;
   let cleared = false;
   let practice: ModeToggleHandle | null = null;
@@ -71,6 +49,15 @@ export function makeFeedforwardController(): Stage {
 
   let editorEl: HTMLElement | null = null;
   let statusBadgeEl: HTMLElement | null = null;
+
+  const run = new MotionRun({
+    robot,
+    course: { triangle },
+    comparison,
+    trail,
+    cmdTopic: TOPIC_CMD,
+    odomTopic: TOPIC_ODOM,
+  });
 
   function setStatusBadge(text: string, kind: "" | "running" | "success" | "error") {
     if (!statusBadgeEl) return;
@@ -83,11 +70,10 @@ export function makeFeedforwardController(): Stage {
     comparison.cancel();
     Object.assign(robot, TRIANGLE_START);
     trail.reset();
-    runIdx = -1;
-    blockT = 0;
+    run.reset();
     isRunning = false;
     elapsed = 0;
-    pubAcc = 0;
+    simulation.reset();
     cleared = false;
     triangle.reset(robot.x, robot.y);
     g.ghost.startRecording();
@@ -129,14 +115,14 @@ export function makeFeedforwardController(): Stage {
           args: "linear, angular, dur",
           defaults: () => ({ kind: "cmd_vel", linear: 0.5, angular: 0.0, duration: 1.0 }),
           params: (b) => [
-            { key: "linear", value: b.linear, step: 0.1, unit: "m/s" },
-            { key: "angular", value: b.angular, step: 0.1, unit: "rad/s" },
-            { key: "duration", value: b.duration, step: 0.1, unit: "s" },
+            { key: "linear", value: b.linear, min: -10, max: 10, step: 0.1, unit: "m/s" },
+            { key: "angular", value: b.angular, min: -20, max: 20, step: 0.1, unit: "rad/s" },
+            { key: "duration", value: b.duration, min: 0, step: 0.1, unit: "s" },
           ],
         },
       ],
       isRunning: () => isRunning,
-      runIdx: () => runIdx,
+      runIdx: () => run.index,
       onRun: () => onRun(),
       onStop: () => onStop(),
       onClear: () => {
@@ -198,20 +184,16 @@ export function makeFeedforwardController(): Stage {
     Object.assign(robot, TRIANGLE_START);
     trail.reset();
     elapsed = 0;
+    simulation.reset();
     g.ghost.startRecording();
     triangle.reset(robot.x, robot.y);
 
-    runtime = program.map(compile);
-    runIdx = 0;
-    comparison.begin(
-      timedMotionCommand(program[0].linear, program[0].angular, program[0].duration),
-      robot,
-    );
-    blockT = 0;
+    run.start(program);
+    cleared = false;
     isRunning = true;
     setStatusBadge("running", "running");
     g.sfx.click();
-    g.setStatus(t("block.running", { n: runtime.length }), "");
+    g.setStatus(t("block.running", { n: run.length }), "");
     bp?.refresh();
   }
 
@@ -243,7 +225,7 @@ export function makeFeedforwardController(): Stage {
 
     // Challenge mode: check the triangle's corners, path and return to start.
     const result = triangle.result(robot.x, robot.y);
-    cleared = finishTriangleLesson(g, result, elapsed, program.length);
+    cleared = finishTriangleLesson(g, result, elapsed, run.length);
     setStatusBadge(
       cleared ? "triangle complete" : "adjust and retry",
       cleared ? "success" : "error",
@@ -251,11 +233,10 @@ export function makeFeedforwardController(): Stage {
   }
 
   function update(dt: number) {
-    elapsed += dt;
-
     if (cleared) return;
 
     if (!isRunning) {
+      elapsed += dt;
       const mode = practice?.isActive()
         ? "practice (free play)"
         : tx("三角形チャレンジ", "triangle challenge");
@@ -271,58 +252,24 @@ export function makeFeedforwardController(): Stage {
       return;
     }
 
-    const cur = runtime[runIdx];
-    if (!cur) {
+    const previous = run.index;
+    const status = run.advance(g, dt);
+    elapsed = run.elapsed;
+    if (status === "done") {
       programDone();
       return;
     }
-
-    blockT += dt;
-    const lv = cur.linearV;
-    const av = cur.angularV;
-    // ROS yaw is counter-clockwise positive; Canvas y points downward.
-    robot.theta -= av * dt;
-
-    let nx = robot.x + lv * Math.cos(robot.theta) * dt;
-    let ny = robot.y + lv * Math.sin(robot.theta) * dt;
-    // Soft-clamp at the canvas edges (don't crash).
-    nx = Math.max(ROBOT_R, Math.min(W - ROBOT_R, nx));
-    ny = Math.max(ROBOT_R, Math.min(H - ROBOT_R, ny));
-    robot.x = nx;
-    robot.y = ny;
-    triangle.observe(robot.x, robot.y);
-    if (runIdx === 0) comparison.observe(robot, dt);
-
-    trail.update(dt, robot.x, robot.y);
-    pubAcc += dt;
-    if (pubAcc > 1 / 10) {
-      pubAcc = 0;
-      g.publish(TOPIC_CMD, fmtTwist(lv / PX_PER_M, av));
-      g.publish(
-        TOPIC_ODOM,
-        `nav_msgs/msg/Odometry x:${(robot.x / PX_PER_M).toFixed(3)} y:${((H - robot.y) / PX_PER_M).toFixed(3)} yaw:${(-robot.theta).toFixed(3)}`,
-      );
-    }
-
-    if (blockT >= cur.duration) {
-      if (runIdx === 0) comparison.finish();
-      blockT = 0;
-      runIdx++;
-      if (runIdx >= runtime.length) {
-        programDone();
-        return;
-      }
-      bp?.refresh();
-    }
+    if (previous !== run.index) bp?.refresh();
+    const cmd = run.command;
 
     g.ghost.recordPose(elapsed, robot.x, robot.y, robot.theta);
 
     g.setHud([
       `mode:     running`,
-      `block:    [${runIdx + 1}/${runtime.length}] ${cur.block.kind}`,
-      `t:        ${blockT.toFixed(2)} / ${cur.duration.toFixed(2)} s`,
+      `block:    [${run.index + 1}/${run.length}] ${program[run.index].kind}`,
+      `t:        ${run.blockSeconds.toFixed(2)} / ${cmd.value.toFixed(2)} s`,
       `pose:     ${formatPose({ ...robot, theta: -robot.theta })}`,
-      `cmd_vel:  ${formatTwist({ v: lv, w: av }, { pxPerM: PX_PER_M })}`,
+      `cmd_vel:  ${formatTwist({ v: cmd.linear * PX_PER_M, w: cmd.angular }, { pxPerM: PX_PER_M })}`,
       `triangle: ${triangle.progress()}`,
     ]);
   }
@@ -430,7 +377,7 @@ class Feedforward(Node):
       },
     },
     init,
-    update,
+    update: simulation.update,
     draw,
     reset,
     dispose,
@@ -492,8 +439,8 @@ export default defineStage({
       en: "Plan motion using speed and time, without feeding position back into control. Distance is linear × duration; turn angle is angular × duration. Compare the plan with the trail.",
     },
     goal: {
-      ja: "三角形チャレンジで1辺1.4mのガイドを3辺たどり、STARTへ戻って停止するとクリアです。直進と左へ120°の旋回を組み合わせます。",
-      en: "In Triangle challenge, follow all three 1.4 m sides and stop back at START. Combine straight moves with 120° left turns.",
+      ja: "三角形チャレンジで、直進と120°旋回を組み合わせて1辺1.4mのガイドを一周します。各辺の中点から20cm以内を通り、STARTへ戻って止まりましょう。",
+      en: "In Triangle challenge, combine straight moves and 120° turns to trace all three 1.4 m sides. Pass within 20 cm of each midpoint and stop back at START.",
     },
     first: {
       ja: "初期ブロックのまま▶ RUN。次は先頭のcmd_velのlinear（直進速度）だけを0.5から1.0に変え、同じ時間で進む距離を比べましょう。",

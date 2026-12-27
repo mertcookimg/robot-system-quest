@@ -34,6 +34,7 @@ const BASE_ANG = 2.5;
 const TOPIC_TARGET = "/target/pose";
 const TOPIC_CMD = "/robot/manual_control/cmd_vel";
 const REQUIRED_TIME = 8;
+const STOP_GRACE = 1;
 const MIN_DIST = 55;
 const MAX_DIST = 130;
 const START = { x: 110, y: 250, theta: 0 };
@@ -55,6 +56,7 @@ export function makeFollower(): Stage {
   let leaderTheta = 0;
   let elapsed = 0;
   let inZoneTime = 0;
+  let lastDrive = -Infinity;
   let cleared = false;
   let bumpFlash = 0;
   let pubAcc = 0;
@@ -77,6 +79,7 @@ export function makeFollower(): Stage {
     trail.reset();
     elapsed = 0;
     inZoneTime = 0;
+    lastDrive = -Infinity;
     cleared = false;
     bumpFlash = 0;
     pubAcc = 0;
@@ -126,7 +129,11 @@ export function makeFollower(): Stage {
     const dy = leader.y - robot.y;
     const dist = Math.hypot(dx, dy);
     const inZone = dist >= MIN_DIST && dist <= MAX_DIST;
-    if (inZone) {
+    // Allow brief stops to turn or let the leader gain distance. Its periodic
+    // route passes the starting point, so proximity alone rewards parking.
+    if (cmd.lin !== 0) lastDrive = elapsed;
+    const following = inZone && elapsed - lastDrive <= STOP_GRACE;
+    if (following) {
       inZoneTime += dt;
       if (Math.random() < 0.18) {
         particles.push({
@@ -154,7 +161,8 @@ export function makeFollower(): Stage {
     }
 
     // Win
-    if (inZoneTime >= REQUIRED_TIME) {
+    if (inZoneTime + 1e-9 >= REQUIRED_TIME) {
+      inZoneTime = REQUIRED_TIME;
       cleared = true;
       particles.burst(robot.x, robot.y, COLORS.OK, 30);
       particles.burst(leader.x, leader.y, "#925b00", 24);
@@ -175,10 +183,12 @@ export function makeFollower(): Stage {
     g.ghost.recordPose(elapsed, robot.x, robot.y, robot.theta);
 
     g.setStatus(
-      inZone
+      following
         ? t("follower.status.following", { t: inZoneTime.toFixed(1), req: REQUIRED_TIME })
-        : t("follower.status.outzone", { d: dist.toFixed(0) }),
-      inZone ? "var(--ok)" : "var(--warn)",
+        : inZone
+          ? t("follower.status.stopped")
+          : t("follower.status.outzone", { d: dist.toFixed(0) }),
+      following ? "var(--ok)" : "var(--warn)",
     );
 
     g.setHud([
@@ -275,7 +285,7 @@ export function makeFollower(): Stage {
     ctx.restore();
 
     // Progress bar.
-    drawProgress(ctx, inZoneTime / REQUIRED_TIME, inZone);
+    drawProgress(ctx, inZoneTime / REQUIRED_TIME, inZone && elapsed - lastDrive <= STOP_GRACE);
 
     drawTimer(ctx, elapsed, g.getBestTime());
     drawHint(ctx, t("follower.hint"));
@@ -405,8 +415,8 @@ export default defineStage({
       en: "The leader's pose is published on the topic /target/pose. A Subscriber reads the topic and uses the data to decide how to act.",
     },
     goal: {
-      ja: "WASD / 矢印キーで青いリーダーロボットを追いかけ、距離55〜130pxの範囲に累計8秒入るとクリアです。\n範囲外では加算が止まりますが、それまでの時間は失われません。",
-      en: "Use WASD / arrows to follow the blue leader at 55–130 px for a total of 8 seconds.\nTime outside the band pauses progress without erasing the time already earned.",
+      ja: "青いリーダーから55〜130pxの距離で累計8秒追走しましょう。範囲外に出るか、前進・後退を1秒以上休むと加算が止まります。再び追いかけると続きから加算します。",
+      en: "Follow the blue leader at 55–130 px for a total of 8 seconds. Progress pauses outside the band or after a second without driving forward or backward. Resume following to continue.",
     },
     first: {
       ja: "WASD / 矢印キーでリーダーを追いかけ、近づきすぎず離れすぎない距離を保ちましょう。",
@@ -419,6 +429,7 @@ export default defineStage({
       hint: "WASD / 矢印キー で青いリーダーを 55–130 px で追走 / R リスタート",
       "status.complete": "FOLLOW COMPLETE",
       "status.following": "累計追従時間 — {t}s / {req}s",
+      "status.stopped": "計測停止中。前進・後退して追いかけよう",
       "status.outzone": "範囲外 ({d} px)",
       "status.tip": "青いリーダーを 55–130 px の距離でキープせよ",
     },
@@ -427,6 +438,7 @@ export default defineStage({
       hint: "WASD / arrows to follow blue leader at 55–130 px / R to restart",
       "status.complete": "FOLLOW COMPLETE",
       "status.following": "total time in range — {t}s / {req}s",
+      "status.stopped": "Timer paused. Drive forward or backward to follow.",
       "status.outzone": "out of zone ({d} px)",
       "status.tip": "Keep distance 55–130 px from the blue leader",
     },

@@ -55,6 +55,27 @@ function compare(lab: ImitationLab, speed = 1) {
   return lab.experiment.result!;
 }
 
+for (const steering of [[0], [-1, 0], [1, 0], [-1, 1]]) {
+  test(`three stars require both directions in the retained manual samples (${steering})`, () => {
+    const lab = new ImitationLab();
+    const exp = lab.experiment;
+    const samples = collectTeacherDemo().map((sample, i) => ({
+      ...sample,
+      action: steering[i % steering.length],
+    }));
+    exp.data = exp.data.append(samples, "manual");
+    train(lab);
+    compare(lab);
+    exp.milestones.answer(true);
+    exp.data = exp.data.append(collectRecoveryDemos(), "recovery").select("recovery", true);
+    train(lab);
+    compare(lab);
+    exp.milestones.answer(false);
+    assert.equal(exp.milestones.reflection, true);
+    assert.equal(exp.milestones.stars, steering.includes(-1) && steering.includes(1) ? 3 : 2);
+  });
+}
+
 test("manual drives use the recording clock regardless of the comparison speed", () => {
   const drive = new Drive();
   const samples: number[] = [];

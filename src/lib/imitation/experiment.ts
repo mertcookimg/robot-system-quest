@@ -106,7 +106,6 @@ export class Experiment {
   previous?: Model;
   result?: Comparison;
   selected: ComparisonTarget = "initial";
-  reflection?: "always" | "depends";
 
   get dirty() {
     return !!this.current && this.current.dataKey !== this.data.key;

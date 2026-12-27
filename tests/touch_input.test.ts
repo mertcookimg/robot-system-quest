@@ -149,6 +149,27 @@ test("changing stage or language updates the touch labels without replacing cont
   assert.equal(dpad.getAttribute("aria-pressed"), "false");
 });
 
+test("arm touch controls flip the elbow and confirm independently of emergency stop", () => {
+  for (const id of ["ik_reach", "pick_place", "robo_kitchen"]) {
+    touchpad.setTouchpadStage(id);
+    touch(".touch-boost", "pointerdown");
+    input.syncKeys();
+    assert.ok(input.getKeys().has("e"), id);
+    touch(".touch-boost", "pointerup");
+    input.syncKeys();
+    assert.equal(input.getKeys().has("e"), false);
+  }
+  for (const id of ["pick_place", "robo_kitchen", "swarm_rescue"]) {
+    touchpad.setTouchpadStage(id);
+    touch(".touch-ok", "pointerdown");
+    input.syncKeys();
+    assert.ok(input.getKeys().has("enter"), id);
+    touch(".touch-ok", "pointerup");
+    input.syncKeys();
+    assert.equal(input.getKeys().has("enter"), false);
+  }
+});
+
 test("the block editor replaces driving controls except on camera missions", async (t) => {
   const editor = document.getElementById("block-editor")!;
   const dock = document.getElementById("stage-controls-dock")!;

@@ -80,7 +80,11 @@ button {
   font-size: 14.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.15s;
+  transition:
+    color 0.15s,
+    background-color 0.15s,
+    border-color 0.15s,
+    box-shadow 0.15s;
 }
 button:hover {
   border-color: var(--accent);

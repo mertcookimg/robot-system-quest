@@ -208,6 +208,27 @@ test("five destinations separated by at least three metres earn three stars", ()
   assert.match(awards[0].stats, /Locations ≥ 3 m apart <b>5/);
 });
 
+for (const order of [
+  [130, 60, 200],
+  [60, 200, 130],
+]) {
+  test(
+    "navigation counts the widest subset regardless of arrival order " + order.join(", "),
+    () => {
+      for (const [i, x] of order.entries()) {
+        sendGoal(x, 80);
+        untilReached(i + 1);
+      }
+      sendGoal(80, 240);
+      untilReached(4);
+      sendGoal(80, 240, 1);
+      untilReached(5);
+      assert.equal(awards[0].stars, 2);
+      assert.match(awards[0].stats, /Locations ≥ 1 m apart <b>3/);
+    },
+  );
+}
+
 test("replacing an active goal only counts the destination actually reached", () => {
   sendGoal(180, 80, 0);
   frames(10);

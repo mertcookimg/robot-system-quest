@@ -19,6 +19,8 @@ let messages: Array<{ topic: string; message: string }> = [];
 let scheduled: Array<() => void> = [];
 let clears: Array<{ stars: number; text: string }> = [];
 let hud: string[] = [];
+let cameraWrites = 0;
+const edgeMasks = new Set<ImageData>();
 const edgePreviewPixels = new WeakMap<HTMLCanvasElement, Uint8ClampedArray>();
 function canvasContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
   const pixels = (width: number, height: number) => ({
@@ -38,6 +40,10 @@ function canvasContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
           return (image: ImageData) => {
             if (canvas.hasAttribute("data-edge-preview"))
               edgePreviewPixels.set(canvas, new Uint8ClampedArray(image.data));
+            else if (!canvas.isConnected && canvas.width === 200 && canvas.height === 150)
+              cameraWrites++;
+            else if (canvas.id === "game" && image.width === 200 && image.height === 150)
+              edgeMasks.add(image);
           };
         if (key === "measureText") return (text: string) => ({ width: text.length * 7 });
         if (String(key).endsWith("Gradient")) return () => ({ addColorStop() {} });
@@ -65,6 +71,8 @@ before(async () => {
   server = await createTestServer();
   for (const id of [
     "object_detection",
+    "localization_mission",
+    "mapping_mission",
     "behavior_tree",
     "tf_puzzle",
     "image_processing",
@@ -78,6 +86,8 @@ before(async () => {
 
 beforeEach(() => {
   setLang("en");
+  cameraWrites = 0;
+  edgeMasks.clear();
   messages = [];
   scheduled = [];
   clears = [];
@@ -122,6 +132,49 @@ function load(id: string): Stage {
   return stage;
 }
 
+test("the map clock waits for input and a retry restores the reading period", () => {
+  const current = load("mapping_mission");
+  for (let i = 0; i < 100; i++) current.update(0.05);
+  assert.ok(hud.some((s) => s.startsWith("time:    0.0s")));
+  context.keys.add("a");
+  current.update(0.1);
+  context.keys.clear();
+  current.update(0.1);
+  assert.ok(hud.some((s) => s.startsWith("time:    0.2s")));
+  current.reset();
+  current.update(0.1);
+  assert.ok(hud.some((s) => s.startsWith("time:    0.0s")));
+});
+
+test("localization needs a discriminating scan, and grades the whole hold", () => {
+  const current = load("localization_mission");
+  context.awardStars = (stars, text) => {
+    clears.push({ stars, text });
+  };
+  function move(key: string, frames: number) {
+    if (key) context.keys.add(key);
+    for (let i = 0; i < frames; i++) current.update(1 / 60);
+    context.keys.clear();
+  }
+  move("d", 720);
+  assert.equal(clears.length, 0, "spinning in place cannot identify a room");
+  for (const [approach, frames, stars] of [
+    [107, 0, 1],
+    [82, 9, 2],
+    [82, 0, 3],
+  ]) {
+    current.reset();
+    move("a", 43);
+    move("w", approach);
+    move("d", 43);
+    move("w", frames);
+    move("", 120);
+    assert.equal(clears.length, stars);
+    assert.equal(clears.at(-1)?.stars, stars);
+    assert.match(clears.at(-1)!.text, /Peak error during hold/);
+  }
+});
+
 test("detection results match the published message, update units and reset", () => {
   const current = load("object_detection");
   const panel = document.querySelector<HTMLElement>(".object-detection-readout")!;
@@ -140,13 +193,86 @@ test("detection results match the published message, update units and reset", ()
   assert.match(panel.querySelector('[data-value="angular"]')!.textContent!, /rad\/s/);
   const rows = [...panel.querySelectorAll("li:not(.object-detection-empty)")];
   expected.objects.forEach((object: { class: string; conf: number }, index: number) => {
-    assert.equal(rows[index].querySelector("span")!.textContent, `${index + 1} ${object.class}`);
+    assert.equal(
+      rows[index].querySelector("span")!.textContent,
+      `${index + 1} ${object.class}${object.class === "chair" ? " (false)" : ""}`,
+    );
     assert.equal(rows[index].querySelector("strong")!.textContent, object.conf.toFixed(2));
   });
   current.reset();
   assert.equal(panel.querySelector('[data-value="linear"]')!.textContent, "0.00 m/s");
   assert.equal(panel.querySelector('[data-value="latency"]')!.textContent, "0.0 ms");
   assert.deepEqual(JSON.parse(panel.querySelector("pre")!.textContent!), { objects: [] });
+});
+
+test("L17 renders just the last pre-step camera pose after batched updates", () => {
+  const current = load("object_detection");
+  current.draw();
+  assert.equal(cameraWrites, 1);
+  context.keys.add("d");
+  current.update(1 / 60);
+  current.draw();
+  assert.equal(cameraWrites, 1, "the first detection frame still uses the initial pose");
+  for (let i = 0; i < 6; i++) current.update(1 / 60);
+  assert.equal(cameraWrites, 1);
+  assert.ok(messages.some(({ topic }) => topic === "/obj_detection/objects"));
+  current.draw();
+  assert.equal(cameraWrites, 2);
+  context.keys.clear();
+  current.update(1 / 60);
+  current.draw();
+  assert.equal(cameraWrites, 3, "the final movement step is now visible");
+  current.update(0.11);
+  current.draw();
+  assert.equal(cameraWrites, 3, "the stationary frame is reused");
+  current.reset();
+  current.draw();
+  assert.equal(cameraWrites, 4, "reset restores the start view before any new input");
+});
+
+test("L17 keeps unchanged results in the DOM while publishing each message", () => {
+  const current = load("object_detection");
+  const panel = document.querySelector(".object-detection-readout")!;
+  current.update(0.11);
+  const row = panel.querySelector("li")!;
+  const json = panel.querySelector("pre")!.firstChild;
+  const metric = panel.querySelector('[data-value="threshold"]')!.firstChild;
+  assert.match(panel.querySelector("ul")!.textContent!, /chair \(false\)/);
+  current.update(0.11);
+  assert.equal(messages.filter(({ topic }) => topic === "/obj_detection/objects").length, 2);
+  assert.equal(panel.querySelector("li"), row);
+  assert.equal(panel.querySelector("pre")!.firstChild, json);
+  assert.equal(panel.querySelector('[data-value="threshold"]')!.firstChild, metric);
+  setLang("ja");
+  assert.match(panel.querySelector("ul")!.textContent!, /chair（誤検出）/);
+});
+
+test("L17 requires a same-model threshold comparison with a real target left", () => {
+  const current = load("object_detection");
+  const panel = document.querySelector(".object-detection-readout")!;
+  const value = (key: string) => panel.querySelector('[data-value="' + key + '"]')!.textContent;
+  function set(index: number, v: number) {
+    const slider = document.querySelectorAll<HTMLInputElement>("#be-program input")[index];
+    slider.value = String(v);
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+    current.update(0.11);
+  }
+  set(1, 0);
+  assert.equal(value("clean"), "0 / 5");
+  set(0, 4);
+  set(1, 1);
+  assert.equal(value("comparison"), "Pending", "discarding all boxes is not a comparison");
+  context.keys.add("w");
+  set(1, 0);
+  context.keys.clear();
+  set(1, 0.6);
+  assert.equal(value("comparison"), "Pending", "the camera moved");
+  set(1, 0);
+  set(1, 0.6);
+  assert.equal(value("comparison"), "OK");
+  assert.notEqual(value("clean"), "0 / 5");
+  current.reset();
+  assert.equal(value("comparison"), "Pending");
 });
 
 test("detection JSON stays open across updates and language changes, then scene is restored", () => {
@@ -466,6 +592,11 @@ test("Behavior Tree reset and disposal cancel pending completion and restore bot
   assert.equal(clears.length, 0);
   assert.equal(btStatus("root"), "IDLE");
   assert.equal(wrap.parentElement?.className, "bt-scene-mount");
+  assert.equal(passedBt("open"), false);
+  assert.equal(passedBt("blocked"), false);
+  runBt(current);
+  assert.equal(scheduled.length, 1, "a fresh attempt needs both scenarios again");
+  btButton("scene-open").click();
   runBt(current);
   const afterRetry = scheduled[1];
   const oldTitle = panel.querySelector(".bt-scene-title")!.textContent;
@@ -564,7 +695,7 @@ test("TF controls retain labels, update values and localize their instructions",
   sliders[0].dispatchEvent(new Event("input"));
   assert.equal(panel.querySelector(".slider-val")!.textContent, "12 px");
   setLang("ja");
-  assert.match(panel.querySelector(".tf-puzzle-reminder")!.textContent!, /合わせよう/);
+  assert.match(panel.querySelector(".tf-puzzle-reminder")!.textContent!, /壁から5px以内/);
   current.reset();
   assert.equal(sliders[0].value, "0");
 });
@@ -777,6 +908,14 @@ test("image basics requires all four views and both smoothing comparisons before
   imageMode("noise");
   assert.equal(finish().disabled, true, "The RGB introduction must also have been visited");
   imageMode("rgb");
+  const unchanged = imagePanel().querySelector<HTMLInputElement>("#image-r")!;
+  unchanged.dispatchEvent(new Event("input"));
+  imageMode("noise");
+  assert.equal(finish().disabled, true, "visiting RGB without changing the colour is insufficient");
+  assert.match(imagePanel().querySelector(".ib-progress")!.textContent!, /RGB/);
+  imageMode("rgb");
+  unchanged.value = "128";
+  unchanged.dispatchEvent(new Event("input"));
   imageMode("noise");
   assert.equal(finish().disabled, false);
   finish().click();
@@ -799,6 +938,7 @@ test("image basics scores predictions without bypassing the smoothing comparison
     if (predictions === 2) document.getElementById("guided-quiz-2-c")!.click();
     const finish = imagePanel().querySelector<HTMLButtonElement>("#image-finish")!;
     imageMode("rgb");
+    imagePanel().querySelector<HTMLButtonElement>('[data-color="yellow"]')!.click();
     imageMode("gray");
     imageMode("noise");
     imageStrength(1);
@@ -931,6 +1071,61 @@ function edgeVelocity(): string {
 function edgeObservation(): string[] {
   return hud.filter((line) => /^(time|pose|targets):/.test(line));
 }
+
+test("edge samples reuse a stationary image but keep the live sensor clock running", () => {
+  const current = load("edge_detection");
+  current.update(0.11);
+  current.draw();
+  const first = edgeImageSummary().frame;
+  for (let i = 0; i < 12; i++) {
+    current.update(1 / 60);
+    current.draw();
+  }
+  assert.ok(edgeImageSummary().frame > first);
+  assert.equal(cameraWrites, 1);
+  assert.equal(edgeMasks.size, 1);
+
+  edgeControl('[data-edge-preset="fine"]').click();
+  current.update(0.11);
+  current.draw();
+  assert.equal(edgeImageSummary().low, 15);
+  assert.equal(cameraWrites, 1, "threshold changes reuse the sensor pixels");
+  assert.equal(edgeMasks.size, 1);
+  current.reset();
+  assert.equal(cameraWrites, 2, "a fresh run invalidates the camera");
+});
+
+test("a visible edge target still gets each physics sample between draws", () => {
+  const current = load("edge_detection");
+  edgeControl('[data-edge-preset="selective"]').click();
+  // RED stays in view as the robot moves a few pixels toward it.
+  context.keys.add("w");
+  for (let i = 0; i < 3; i++) current.update(1 / 60);
+  assert.equal(cameraWrites, 3, "the first sample reuses the reset frame");
+  current.draw();
+  assert.equal(cameraWrites, 3, "drawing reuses the latest scored image");
+});
+
+test("edge rendering skips intermediate views when no target needs scoring", () => {
+  const current = load("edge_detection");
+  context.keys.add("d");
+  // Turn from the start toward the empty left wall.
+  current.update(Math.PI / 3.2);
+  for (let i = 0; i < 3; i++) current.update(1 / 60);
+  const beforeDraw = cameraWrites;
+  current.draw();
+  assert.equal(beforeDraw, 1, "no target requires an intermediate image");
+  assert.equal(cameraWrites, 2);
+  current.draw();
+  assert.equal(cameraWrites, 2);
+  edgeControl("#edge-freeze").click();
+  const frozen = cameraWrites;
+  edgeControl('[data-edge-preset="selective"]').click();
+  current.update(0.11);
+  current.draw();
+  assert.equal(cameraWrites, frozen);
+  assert.ok(hud.some((line) => line.includes("compare: OK")));
+});
 
 test("edge lesson introduces brightness changes with usable defaults and optional numeric controls", () => {
   const current = load("edge_detection");

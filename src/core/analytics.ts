@@ -67,8 +67,6 @@ export function setupAnalytics(): void {
 }
 
 export function trackStageStart(id: string, mode: AnalyticsStageMode): void {
-  // Loading another stage ends the previous active attempt. Loading the same
-  // stage again is also a fresh attempt, such as selecting it from the menu.
   finishActiveStage("stage_exit");
   activeStage = { id, mode, startedAt: performance.now() };
   sendEvent("stage_start", {

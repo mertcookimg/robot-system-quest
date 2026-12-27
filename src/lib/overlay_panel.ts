@@ -2,17 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { cssStageColor } from "./stage_colors";
-
-// Tiny DSL for the stage HTML overlay panel (#stage-overlay). A handful of
-// LESSON stages need a small bottom-of-canvas control strip with sliders or
-// labels (mapping_mission, image_processing, ...). The construction is
-// otherwise the same boilerplate every time:
-//   1. Clear g.overlay
-//   2. Set inline styles to make it cover the canvas with a transparent layer
-//   3. Build a panel <div>, position it absolutely
-//   4. Append <input type="range"> + <label> trios
-// This module collapses all that into a declarative API.
-
 import { registerOverlayPad, unregisterOverlayPad } from "./overlaypad";
 
 export interface SliderControl {

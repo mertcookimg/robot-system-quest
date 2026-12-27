@@ -9,7 +9,7 @@ import { theme, themeColor } from "../../core/theme";
 // No keyboard control: arrange blocks, fill in numeric parameters, RUN.
 // Same "feedforward control = scripted cmd_vel publishing" model as
 // robot_ros2_lecture.
-import { W, H, type Stage, type GameContext } from "../../types";
+import { type Stage, type GameContext } from "../../types";
 import { defineStage } from "../../core/stage_def";
 import { lessonFlow } from "../../learning/lesson_flow";
 import {
@@ -19,7 +19,6 @@ import {
   drawRobotLabel,
   drawTimer,
   drawHint,
-  fmtTwist,
   COLORS,
   clearBackground,
 } from "../../lib/draw";
@@ -28,44 +27,15 @@ import { Particles } from "../../lib/particles";
 import { setupBlockProgram, type BlockProgramHandle } from "../../lib/block_program";
 import { formatPose, formatTwist } from "../../lib/hud";
 import { t, tx } from "../../i18n";
-import { MotionComparison, timedMotionCommand } from "../../lib/motion_comparison";
-import { canvasAngularFromRos, rosYawFromCanvas } from "../../lib/control_math";
+import { MotionComparison } from "../../lib/motion_comparison";
+import { MotionRun, PX_PER_M, MISSION, type TimedBlock as Block } from "../../lib/motion_run";
+import { rosYawFromCanvas } from "../../lib/control_math";
+import { fixedStep } from "../../lib/fixed_step";
 
-const PX_PER_M = 100; // 1m = 100px
-const ROBOT_R = 14;
 const TOPIC_CMD = "/cmd_vel";
 const TOPIC_ODOM = "/robot/odom";
 
-const START = { x: 80, y: 80, theta: 0 };
-const GOAL = { x: 720, y: 420, r: 32 };
-
-// Simple zigzag course — requires one left → right turn.
-const walls = [
-  { x: 230, y: 130, w: 24, h: 280 },
-  { x: 420, y: 110, w: 24, h: 280 },
-  { x: 600, y: 200, w: 24, h: 250 },
-];
-
-// -- Block definitions --
-// Only blocks that publish geometry_msgs/msg/Twist on /cmd_vel — same
-// interface as the real robot.
-type Block = { kind: "cmd_vel"; linear: number; angular: number; duration: number };
-
-interface Compiled {
-  block: Block;
-  duration: number; // sec
-  linearV: number; // px/s
-  angularV: number; // rad/s
-}
-
-function compile(b: Block): Compiled {
-  return {
-    block: b,
-    duration: Math.max(0, b.duration),
-    linearV: b.linear * PX_PER_M,
-    angularV: b.angular,
-  };
-}
+const { start: START, goal: GOAL, walls } = MISSION;
 
 export function makeFeedforwardMission(): Stage {
   let g!: GameContext;
@@ -73,12 +43,9 @@ export function makeFeedforwardMission(): Stage {
   const particles = new Particles();
   const trail = new Trail({ max: 200 });
   let program: Block[] = [];
-  let runtime: Compiled[] = [];
-  let runIdx = -1;
-  let blockT = 0;
+  const simulation = fixedStep(update, 100);
   let isRunning = false;
   let elapsed = 0;
-  let pubAcc = 0;
   let cleared = false;
   let lastError = "";
   let bumpFlash = 0;
@@ -96,11 +63,10 @@ export function makeFeedforwardMission(): Stage {
     robot.theta = START.theta;
     particles.reset();
     trail.reset();
-    runIdx = -1;
-    blockT = 0;
+    run.reset();
     isRunning = false;
     elapsed = 0;
-    pubAcc = 0;
+    simulation.reset();
     cleared = false;
     lastError = "";
     bumpFlash = 0;
@@ -109,6 +75,15 @@ export function makeFeedforwardMission(): Stage {
     g.setStatus(t("ff_mission.tip"), "");
     refreshProgramUI();
   }
+
+  const run = new MotionRun({
+    robot,
+    course: MISSION,
+    comparison,
+    trail,
+    cmdTopic: TOPIC_CMD,
+    odomTopic: TOPIC_ODOM,
+  });
 
   function setStatusBadge(text: string, kind: "" | "running" | "success" | "error") {
     if (!statusBadgeEl) return;
@@ -146,14 +121,14 @@ export function makeFeedforwardMission(): Stage {
           args: "linear, angular, dur",
           defaults: () => ({ kind: "cmd_vel", linear: 0.5, angular: 0.0, duration: 1.0 }),
           params: (b) => [
-            { key: "linear", value: b.linear, step: 0.1, unit: "m/s" },
-            { key: "angular", value: b.angular, step: 0.1, unit: "rad/s" },
-            { key: "duration", value: b.duration, step: 0.1, unit: "s" },
+            { key: "linear", value: b.linear, min: -10, max: 10, step: 0.1, unit: "m/s" },
+            { key: "angular", value: b.angular, min: -20, max: 20, step: 0.1, unit: "rad/s" },
+            { key: "duration", value: b.duration, min: 0, step: 0.1, unit: "s" },
           ],
         },
       ],
       isRunning: () => isRunning,
-      runIdx: () => runIdx,
+      runIdx: () => run.index,
       onRun: () => onRun(),
       onStop: () => onStop(),
       onClear: () => {
@@ -194,22 +169,17 @@ export function makeFeedforwardMission(): Stage {
     particles.reset();
     trail.reset();
     elapsed = 0;
+    simulation.reset();
     g.ghost.startRecording();
     bumpFlash = 0;
     cleared = false;
     lastError = "";
 
-    runtime = program.map(compile);
-    runIdx = 0;
-    comparison.begin(
-      timedMotionCommand(program[0].linear, program[0].angular, program[0].duration),
-      robot,
-    );
-    blockT = 0;
+    run.start(program);
     isRunning = true;
     setStatusBadge("running", "running");
     g.sfx.click();
-    g.setStatus(t("block.running_program", { n: runtime.length }), "");
+    g.setStatus(t("block.running_program", { n: run.length }), "");
     refreshProgramUI();
   }
 
@@ -230,7 +200,7 @@ export function makeFeedforwardMission(): Stage {
       setStatusBadge("success", "success");
       g.shake(0.5);
       particles.burst(robot.x, robot.y, COLORS.OK, 36);
-      const blockCount = runtime.length;
+      const blockCount = run.length;
       const stars = missionStars(blockCount, elapsed);
       const stats =
         `Blocks    <b>${blockCount}</b><br>` + `Time      <b>${elapsed.toFixed(2)} s</b>`;
@@ -248,27 +218,13 @@ export function makeFeedforwardMission(): Stage {
     refreshProgramUI();
   }
 
-  // -- Collision --
-  function canMoveTo(x: number, y: number): boolean {
-    if (x < ROBOT_R || x > W - ROBOT_R) return false;
-    if (y < ROBOT_R || y > H - ROBOT_R) return false;
-    for (const wall of walls) {
-      const cx = Math.max(wall.x, Math.min(x, wall.x + wall.w));
-      const cy = Math.max(wall.y, Math.min(y, wall.y + wall.h));
-      const dx = x - cx;
-      const dy = y - cy;
-      if (dx * dx + dy * dy < ROBOT_R * ROBOT_R) return false;
-    }
-    return true;
-  }
-
   function update(dt: number) {
     particles.update(dt);
     if (cleared) return;
-    elapsed += dt;
     if (bumpFlash > 0) bumpFlash = Math.max(0, bumpFlash - dt);
 
     if (!isRunning) {
+      elapsed += dt;
       g.setHud([
         `mode:    program editor`,
         `pose:    ${formatPose({ ...robot, theta: rosYawFromCanvas(robot.theta) })}`,
@@ -279,92 +235,37 @@ export function makeFeedforwardMission(): Stage {
       return;
     }
 
-    const cur = runtime[runIdx];
-    if (!cur) {
-      programFinished(false, "no current block");
-      return;
-    }
-
-    blockT += dt;
-
-    // Apply velocity to the robot.
-    const lv = cur.linearV;
-    const av = cur.angularV;
-    // Keep commands in ROS coordinates; only the Canvas renderer needs a sign
-    // conversion because its Y axis points downward.
-    robot.theta += canvasAngularFromRos(av) * dt;
-    const nx = robot.x + lv * Math.cos(robot.theta) * dt;
-    const ny = robot.y + lv * Math.sin(robot.theta) * dt;
-    if (canMoveTo(nx, ny)) {
-      robot.x = nx;
-      robot.y = ny;
-    } else {
-      // Collision → show error and send the robot back to START.
+    const previous = run.index;
+    const status = run.advance(g, dt);
+    elapsed = run.elapsed;
+    if (status === "collision") {
       bumpFlash = 1;
-      const blockNum = runIdx + 1;
       g.shake(0.4);
       particles.burst(robot.x, robot.y, "#be2949", 22, 220);
-      programFinished(false, `collision at block ${blockNum} — reset`);
-      // Reset position only — keep the program editable.
-      robot.x = START.x;
-      robot.y = START.y;
-      robot.theta = START.theta;
+      programFinished(false, `collision at block ${run.index + 1} — reset`);
+      Object.assign(robot, START);
       trail.reset();
       return;
     }
-
-    if (runIdx === 0) comparison.observe(robot, dt);
-
-    // -- Goal check (any time during execution; entering the zone wins).
-    {
-      const gdx = robot.x - GOAL.x;
-      const gdy = robot.y - GOAL.y;
-      if (Math.hypot(gdx, gdy) <= GOAL.r) {
-        programFinished(true);
-        return;
-      }
+    if (status === "goal") {
+      programFinished(true);
+      return;
     }
-
-    // Trail.
-    trail.update(dt, robot.x, robot.y);
-    // /cmd_vel publish (10Hz)
-    pubAcc += dt;
-    if (pubAcc > 1 / 10) {
-      pubAcc = 0;
-      g.publish(TOPIC_CMD, fmtTwist(lv / PX_PER_M, av));
-      g.publish(
-        TOPIC_ODOM,
-        `nav_msgs/msg/Odometry x:${(robot.x / PX_PER_M).toFixed(3)} y:${((H - robot.y) / PX_PER_M).toFixed(3)} yaw:${(-robot.theta).toFixed(3)}`,
-      );
+    if (status === "done") {
+      programFinished(false, "did not reach goal");
+      return;
     }
-
-    // Block done.
-    if (blockT >= cur.duration) {
-      if (runIdx === 0) comparison.finish();
-      blockT = 0;
-      runIdx++;
-      if (runIdx >= runtime.length) {
-        // End: goal check.
-        const dx = robot.x - GOAL.x;
-        const dy = robot.y - GOAL.y;
-        if (Math.hypot(dx, dy) <= GOAL.r) {
-          programFinished(true);
-        } else {
-          programFinished(false, "did not reach goal");
-        }
-        return;
-      }
-      refreshProgramUI();
-    }
+    if (previous !== run.index) refreshProgramUI();
+    const cmd = run.command;
 
     g.ghost.recordPose(elapsed, robot.x, robot.y, robot.theta);
 
     g.setHud([
       `mode:     running`,
-      `block:    [${runIdx + 1}/${runtime.length}] ${cur.block.kind}`,
-      `t:        ${blockT.toFixed(2)} / ${cur.duration.toFixed(2)} s`,
+      `block:    [${run.index + 1}/${run.length}] ${program[run.index].kind}`,
+      `t:        ${run.blockSeconds.toFixed(2)} / ${cmd.value.toFixed(2)} s`,
       `pose:     ${formatPose({ ...robot, theta: rosYawFromCanvas(robot.theta) }, { pxPerM: PX_PER_M })}`,
-      `cmd_vel:  ${formatTwist({ v: lv, w: av }, { pxPerM: PX_PER_M })}`,
+      `cmd_vel:  ${formatTwist({ v: cmd.linear * PX_PER_M, w: cmd.angular }, { pxPerM: PX_PER_M })}`,
     ]);
   }
 
@@ -494,7 +395,7 @@ class FeedforwardMission(Node):
       },
     },
     init,
-    update,
+    update: simulation.update,
     draw,
     reset,
     dispose,

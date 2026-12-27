@@ -65,17 +65,20 @@ test("rescue requires all three bots within the time goal for three stars", () =
   assert.equal(rescueStars(3, 21.01), 2);
 });
 
-test("soccer requires a win and a three-goal lead on Hard for three stars", () => {
-  assert.equal(soccerStars("hard", -1), 0);
-  assert.equal(soccerStars("hard", 0), 0);
-  assert.equal(soccerStars("easy", 3), 1);
-  assert.equal(soccerStars("normal", 3), 2);
-  assert.equal(soccerStars("hard", 1), 2);
-  assert.equal(soccerStars("hard", 2), 2);
-  assert.equal(soccerStars("hard", 3), 3);
+test("soccer requires participation in a winning goal and all three for a Hard shutout", () => {
+  assert.equal(soccerStars("hard", -1, 2), 0);
+  assert.equal(soccerStars("hard", 0, 2), 0);
+  assert.equal(soccerStars("easy", 3, 1), 1);
+  assert.equal(soccerStars("normal", 3, 0), 0);
+  assert.equal(soccerStars("normal", 3, 1), 2);
+  assert.equal(soccerStars("hard", 1, 3), 2);
+  assert.equal(soccerStars("hard", 2, 3), 2);
+  assert.equal(soccerStars("hard", 3, 0), 0);
+  assert.equal(soccerStars("hard", 3, 2), 2);
+  assert.equal(soccerStars("hard", 3, 3), 3);
   const reduced = lowestDifficulty("hard", "easy");
-  assert.equal(soccerStars(lowestDifficulty(reduced, "hard"), 3), 1);
-  assert.equal(soccerStars(lowestDifficulty("normal", "hard"), 2), 2);
+  assert.equal(soccerStars(lowestDifficulty(reduced, "hard"), 3, 3), 1);
+  assert.equal(soccerStars(lowestDifficulty("normal", "hard"), 2, 3), 2);
 });
 
 test("only Hard requires four band crossings for the highest rating", () => {

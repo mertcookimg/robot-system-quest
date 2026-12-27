@@ -59,7 +59,6 @@ export function trigger(reason?: string): void {
   }, 1300);
 }
 
-/** Return the per-frame slice used by the main loop to gate stage updates. */
 export function consumeHitStop(dt: number): boolean {
   if (hitStop <= 0) return false;
   hitStop = Math.max(0, hitStop - dt);

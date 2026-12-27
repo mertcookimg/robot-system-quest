@@ -88,8 +88,8 @@ export function primary(lab: ImitationLab): { action: Action; label: string; hin
       action: "start",
       label: tx("記録を始める", "Start recording"),
       hint: tx(
-        "開始すると、3秒のカウントダウンの後に走り出します。",
-        "Recording starts after a three-second countdown.",
+        "3秒後に走り出します。★3には直近100件の記録に上下両方の操作が必要です。",
+        "Recording starts after three seconds. For ★3, include up and down in the last 100 samples.",
       ),
     };
   if (mode === "training")
@@ -196,8 +196,8 @@ export function primary(lab: ImitationLab): { action: Action; label: string; hin
     action: "finish",
     label: tx("Lessonを完了", "Complete lesson"),
     hint: tx(
-      "★3は同じ記録で復帰データの有無を比較し、「コース別の結果・振り返りを見る」で初回正解。",
-      "For 3 stars, keep the recording fixed, compare with and without recovery data, and answer correctly on your first try under Show course results and reflection.",
+      "★3は上下両方を操作した同じ記録で復帰データの有無を比較し、「コース別の結果・振り返りを見る」で初回正解。",
+      "For 3 stars, use one recording with up and down inputs, compare with and without recovery data and answer correctly on your first try under Show course results and reflection.",
     ),
   };
 }

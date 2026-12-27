@@ -201,10 +201,11 @@ export function makeImitationLearning(): Stage {
           .querySelector<HTMLButtonElement>("[data-action=toggle-results]")!
           .setAttribute("aria-expanded", String(lab.showResultDetails));
         return;
-      case "answer-always":
-      case "answer-depends":
-        experiment.reflection = action === "answer-always" ? "always" : "depends";
-        if (!lab.cleared) experiment.milestones.answer(experiment.reflection === "depends");
+      case "answer-a":
+      case "answer-b":
+      case "answer-c":
+        if (experiment.milestones.reflection) return;
+        experiment.milestones.answer(action === "answer-b");
         refresh();
         renderResults(root, lab);
         root

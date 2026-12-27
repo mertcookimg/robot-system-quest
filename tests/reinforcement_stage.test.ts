@@ -255,8 +255,8 @@ test("600 trials finish within 2.1 simulated seconds and all three results appea
   assert.equal(visible(element("live-comparison")), true);
   assert.equal(visible(element("details")), false);
   click("details");
-  click("always");
-  assert.match(element("reflection").textContent!, /Not always/);
+  click("answer-a");
+  assert.match(element("reflection").textContent!, /Try again/);
   click("finish");
   assert.equal(awardCalls.length, 1);
   assert.equal(awardCalls[0].stars, 1);
@@ -446,11 +446,15 @@ test("changing rewards and retraining remove stale comparison details and compar
 test("repeated reflections add only one star and a comparison of reward rules adds another", () => {
   completedExperiment();
   click("details");
-  click("depends");
-  click("depends");
+  click("answer-c");
+  assert.match(element("reflection").textContent!, /Correct/);
+  assert.equal(button("answer-b").getAttribute("aria-disabled"), "true");
+  click("answer-b");
+  assert.match(element("reflection").textContent!, /Correct/);
   assert.match(button("finish").textContent!, /★2/);
   click("change");
   completedExperiment();
+  assert.match(element("reflection").textContent!, /Correct/);
   assert.match(button("finish").textContent!, /★3/);
   click("reset");
   click("undo");
@@ -464,8 +468,8 @@ test("repeated reflections add only one star and a comparison of reward rules ad
 test("correcting a wrong reflection keeps two stars until a new attempt", () => {
   completedExperiment();
   click("details");
-  click("always");
-  click("depends");
+  click("answer-a");
+  click("answer-c");
   assert.match(button("finish").textContent!, /★2/);
   click("change");
   completedExperiment();
@@ -477,7 +481,7 @@ test("correcting a wrong reflection keeps two stars until a new attempt", () => 
   click("reset");
   completedExperiment();
   click("details");
-  click("depends");
+  click("answer-c");
   click("change");
   completedExperiment();
   click("finish");
@@ -511,7 +515,7 @@ test("reset and undo restore the completed comparison, reflection, details, and 
   click("details");
   click("case-2");
   click("show-results");
-  click("depends");
+  click("answer-c");
   const cards = element("cards").textContent;
   const records = element("run-details").textContent;
   const reflection = element("reflection").textContent;

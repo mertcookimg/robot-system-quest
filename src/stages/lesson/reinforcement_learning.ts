@@ -81,7 +81,6 @@ export function makeReinforcementLearning(): Stage {
     clock = 0,
     uiClock = 0;
   let speed = 1;
-  let reflection: boolean | undefined;
   let milestones = new TrainingMilestones();
   let undo: (() => void) | undefined;
   let note: "" | "stopped" | "restored" = "";
@@ -164,8 +163,8 @@ export function makeReinforcementLearning(): Stage {
         <div data-rl="run-details"></div>
         <div data-rl="reflection-area" hidden>
         <div class="rl-reflection">
-          <h4>${tx("振り返り：報酬が高ければ、必ずゴールできる？", "Reflect: does a high reward guarantee reaching the goal?")}</h4>
-          <div class="rl-actions">${button("always", tx("必ずできる", "Always"))}${button("depends", tx("報酬の付け方による", "It depends on the reward"))}</div>
+          <h4>${tx("振り返り　★のボーナスは残しつつ、往復で繰り返し稼げなくするには？", "How could you keep a star bonus but prevent repeated rewards for going back and forth?")}</h4>
+          <div class="rl-actions">${button("answer-a", tx("★を毎回＋1に減額", "Reduce the star to +1 per visit"))}${button("answer-b", tx("ゴールを＋20に増額", "Increase the goal to +20"))}${button("answer-c", tx("1走行で最初の★だけ＋2", "Award +2 only on the first visit per run"))}</div>
           <p data-rl="reflection" aria-live="polite"></p>
         </div>
         </div>
@@ -473,17 +472,20 @@ export function makeReinforcementLearning(): Stage {
   }
   function renderReflection(): void {
     if (!root) return;
+    const { reflection } = milestones;
     const hint = milestones.reflectionHint();
+    for (const button of el("reflection-area").querySelectorAll("button"))
+      button.setAttribute("aria-disabled", String(reflection === true || cleared));
     el("reflection").textContent =
       reflection === undefined
         ? tx(
             "走行に失敗しても、比較を終えればLessonを完了できます。",
             "A failed run is still a valid experiment; you can complete the lesson after comparing.",
           )
-        : (reflection ? tx("その通り。", "Yes. ") : tx("必ずではありません。", "Not always. ")) +
+        : (reflection ? tx("正解。", "Correct. ") : tx("もう一度。", "Try again. ")) +
           tx(
-            "報酬は目的の代理です。★に何度でも点数を付けると、ゴールせず点数を集める行動も学べます。",
-            "Rewards stand in for the task. Repeated points at the star can teach the robot to collect points without reaching the goal.",
+            "点数だけ変えても往復で★を何度でも取れます。1走行ごとに取得済みか記録すれば、最初の1回だけにできます。",
+            "Changing point values still allows repeated bonuses. Track whether the robot has already collected the star on this run.",
           );
     if (hint) el("reflection").append(" " + hint);
   }
@@ -581,19 +583,15 @@ export function makeReinforcementLearning(): Stage {
     renderResults();
   }
   function act(action: string): void {
-    if (
-      completionActive ||
-      (cleared && !["details", "reset", "always", "depends"].includes(action))
-    )
-      return;
+    if (completionActive || (cleared && !["details", "reset"].includes(action))) return;
     if (action === "details") {
       details = !details;
       refresh();
       return;
     }
-    if ((action === "always" || action === "depends") && visibleComparison()) {
-      reflection = action === "depends";
-      if (!cleared) milestones.answer(reflection);
+    if (["answer-a", "answer-b", "answer-c"].includes(action) && visibleComparison()) {
+      if (milestones.reflection) return;
+      milestones.answer(action === "answer-c");
       renderReflection();
       refresh();
       return;
@@ -674,6 +672,7 @@ export function makeReinforcementLearning(): Stage {
       cleared = true;
       completionActive = true;
       details = false;
+      renderReflection();
       g.awardStars(
         milestones.stars,
         tx(
@@ -704,7 +703,6 @@ export function makeReinforcementLearning(): Stage {
         previous,
         comparison,
         selected,
-        reflection,
         milestones,
         details,
         settings,
@@ -712,18 +710,8 @@ export function makeReinforcementLearning(): Stage {
         frame,
       };
       undo = () => {
-        ({
-          current,
-          previous,
-          comparison,
-          selected,
-          reflection,
-          milestones,
-          details,
-          settings,
-          trial,
-          frame,
-        } = saved);
+        ({ current, previous, comparison, selected, milestones, details, settings, trial, frame } =
+          saved);
         note = "restored";
       };
     } else undo = undefined;
@@ -744,7 +732,6 @@ export function makeReinforcementLearning(): Stage {
     completionActive = false;
     details = false;
     settings = true;
-    reflection = undefined;
     trial = 0;
     frame = 0;
     clock = 0;
@@ -803,7 +790,6 @@ export function makeReinforcementLearning(): Stage {
           trainer = undefined;
           comparison = undefined;
           mode = "idle";
-          reflection = undefined;
           renderEvidence();
           renderResults();
           refresh();

@@ -169,14 +169,20 @@ export function show(
   );
   const time = options.timeSeconds ?? 0;
 
-  // Render stars
-  ui.stars.innerHTML = "";
-  for (let i = 0; i < 3; i++) {
-    const span = document.createElement("span");
-    span.className = i < stars ? "star on" : "star";
-    span.textContent = "★";
-    span.style.animationDelay = `${i * 0.18}s`;
-    ui.stars.appendChild(span);
+  // Local match results must never look like a saved solo achievement.
+  ui.stars.replaceChildren();
+  if (options.record === false) {
+    ui.stars.innerHTML =
+      '<span class="match-note i18n-ja">2P対戦の結果は星や記録に反映されません</span>' +
+      '<span class="match-note i18n-en">2P matches do not count toward stars or records</span>';
+  } else {
+    for (let i = 0; i < 3; i++) {
+      const span = document.createElement("span");
+      span.className = i < stars ? "star on" : "star";
+      span.textContent = "★";
+      span.style.animationDelay = `${i * 0.18}s`;
+      ui.stars.appendChild(span);
+    }
   }
 
   let html = statsHtml;
